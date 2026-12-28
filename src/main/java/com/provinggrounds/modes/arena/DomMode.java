@@ -103,7 +103,7 @@ public final class DomMode extends ArenaMode {
     /** 撿裝／準備：清地上、預告據點、傳回基地、封出口、補消耗品。 */
     private void enterPrep() {
         restoreRoundGlass();
-        recentDamagers.clear();
+        assistLog.clearAll();
         clearFloorItems();
         com.provinggrounds.special.SpecialWorld.cleanup(server); // 上一回合的地雷、假箱、煙霧、分身與道具效果清掉
         for (Point pt : points) { pt.open = false; pt.progress = 0; setFloor(pt, false); }

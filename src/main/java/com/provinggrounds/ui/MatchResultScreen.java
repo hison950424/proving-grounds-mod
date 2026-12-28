@@ -197,7 +197,7 @@ public class MatchResultScreen extends Screen {
 
     private void renderPlayers(GuiGraphics g, Font f, @Nullable UUID self) {
         int[] colX = colX();
-        String[] head = { "名次", "玩家", "隊伍", "擊殺", "助攻", "傷害", "存活", "MVP分", "XP" };
+        String[] head = { "名次", "玩家", "隊伍", "擊殺", "助/倒助", "傷害", "存活", "MVP分", "XP" };
         int[] sortCol = { 0, -1, -1, 1, -1, 2, -1, 3, -1 };
         for (int i = 0; i < head.length; i++) {
             boolean active = sortCol[i] == sortKey && sortCol[i] >= 0;
@@ -216,7 +216,7 @@ public class MatchResultScreen extends Screen {
             g.drawString(f, trim(f, r.name() + (r.offline() ? "（離線）" : ""), colX[2] - colX[1] - 4), colX[1], y, color, false);
             g.drawString(f, trim(f, r.team(), colX[3] - colX[2] - 4), colX[2], y, 0xFF000000 | r.color(), false);
             g.drawString(f, String.valueOf(r.kills()), colX[3], y, color, false);
-            g.drawString(f, String.valueOf(r.assists()), colX[4], y, color, false);
+            g.drawString(f, r.assistText(), colX[4], y, color, false);
             g.drawString(f, String.valueOf(r.damage()), colX[5], y, color, false);
             g.drawString(f, MatchResult.mmss(r.aliveSeconds()), colX[6], y, color, false);
             g.drawString(f, String.format("%.1f", result.score(r)), colX[7], y, color, false);
@@ -234,7 +234,7 @@ public class MatchResultScreen extends Screen {
         }
         lines = ls;
         int[] colX = colX();
-        String[] head = { "名次", "隊伍（點一下展開）", "", "擊殺", "助攻", "傷害", "存活", "", "" };
+        String[] head = { "名次", "隊伍（點一下展開）", "", "擊殺", "助/倒助", "傷害", "存活", "", "" };
         for (int i = 0; i < head.length; i++) g.drawString(f, head[i], colX[i], tableTop, TEXT_DIM, false);
         g.fill(left + 6, tableTop + 10, left + w - 6, tableTop + 11, BORDER);
         scroll = Math.min(scroll, Math.max(0, ls.size() - visibleRows));
@@ -250,7 +250,7 @@ public class MatchResultScreen extends Screen {
                 String nm = t.members().size() == 1 ? t.members().get(0).name() : t.name() + "（" + t.members().size() + " 人）";
                 g.drawString(f, trim(f, mark + nm, colX[3] - colX[1] - 4), colX[1], y, 0xFF000000 | t.color(), false);
                 g.drawString(f, String.valueOf(t.kills()), colX[3], y, TEXT, false);
-                g.drawString(f, String.valueOf(t.assists()), colX[4], y, TEXT, false);
+                g.drawString(f, t.assistText(), colX[4], y, TEXT, false);
                 g.drawString(f, String.valueOf(t.damage()), colX[5], y, TEXT, false);
                 g.drawString(f, MatchResult.mmss(t.aliveSeconds()), colX[6], y, TEXT, false);
             } else {
@@ -259,7 +259,7 @@ public class MatchResultScreen extends Screen {
                 int color = r.offline() ? TEXT_DIM : TEXT_DIM + 0x00202020;
                 g.drawString(f, trim(f, "　" + r.name() + (r.offline() ? "（離線）" : ""), colX[3] - colX[1] - 4), colX[1], y, color, false);
                 g.drawString(f, String.valueOf(r.kills()), colX[3], y, color, false);
-                g.drawString(f, String.valueOf(r.assists()), colX[4], y, color, false);
+                g.drawString(f, r.assistText(), colX[4], y, color, false);
                 g.drawString(f, String.valueOf(r.damage()), colX[5], y, color, false);
                 g.drawString(f, MatchResult.mmss(r.aliveSeconds()), colX[6], y, color, false);
             }
@@ -275,7 +275,7 @@ public class MatchResultScreen extends Screen {
 
     private int[] colX() {
         // 名次、玩家（寬）、隊伍、擊殺、助攻、傷害、存活、XP
-        double[] frac = { 0, 0.07, 0.31, 0.45, 0.53, 0.61, 0.71, 0.80, 0.91 };
+        double[] frac = { 0, 0.07, 0.29, 0.42, 0.50, 0.62, 0.71, 0.80, 0.91 };
         int[] x = new int[frac.length];
         for (int i = 0; i < frac.length; i++) x[i] = left + 8 + (int) ((w - 16) * frac[i]);
         return x;

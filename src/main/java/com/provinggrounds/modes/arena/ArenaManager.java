@@ -29,7 +29,7 @@ public final class ArenaManager {
 
     /** 大廳選的對戰設定。 */
     /** downed：團隊模式倒地開關（計畫書 7 E，大廳設定，預設關）。 */
-    public record Settings(int tdmKills, int tdmMinutes, int domScore, int gkMultiplier, boolean downed) {}
+    public record Settings(int tdmKills, int tdmMinutes, int domScore, int gkMultiplier, boolean downed, int tdmArmor) {}
 
     /** 團隊模式倒地中（倒地開關開著時）。 */
     public static boolean isDowned(java.util.UUID id) {
@@ -96,7 +96,7 @@ public final class ArenaManager {
     public static String start(MinecraftServer server, GameManager.GameMode mode, List<ServerPlayer> participants, Settings s) {
         if (current != null || BattleRoyaleMode.get().isRunning() || !GameManager.get().isInLobby()) return "已經有遊戲在進行中。";
         ArenaMode m = switch (mode) {
-            case TDM -> new TdmMode(server, s.tdmKills(), s.tdmMinutes());
+            case TDM -> new TdmMode(server, s.tdmKills(), s.tdmMinutes(), s.tdmArmor());
             case DOM -> new DomMode(server, s.domScore());
             case GK -> new GkMode(server, s.gkMultiplier());
             default -> null;
@@ -190,14 +190,10 @@ public final class ArenaManager {
     public static void onDeath(LivingDeathEvent event) {
         if (current == null || event.isCanceled() || !(event.getEntity() instanceof ServerPlayer victim)) return;
         ServerPlayer killer = event.getSource().getEntity() instanceof ServerPlayer k && k != victim ? k : null;
-        if (killer == null) {
-            // 倒地後流血自然死亡、長按 F 放棄或環境致死：仍把擊殺歸屬給當初擊倒他的敵人
-            ServerPlayer downedBy = current.downed.consumeDownedBy(victim.getUUID());
-            if (downedBy != null && downedBy != victim) killer = downedBy;
-        } else {
-            current.downed.consumeDownedBy(victim.getUUID());
-        }
-        com.provinggrounds.core.KillEvents.setSource(event.getSource());
+        // 倒地後才死（流血、放棄、環境致死、被別人補掉）：擊殺一律歸當初擊倒他的敵人
+        ServerPlayer downedBy = current.downed.consumeDownedBy(victim.getUUID());
+        if (downedBy != null && downedBy != victim && current.enemies(downedBy.getUUID(), victim.getUUID())) killer = downedBy;
+        com.provinggrounds.core.KillEvents.setSource(event.getSource().getEntity() == killer ? event.getSource() : null); // 別人補掉的不算擊倒者爆頭
         current.handleDeath(victim, killer);
         pinRespawnInArena(victim);
     }

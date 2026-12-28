@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MatchResultSortTest {
 
     private static MatchResult.Row row(String name, int place, int kills, int dmg) {
-        return new MatchResult.Row(UUID.randomUUID(), name, "t", 0xFFFFFF, place, place == 1, false, kills, 0, dmg, 60, 0, 0, 0, name, false, 0);
+        return new MatchResult.Row(UUID.randomUUID(), name, "t", 0xFFFFFF, place, place == 1, false, kills, 0, dmg, 60, 0, 0, 0, name, false, 0, 0);
     }
 
     private static MatchResult result() {

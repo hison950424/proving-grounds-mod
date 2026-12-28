@@ -38,7 +38,8 @@ public final class KillEvents {
     public static final int STREAK_ANNOUNCE = 10;
 
     private static final Map<UUID, Integer> MINIDM_STREAK = new HashMap<>();
-    private static final Map<UUID, Map<UUID, Long>> MINIDM_DAMAGERS = new HashMap<>();
+    /** 迷你死鬥的助攻紀錄；時鐘用世界時間（game time）。 */
+    private static final AssistTracker MINIDM_ASSISTS = new AssistTracker();
     @Nullable private static DamageSource lastSource;
 
     private KillEvents() {}
@@ -116,6 +117,12 @@ public final class KillEvents {
             victimName, 0xFFFFFF, ItemStack.EMPTY, KillNoticePacket.ASSIST, 0));
     }
 
+    /** 倒地助攻提示：只有圖示與音效，獎勵等對方死亡才發。 */
+    public static void knockAssist(ServerPlayer assister, String victimName) {
+        PGNetwork.sendTo(assister, new KillNoticePacket(false, true, assister.getGameProfile().getName(), 0xFFFFFF,
+            victimName, 0xFFFFFF, ItemStack.EMPTY, KillNoticePacket.ASSIST | KillNoticePacket.KNOCK, 0));
+    }
+
     private static void announceEnded(net.minecraft.server.MinecraftServer server, String name, int streak, String by) {
         name = com.provinggrounds.modes.br.ai.AiDifficultyResolver.decorate(name); // AI 名字後附強度標籤
         by = com.provinggrounds.modes.br.ai.AiDifficultyResolver.decorate(by);
@@ -138,7 +145,7 @@ public final class KillEvents {
     public static void onMiniDmHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
         if (event.isCanceled() || event.getAmount() <= 0 || !(event.getEntity() instanceof ServerPlayer victim) || !inMiniDm(victim)) return;
         if (event.getSource().getEntity() instanceof ServerPlayer atk && atk != victim && inMiniDm(atk)) {
-            MINIDM_DAMAGERS.computeIfAbsent(victim.getUUID(), k -> new HashMap<>()).put(atk.getUUID(), victim.level().getGameTime());
+            MINIDM_ASSISTS.hit(victim.getUUID(), atk.getUUID(), victim.level().getGameTime());
         }
     }
 
@@ -147,7 +154,6 @@ public final class KillEvents {
         if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer victim) || !inMiniDm(victim)) return;
         int lost = MINIDM_STREAK.getOrDefault(victim.getUUID(), 0);
         MINIDM_STREAK.remove(victim.getUUID());
-        Map<UUID, Long> dmgs = MINIDM_DAMAGERS.remove(victim.getUUID());
         ServerPlayer killer = event.getSource().getEntity() instanceof ServerPlayer k && k != victim && inMiniDm(k) ? k : null;
         int streak = 0;
         if (killer != null) {
@@ -160,14 +166,13 @@ public final class KillEvents {
                 PGNetwork.sendTo(p, new KillNoticePacket(true, p == killer, killer.getGameProfile().getName(), 0xFFFFFF,
                     victim.getGameProfile().getName(), 0xFFFFFF, weapon, flags, streak));
             }
-            if (dmgs != null) {
-                long now = victim.level().getGameTime();
-                for (Map.Entry<UUID, Long> en : dmgs.entrySet()) {
-                    if (en.getKey().equals(killer.getUUID()) || now - en.getValue() > 300) continue;
-                    ServerPlayer asst = victim.server.getPlayerList().getPlayer(en.getKey());
-                    if (asst != null && inMiniDm(asst)) assist(asst, victim.getGameProfile().getName());
-                }
-            }
+        }
+        for (UUID id : MINIDM_ASSISTS.death(victim.getUUID(), killer == null ? null : killer.getUUID(), victim.level().getGameTime())) {
+            ServerPlayer asst = victim.server.getPlayerList().getPlayer(id);
+            if (asst == null || !inMiniDm(asst)) continue;
+            assist(asst, victim.getGameProfile().getName());
+            com.provinggrounds.venue.VenueCombat.recordAssist(asst);
+            com.provinggrounds.data.PlayerDataManager.get().addFreeAssist(asst, com.provinggrounds.events.ModeStatsEvents.MINI_DM);
         }
         if (lost >= STREAK_ANNOUNCE) announceEnded(victim.server, victim.getGameProfile().getName(), lost, killer != null ? killer.getGameProfile().getName() : "");
     }
@@ -193,5 +198,5 @@ public final class KillEvents {
     }
 
     /** 離開迷你死鬥（換場地、離線）就歸零。 */
-    public static void resetMiniDm(UUID id) { MINIDM_STREAK.remove(id); MINIDM_DAMAGERS.remove(id); }
+    public static void resetMiniDm(UUID id) { MINIDM_STREAK.remove(id); MINIDM_ASSISTS.clear(id); }
 }

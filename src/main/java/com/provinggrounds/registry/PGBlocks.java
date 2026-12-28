@@ -106,6 +106,15 @@ public final class PGBlocks {
         return ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
     }
 
+    /** 補血包生成器：上方浮著補血包，碰到就回滿血量與護盾，60 秒後再生成（block/HealPackSpawnerBlock）。 */
+    public static final RegistryObject<Block> HEAL_PACK_SPAWNER = BLOCKS.register("heal_pack_spawner",
+        () -> new com.provinggrounds.block.HealPackSpawnerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(1.5f, 6f).sound(SoundType.METAL)));
+    public static final RegistryObject<Item> HEAL_PACK_SPAWNER_ITEM = ITEMS.register("heal_pack_spawner",
+        () -> new BlockItem(HEAL_PACK_SPAWNER.get(), new Item.Properties()));
+    @SuppressWarnings("ConstantConditions")
+    public static final RegistryObject<BlockEntityType<com.provinggrounds.block.HealPackSpawnerBlockEntity>> HEAL_PACK_SPAWNER_BE =
+        BLOCK_ENTITIES.register("heal_pack_spawner", () -> BlockEntityType.Builder.of(com.provinggrounds.block.HealPackSpawnerBlockEntity::new, HEAL_PACK_SPAWNER.get()).build(null));
+
     /** 戰術拋繩梯：垂掛的繩梯方塊（只能用投擲物展開）、投擲物品、飛行中的實體。 */
     public static final RegistryObject<com.provinggrounds.block.RopeLadderBlock> ROPE_LADDER_BLOCK = BLOCKS.register("rope_ladder",
         () -> new com.provinggrounds.block.RopeLadderBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD)
@@ -272,6 +281,7 @@ public final class PGBlocks {
                 out.accept(ALTAR_ITEM.get());
                 out.accept(MAZE_LEAVES_ITEM.get());
                 out.accept(ELEVATOR_ITEM.get());
+                out.accept(HEAL_PACK_SPAWNER_ITEM.get());
                 out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());
                 out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get()); out.accept(PARKOUR_STOP_ITEM.get());
                 out.accept(BACKPACK_1.get()); out.accept(BACKPACK_2.get()); out.accept(BACKPACK_3.get());
@@ -323,6 +333,7 @@ public final class PGBlocks {
             event.accept(ALTAR_ITEM);
             event.accept(STATS_BOARD_ITEM);
             event.accept(ELEVATOR_ITEM);
+            event.accept(HEAL_PACK_SPAWNER_ITEM);
             event.accept(PARKOUR_START_ITEM);
             event.accept(PARKOUR_CHECKPOINT_ITEM);
             event.accept(PARKOUR_FUNCTION_ITEM);

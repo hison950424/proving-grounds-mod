@@ -138,7 +138,8 @@ public final class ServerStatsScreen extends Screen {
         if (m.type() != 2) out.add(new Col("勝率%", p -> winRate(stats(p, m)), p -> String.format("%.0f", winRate(stats(p, m))), false));
         out.add(num("擊殺", p -> combat(p, m), "kills"));
         out.add(num("死亡", p -> combat(p, m), "deaths"));
-        if (m.type() != 2) out.add(num("助攻", p -> combat(p, m), "assists"));
+        out.add(num("助攻", p -> combat(p, m), "assists"));
+        if (m.type() != 2) out.add(num("倒地助攻", p -> combat(p, m), "knock_assists"));
         out.add(new Col("K/D", p -> kd(combat(p, m)), p -> String.format("%.2f", kd(combat(p, m))), false));
         out.add(num("傷害", p -> combat(p, m), "damage"));
         if (m.type() != 2) out.add(num("單場最高", p -> combat(p, m), "best_kills"));

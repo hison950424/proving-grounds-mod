@@ -20,11 +20,16 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
 
     public record Row(UUID id, String name, String team, int color, int place, boolean winner, boolean offline,
                       int kills, int assists, int damage, int aliveSeconds, int revives, int altarRevives, int xp,
-                      String teamKey, boolean ranked, int rp) {}
+                      String teamKey, boolean ranked, int rp, int knockAssists) {
+        /** 「擊殺助攻/倒地助攻」。 */
+        public String assistText() { return assists + "/" + knockAssists; }
+    }
 
     /** 一隊的加總（名次、擊殺、助攻、傷害加總，存活取隊員最長）。 */
     public record TeamRow(String teamKey, String name, int color, int place, boolean winner, int kills, int assists,
-                          int damage, int aliveSeconds, List<Row> members) {}
+                          int damage, int aliveSeconds, List<Row> members) {
+        public String assistText() { return assists + "/" + members.stream().mapToInt(Row::knockAssists).sum(); }
+    }
 
     /** 依 teamKey 分組加總，由名次排到後面；孤狼每人一隊（teamKey 不同）。純函式。 */
     public static List<TeamRow> teamRows(List<Row> rows) {
@@ -145,7 +150,7 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
             buf.writeVarInt(r.kills()); buf.writeVarInt(r.assists()); buf.writeVarInt(r.damage()); buf.writeVarInt(r.aliveSeconds());
             buf.writeVarInt(r.revives()); buf.writeVarInt(r.altarRevives()); buf.writeVarInt(r.xp());
             buf.writeUtf(r.teamKey());
-            buf.writeBoolean(r.ranked()); buf.writeVarInt(r.rp() + 100000);
+            buf.writeBoolean(r.ranked()); buf.writeVarInt(r.rp() + 100000); buf.writeVarInt(r.knockAssists());
         }
     }
 
@@ -161,7 +166,7 @@ public record MatchResult(String winnerLabel, List<String> winnerNames, int dura
         for (int i = 0; i < n; i++) {
             rows.add(new Row(buf.readUUID(), buf.readUtf(), buf.readUtf(), buf.readInt(), buf.readVarInt(), buf.readBoolean(), buf.readBoolean(),
                 buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                buf.readUtf(), buf.readBoolean(), buf.readVarInt() - 100000));
+                buf.readUtf(), buf.readBoolean(), buf.readVarInt() - 100000, buf.readVarInt()));
         }
         return new MatchResult(label, winners, duration, w, rows);
     }

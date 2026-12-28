@@ -133,18 +133,25 @@ public final class VenueCombat {
 
     // ── 迷你死鬥積分板（畫面右側清單，用原版計分板側邊欄；全大廳都看得到）──
     private static final String BOARD = "pgmdm_board";
-    private static final Map<UUID, int[]> STATS = new HashMap<>();   // [殺, 死]
+    private static final Map<UUID, int[]> STATS = new HashMap<>();   // [殺, 死, 助攻]
     private static final Map<UUID, String> NAMES = new HashMap<>();
     private static boolean boardDirty;
     private static boolean boardShown;
 
     private static void recordKill(ServerPlayer victim, @Nullable ServerPlayer killer) {
-        STATS.computeIfAbsent(victim.getUUID(), k -> new int[2])[1]++;
+        STATS.computeIfAbsent(victim.getUUID(), k -> new int[3])[1]++;
         NAMES.put(victim.getUUID(), victim.getGameProfile().getName());
         if (killer != null) {
-            STATS.computeIfAbsent(killer.getUUID(), k -> new int[2])[0]++;
+            STATS.computeIfAbsent(killer.getUUID(), k -> new int[3])[0]++;
             NAMES.put(killer.getUUID(), killer.getGameProfile().getName());
         }
+        boardDirty = true;
+    }
+
+    /** 助攻（KillEvents 判定；只記戰績，沒有獎勵）。 */
+    public static void recordAssist(ServerPlayer p) {
+        STATS.computeIfAbsent(p.getUUID(), k -> new int[3])[2]++;
+        NAMES.put(p.getUUID(), p.getGameProfile().getName());
         boardDirty = true;
     }
 
@@ -167,12 +174,12 @@ public final class VenueCombat {
         if (!boardDirty && boardShown && obj != null) return;
         if (obj != null) sb.removeObjective(obj);
         obj = sb.addObjective(BOARD, net.minecraft.world.scores.criteria.ObjectiveCriteria.DUMMY,
-            net.minecraft.network.chat.Component.literal("迷你死鬥（殺／死）"), net.minecraft.world.scores.criteria.ObjectiveCriteria.RenderType.INTEGER);
+            net.minecraft.network.chat.Component.literal("迷你死鬥（殺／死／助）"), net.minecraft.world.scores.criteria.ObjectiveCriteria.RenderType.INTEGER);
         sb.setDisplayObjective(Scoreboard.DISPLAY_SLOT_SIDEBAR, obj);
         for (var en : STATS.entrySet()) {
             String name = NAMES.getOrDefault(en.getKey(), "?");
-            // 分數＝擊殺數（側邊欄依分數由高到低排）；死亡數寫在名字後面
-            sb.getOrCreatePlayerScore(name + "  死" + en.getValue()[1], obj).setScore(en.getValue()[0]);
+            // 分數＝擊殺數（側邊欄依分數由高到低排）；死亡、助攻寫在名字後面
+            sb.getOrCreatePlayerScore(name + "  死" + en.getValue()[1] + " 助" + en.getValue()[2], obj).setScore(en.getValue()[0]);
         }
         boardShown = true;
         boardDirty = false;
@@ -260,7 +267,7 @@ public final class VenueCombat {
         PACKS.add(new HealPack(e, p.server.getTickCount() + PACK_TICKS));
     }
 
-    /** 每 tick：碰到的人（含 AI、任何隊伍）血量沒滿就回滿並消失；滿血的人碰到不消耗；逾時或離開迷你死鬥清掉。 */
+    /** 每 tick：碰到的人（含 AI、任何隊伍）血量或護盾有缺就全部回滿並消失；血盾都滿的人碰到不消耗；逾時或離開迷你死鬥清掉。 */
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || PACKS.isEmpty()) return;
@@ -276,10 +283,9 @@ public final class VenueCombat {
                 for (ServerPlayer q : ((net.minecraft.server.level.ServerLevel) e.level()).players()) {
                     if (!inDeathmatch(q)) continue;
                     anyInDm = true;
-                    if (!q.isAlive() || q.isSpectator() || q.getHealth() >= q.getMaxHealth()) continue;
+                    if (!q.isAlive() || q.isSpectator() || !com.provinggrounds.core.MatchArmor.hurt(q)) continue;
                     if (Math.abs(q.getX() - at.x) > 1.0 || Math.abs(q.getZ() - at.z) > 1.0 || q.getY() > at.y + 1.8 || q.getY() < at.y - 1.5) continue;
-                    q.setHealth(q.getMaxHealth());
-                    q.level().playSound(null, q.getX(), q.getY(), q.getZ(), net.minecraft.sounds.SoundEvents.PLAYER_LEVELUP, net.minecraft.sounds.SoundSource.PLAYERS, 0.6f, 1.5f);
+                    com.provinggrounds.core.MatchArmor.healFull(q);
                     gone = true;
                     break;
                 }
@@ -309,7 +315,7 @@ public final class VenueCombat {
         List<ItemStack> items = LOADOUT.remove(p.getUUID());
         if (items == null || event.isEndConquered() || !inDeathmatch(p)) return;
         for (int i = 0; i < items.size() && i < p.getInventory().getContainerSize(); i++) p.getInventory().setItem(i, items.get(i));
-        com.provinggrounds.core.EvoShieldSystem.repairAllFull(p); // 還原的是死掉當下的護甲：護盾補滿
+        if (!p.isCreative()) com.provinggrounds.core.MatchArmor.equip(p, armorLevel()); // 全新一套，護盾全滿
         p.clearFire();
         p.inventoryMenu.broadcastChanges();
     }
@@ -335,8 +341,10 @@ public final class VenueCombat {
         if (want) keepKnifeSlot(p);
         else if (specialGiven) stripMdmSpecial(p);
         if (want) enforceTwoGuns(p);
+        if (!want && free(p)) com.provinggrounds.core.MatchArmor.clear(p, true); // 離開（或團隊死鬥結束）：只收走模式發的護甲；對局中的人不碰
+        else if (!p.isCreative() && IMMEDIATE.contains(p.getUUID())) com.provinggrounds.core.MatchArmor.enforce(p, armorLevel());
         if (want && IMMEDIATE.add(p.getUUID())) {
-            stripArmor(p);
+            if (!p.isCreative()) com.provinggrounds.core.MatchArmor.equip(p, armorLevel()); // 清掉原有防具，換成管理員設定的一套
             enforceTwoGuns(p);
             if (!p.isCreative() && countGuns(p) == 0) giveTwoRandomGuns(p);
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, 1f));
@@ -346,14 +354,9 @@ public final class VenueCombat {
         }
     }
 
-    /** 進迷你死鬥：脫掉身上與物品欄裡所有防具（創造模式管理員不受影響）。 */
-    private static void stripArmor(ServerPlayer p) {
-        if (p.isCreative()) return;
-        var inv = p.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            if (inv.getItem(i).getItem() instanceof net.minecraft.world.item.ArmorItem) inv.setItem(i, ItemStack.EMPTY);
-        }
-        p.inventoryMenu.broadcastChanges();
+    /** 迷你死鬥全員護甲等級（管理員在大廳選單設定，預設無甲）。 */
+    public static int armorLevel() {
+        try { return com.provinggrounds.config.PGConfig.SERVER.venueArmor.get(); } catch (IllegalStateException e) { return 0; }
     }
 
     /** 區域內快捷欄第 3 格固定是刀：身上有刀就移到第 3 格（原本第 3 格的東西換到刀原來的位置，不刪），沒有就隨機給一把。 */

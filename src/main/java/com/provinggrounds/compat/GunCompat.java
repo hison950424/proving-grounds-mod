@@ -80,6 +80,30 @@ public final class GunCompat {
         return stats == null ? 0 : stats.magazine();
     }
 
+    /** 客戶端：接下來要在介面裡畫立體的槍（見 GunAdapter）。 */
+    public static void markGuiRender() { if (active != null) active.markGuiRender(); }
+
+    /** 算上擴充彈匣的容量；查不到回傳 0。 */
+    public static int magazineWithAttachments(net.minecraft.world.item.ItemStack gun) { return active == null || gun.isEmpty() ? 0 : active.magazineWithAttachments(gun); }
+
+    /** 某個部位（SCOPE、MUZZLE、GRIP、EXTENDED_MAG…）的所有配件 ID。 */
+    public static java.util.List<String> attachmentsOfType(String type) { return active == null ? java.util.List.of() : active.attachmentsOfType(type); }
+
+    /** 做出裝好配件、彈匣全滿的槍（見 GunAdapter.buildGun）。 */
+    public static net.minecraft.world.item.ItemStack buildGun(net.minecraft.resources.ResourceLocation id, java.util.Collection<String> attachments, boolean lock) {
+        return active == null ? net.minecraft.world.item.ItemStack.EMPTY : active.buildGun(id, attachments, lock);
+    }
+
+    private static final net.minecraft.resources.ResourceLocation ATTACHMENT_ITEM = new net.minecraft.resources.ResourceLocation("tacz", "attachment");
+
+    /** 用 ID 做出配件物品；沒有槍械模組時是空物品。 */
+    public static net.minecraft.world.item.ItemStack createAttachment(String id) {
+        if (!net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(ATTACHMENT_ITEM)) return net.minecraft.world.item.ItemStack.EMPTY;
+        net.minecraft.world.item.ItemStack s = new net.minecraft.world.item.ItemStack(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(ATTACHMENT_ITEM));
+        s.getOrCreateTag().putString("AttachmentId", id);
+        return s;
+    }
+
     /** 物品的槍械分類；沒有槍械模組時一律 NONE。 */
     public static GunClass classify(net.minecraft.world.item.ItemStack stack) {
         return active == null ? GunClass.NONE : active.classify(stack);

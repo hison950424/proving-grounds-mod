@@ -34,6 +34,7 @@ public record LobbyStatePacket(
     int aiTier, // 全場 AI 強度（AiDifficultyResolver.Tier 順序）
     int timeOfDay, // 大逃殺開局天色：0 白天、1 晚霞、2 晚上、3 隨機（競技）
     boolean minidmSpecial // 迷你死鬥特殊道具掉落（管理員開關；只有管理員的選單會顯示）
+    , int minidmArmor // 迷你死鬥全員護甲等級（0 無甲～4 紅；同上）
 ) {
 
     /** 一位 AI；team：0 = 孤狼；tier：-1 = 跟隨全場，其餘為 AiDifficultyResolver.Tier 順序。 */
@@ -62,6 +63,7 @@ public record LobbyStatePacket(
         buf.writeVarInt(arena.domScore());
         buf.writeVarInt(arena.gkMultiplier());
         buf.writeBoolean(arena.downed());
+        buf.writeByte(arena.tdmArmor());
         buf.writeVarIntArray(customCircle);
         buf.writeUtf(arenaMapId, 64);
         buf.writeVarInt(rankQueueOrdinal);
@@ -87,6 +89,7 @@ public record LobbyStatePacket(
         buf.writeVarInt(aiTier);
         buf.writeVarInt(timeOfDay);
         buf.writeBoolean(minidmSpecial);
+        buf.writeByte(minidmArmor);
     }
 
     public static LobbyStatePacket decode(FriendlyByteBuf buf) {
@@ -99,7 +102,7 @@ public record LobbyStatePacket(
         int blockDamage = buf.readVarInt();
         int weapon = buf.readVarInt();
         int gameMode = buf.readVarInt();
-        var arena = new com.provinggrounds.modes.arena.ArenaManager.Settings(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean());
+        var arena = new com.provinggrounds.modes.arena.ArenaManager.Settings(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean(), buf.readByte());
         int[] customCircle = buf.readVarIntArray(8);
         String arenaMapId = buf.readUtf(64);
         int rankQueue = buf.readVarInt();
@@ -123,7 +126,8 @@ public record LobbyStatePacket(
         int aiTier = buf.readVarInt();
         int timeOfDay = buf.readVarInt();
         boolean minidmSpecial = buf.readBoolean();
-        return new LobbyStatePacket(inLobby, map, preset, variant, teamMode, teamCount, countdown, draftPhase, special, friendlyFire, blockDamage, weapon, gameMode, arena, customCircle, arenaMapId, rankQueue, aiEnabled, aiSquad, ais, players, aiTier, timeOfDay, minidmSpecial);
+        int minidmArmor = buf.readByte();
+        return new LobbyStatePacket(inLobby, map, preset, variant, teamMode, teamCount, countdown, draftPhase, special, friendlyFire, blockDamage, weapon, gameMode, arena, customCircle, arenaMapId, rankQueue, aiEnabled, aiSquad, ais, players, aiTier, timeOfDay, minidmSpecial, minidmArmor);
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {

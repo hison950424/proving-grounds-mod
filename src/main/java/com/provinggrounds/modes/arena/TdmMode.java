@@ -1,44 +1,68 @@
 package com.provinggrounds.modes.arena;
 
+import com.provinggrounds.compat.GunCompat;
+import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.GameManager;
+import com.provinggrounds.core.MatchArmor;
+import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.modes.br.RespawnKit;
+import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * 檔案: TdmMode.java
- * 目的: 團隊死鬥（照舊版 gamemode/tdm）。紅藍兩隊，擊殺 +1 隊伍分數，先到目標或時間到分數高的贏。
- *   時間的 20%／50% 換階段（前期 20% → 中期 30% → 後期 50%），預設金錢倍率 ×1／×2／×4；落後隊伍有額外補貼。
+ * 目的: 團隊死鬥。紅藍兩隊，擊殺 +1 隊伍分數，先到目標或時間到分數高的贏。沒有金錢、商店、職業、階段。
+ *   - 裝備：自選大槍、小槍、兩種投擲物（GunLoadouts），固定一把刀、補品 1 大 1 小、依護甲等級的電池；每次重生整套換新。
+ *   - 擊殺補回小補品、小電池、用掉的投擲物；護盾不會自動回。
+ *   - 護甲由管理員設定等級，全員同一套（MatchArmor），整場固定。
  */
 public final class TdmMode extends ArenaMode {
 
-    private final int targetKills, totalSeconds;
+    private static final int RESPAWN_SECONDS = 3;
+    /** 小補品、投擲物二、大小電池放第 6～9 格（大補品與投擲物一在專用的第 4、5 格）。 */
+    private static final int SLOT_SMALL_HEAL = 5, SLOT_THROW_B = 6, SLOT_LARGE_BATTERY = 7, SLOT_SMALL_BATTERY = 8;
+
+    /** 裝備裡的一項：放哪一格、樣板（數量＝上限）、擊殺補不補。 */
+    private record Part(int slot, ItemStack item, boolean onKill) {}
+
+    private final int targetKills, totalSeconds, armorLevel;
     private int redKills, blueKills;
-    private int stage; // 0 早期、1 中期、2 後期
-    /** 計畫書 9：開局 10 秒準備期間（封住基地出口、自動跳出選角介面）。 */
-    private int prepSeconds;
     private int fightTicks;
+    /** 每個人這條命拿到的整套裝備。 */
+    private final Map<UUID, List<Part>> kits = new HashMap<>();
     /** 被打破的玻璃（隔一段時間復原）。 */
     private final GlassRestore glass = new GlassRestore();
 
-    public TdmMode(MinecraftServer server, int targetKills, int minutes) {
+    public TdmMode(MinecraftServer server, int targetKills, int minutes, int armorLevel) {
         super(server);
         this.targetKills = Math.max(1, targetKills);
         this.totalSeconds = Math.max(60, minutes * 60);
+        this.armorLevel = armorLevel;
     }
 
     @Override public GameManager.GameMode kind() { return GameManager.GameMode.TDM; }
-    @Override public String title() { return "團隊死鬥・" + stageName(); }
-    @Override public boolean loadoutOpen() { return false; }
+    @Override public String title() { return "團隊死鬥"; }
+    @Override public boolean usesShop() { return false; }
+    @Override public boolean usesClasses() { return false; }
+    @Override protected boolean hasBases() { return true; }
+    @Override protected String startHint() { return "按 M 可以更改配槍，下次重生套用"; }
+    @Override protected int respawnDelaySeconds() { return RESPAWN_SECONDS; }
+    @Override protected double reviveSeconds() { return PGConfig.SERVER.brReviveSeconds.get() / 3.0; }
     @Override public boolean allowsGlassDamage(net.minecraft.core.BlockPos pos) { return true; }
 
     @Override
@@ -46,38 +70,17 @@ public final class TdmMode extends ArenaMode {
         glass.add(pos, originalState, ticks);
     }
 
-    private String stageName() { return stage == 0 ? "早期" : stage == 1 ? "中期" : "後期"; }
-
-    private int mult() { return ArenaConfig.at(cfg.tdmStageMultiplier.get(), stage); }
-
-    private int timeOffset; // 測試指令 skipstage 往後跳的秒數
-
-    private int elapsed() { return fightTicks / 20 + timeOffset; }
-
     @Override
     public String debug(String action, String arg, int n) {
-        switch (action) {
-            case "addkills" -> {
-                int team = arg.toLowerCase().startsWith("b") || arg.contains("藍") ? BLUE : RED;
-                if (team == RED) redKills += n; else blueKills += n;
-                if (redKills >= targetKills) win(RED, "達到目標擊殺數！");
-                else if (blueKills >= targetKills) win(BLUE, "達到目標擊殺數！");
-                return "已加 " + n + " 擊殺給" + teamName(team);
-            }
-            case "skipstage" -> {
-                int e = elapsed();
-                int next = stage == 0 ? totalSeconds / 5 : stage == 1 ? totalSeconds / 2 : totalSeconds;
-                timeOffset += Math.max(0, next - e);
-                return "跳到下一階段";
-            }
-            default -> { return super.debug(action, arg, n); }
-        }
+        if (!action.equals("addkills")) return super.debug(action, arg, n);
+        int team = arg.toLowerCase().startsWith("b") || arg.contains("藍") ? BLUE : RED;
+        if (team == RED) redKills += n; else blueKills += n;
+        checkTarget();
+        return "已加 " + n + " 擊殺給" + teamName(team);
     }
-
 
     @Override
     protected void onStart() {
-        prepSeconds = 0; // 計畫書 10：選角改在大廳準備後強制完成，開局即進入戰鬥
         fill(arenaBarriers(), Blocks.AIR.defaultBlockState(), true);
         clearSupplyChests();
         clearFloorItems();
@@ -91,79 +94,30 @@ public final class TdmMode extends ArenaMode {
 
     @Override
     protected void tickRules() {
-        if (prepSeconds > 0) {
-            if (ticks % 20 == 0 && --prepSeconds <= 0) {
-                fill(arenaBarriers(), Blocks.AIR.defaultBlockState(), true); // 拆掉基地出口屏障
-                broadcastTitle(Component.literal("⚔ 戰鬥開始！").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
-                    Component.literal("在基地裡按 M 打開商店").withStyle(ChatFormatting.YELLOW), 40);
-                playAll(SoundEvents.RAID_HORN.value(), 0.6f, 1.2f);
-                syncHud();
-            }
-            return;
-        }
         fightTicks++;
         glass.tick(level, ticks, this::restoreGlassBlock);
-        if (ticks % 20 != 0) return;
-        int e = elapsed();
-        int newStage = e >= totalSeconds / 2 ? 2 : e >= totalSeconds / 5 ? 1 : 0;
-        if (newStage != stage) {
-            stage = newStage;
-            int loser = losingTeam();
-            broadcastTitle(Component.literal("進入" + stageName()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
-                Component.literal("金錢獎勵 ×" + mult()).withStyle(ChatFormatting.YELLOW), 40);
-            playAll(SoundEvents.RAID_HORN.value(), 0.6f, 1f);
-            if (loser != 0) {
-                int bonus = ArenaConfig.at(cfg.tdmStageBonus.get(), stage - 1);
-                addMoneyTeam(loser, bonus, "落後補貼（進入" + stageName() + "）", true);
-            }
+        if (ticks % 10 == 0) {
+            for (ServerPlayer p : online()) if (p.isAlive() && !p.isSpectator()) enforceKit(p);
         }
-        if (e >= totalSeconds) {
-            if (redKills > blueKills) win(RED, "時間到！");
-            else if (blueKills > redKills) win(BLUE, "時間到！");
-            else endMatch(Component.literal("時間到！平手").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD), Set.of());
-        }
-    }
-
-    /** 擊殺數較少的隊伍（平手 = 0）。 */
-    private int losingTeam() {
-        return redKills < blueKills ? RED : blueKills < redKills ? BLUE : 0;
+        if (ticks % 20 != 0 || fightTicks / 20 < totalSeconds) return;
+        if (redKills > blueKills) win(RED, "時間到！");
+        else if (blueKills > redKills) win(BLUE, "時間到！");
+        else endMatch(Component.literal("時間到！平手").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD), Set.of());
     }
 
     @Override
-    protected void onDeath(ServerPlayer victim, ArenaPlayer v) {
-        int m = mult();
-        boolean losing = losingTeam() == v.team;
-        addMoney(victim, v, cfg.tdmDeathMoney.get() * m + (losing ? cfg.tdmLoserBonus.get() * m : 0), "陣亡補貼");
-    }
-
-    @Override
-    protected void onKill(ServerPlayer killer, ArenaPlayer k, ServerPlayer victim, ArenaPlayer v) {
-        int m = mult();
-        boolean losing = losingTeam() == k.team;
+    protected void onKill(ServerPlayer killer, ArenaPlayer k, @Nullable ServerPlayer victim, ArenaPlayer v) {
         if (k.team == RED) redKills++; else blueKills++;
-        int pay = sniperBonus(k, cfg.tdmKillMoney.get() * m + (losing ? cfg.tdmLoserBonus.get() * m : 0));
-        addMoney(killer, k, pay, "擊殺 " + v.name);
-        refillConsumables(killer, k, false); // 擊殺補投擲物
+        if (killer.isAlive() && !killer.isSpectator()) {
+            for (Part part : kits.getOrDefault(killer.getUUID(), List.of())) if (part.onKill()) refill(killer, part);
+            killer.inventoryMenu.broadcastChanges();
+        }
+        checkTarget();
+    }
+
+    private void checkTarget() {
         if (redKills >= targetKills) win(RED, "達到目標擊殺數！");
         else if (blueKills >= targetKills) win(BLUE, "達到目標擊殺數！");
-    }
-
-    @Override
-    protected void onAssist(ServerPlayer assister, ArenaPlayer ap, String victimName) {
-        int m = mult();
-        boolean losing = losingTeam() == ap.team;
-        int killPay = sniperBonus(ap, cfg.tdmKillMoney.get() * m + (losing ? cfg.tdmLoserBonus.get() * m : 0));
-        int assistPay = Math.max(1, killPay / 2);
-        addMoney(assister, ap, assistPay, "助攻 " + victimName);
-    }
-
-    @Override
-    protected void onKnock(ServerPlayer attacker, ArenaPlayer ap, String victimName) {
-        int m = mult();
-        boolean losing = losingTeam() == ap.team;
-        int killPay = sniperBonus(ap, cfg.tdmKillMoney.get() * m + (losing ? cfg.tdmLoserBonus.get() * m : 0));
-        int knockPay = Math.max(1, killPay / 4);
-        addMoney(attacker, ap, knockPay, "擊倒 " + victimName);
     }
 
     private void win(int team, String why) {
@@ -173,18 +127,99 @@ public final class TdmMode extends ArenaMode {
             .append(Component.literal(" " + why).withStyle(ChatFormatting.WHITE)), winners);
     }
 
-    @Override
-    protected void onRespawned(ServerPlayer p, ArenaPlayer ap) {
-        if (!hasGun(p)) giveStarterPistol(p, ap); // 身上沒有任何槍：補發初始手槍到第 3 格
-        // 重生後身上所有槍械的彈匣回滿（備彈由彈藥箱 ensureOne 每秒維持）
-        var inv = p.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            if (com.provinggrounds.compat.GunCompat.gunId(inv.getItem(i)) != null) com.provinggrounds.compat.GunCompat.fillAmmo(inv.getItem(i));
-        }
-        refillConsumables(p, ap, false);
-        refillTeamHeals(p, false);
-        giveSupportRespawnThrowable(p, ap);
+    // ── 裝備 ────────────────────────────────────────────────────────────────
+
+    private List<Part> buildKit(ServerPlayer p) {
+        GunLoadout l = GunLoadouts.get(p);
+        return List.of(
+            new Part(HotbarRules.LARGE_A, GunLoadouts.ARSENAL.build(l, l.large, true), false),
+            new Part(HotbarRules.LARGE_B, GunLoadouts.ARSENAL.build(l, l.small, true), false),
+            new Part(HotbarRules.PISTOL, RespawnKit.parse(ArenaClass.Kits.DAGGER), false),
+            new Part(HotbarRules.HEAL, new ItemStack(PGBlocks.MEDICAL_SYRINGE.get()), false),
+            new Part(HotbarRules.THROW, RespawnKit.parse(l.throwA), true),
+            new Part(SLOT_SMALL_HEAL, new ItemStack(PGBlocks.MEDICAL_BANDAGE.get()), true),
+            new Part(SLOT_THROW_B, RespawnKit.parse(l.throwB), true),
+            new Part(SLOT_LARGE_BATTERY, new ItemStack(PGBlocks.ARMOR_BATTERY_LARGE.get(), GunLoadout.largeBatteries(armorLevel)), false),
+            new Part(SLOT_SMALL_BATTERY, new ItemStack(PGBlocks.ARMOR_BATTERY.get(), GunLoadout.smallBatteries(armorLevel)), true));
     }
+
+    @Override
+    protected boolean equipKit(ServerPlayer p, ArenaPlayer ap) {
+        com.provinggrounds.special.KnockbackShield.restore(p); // 擊退盾佔用的那一格先還原，再整個清掉
+        Inventory inv = p.getInventory();
+        inv.clearContent();
+        p.containerMenu.setCarried(ItemStack.EMPTY);
+        List<Part> kit = buildKit(p);
+        kits.put(p.getUUID(), kit);
+        for (Part part : kit) if (!part.item().isEmpty()) inv.setItem(part.slot(), part.item().copy());
+        MatchArmor.equip(p, armorLevel);
+        p.inventoryMenu.broadcastChanges();
+        return true;
+    }
+
+    /** 同一種東西：槍比槍 ID（子彈數、射擊模式會變），其他比物品與種類。 */
+    private static boolean same(ItemStack s, ItemStack template) {
+        if (s.isEmpty() || template.isEmpty()) return false;
+        var id = GunCompat.gunId(template);
+        if (id != null) return id.equals(GunCompat.gunId(s));
+        return matches(s, template);
+    }
+
+    private static int have(ServerPlayer p, ItemStack template) {
+        Inventory inv = p.getInventory();
+        int n = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) if (same(inv.getItem(i), template)) n += inv.getItem(i).getCount();
+        ItemStack held = p.containerMenu.getCarried();
+        return same(held, template) ? n + held.getCount() : n;
+    }
+
+    private static void refill(ServerPlayer p, Part part) {
+        int missing = part.item().getCount() - have(p, part.item());
+        if (part.item().isEmpty() || missing <= 0) return;
+        ItemStack add = part.item().copyWithCount(missing);
+        if (p.getInventory().getItem(part.slot()).isEmpty()) p.getInventory().setItem(part.slot(), add);
+        else give(p, add);
+    }
+
+    /**
+     * 身上只能有這條命的裝備：護甲固定一套，不是自己配的槍、散落的配件、超過上限的份數都收掉
+     * （例如領域展開:刀戰沒收後死亡重生，領域結束又把舊裝備還回來）。只收不補。
+     */
+    private void enforceKit(ServerPlayer p) {
+        List<Part> kit = kits.get(p.getUUID());
+        if (kit == null) return;
+        MatchArmor.enforce(p, armorLevel);
+        Inventory inv = p.getInventory();
+        boolean changed = false;
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.isEmpty()) continue;
+            boolean foreignGun = GunCompat.gunId(s) != null && kit.stream().noneMatch(part -> same(s, part.item()));
+            if (!foreignGun && !GunCompat.isAttachment(s)) continue;
+            inv.setItem(i, ItemStack.EMPTY);
+            changed = true;
+        }
+        for (Part part : kit) {
+            int extra = have(p, part.item()) - part.item().getCount();
+            for (int i = inv.getContainerSize() - 1; i >= 0 && extra > 0; i--) { // 從背包後面收，快捷欄的最後才動
+                ItemStack s = inv.getItem(i);
+                if (!same(s, part.item())) continue;
+                int take = Math.min(extra, s.getCount());
+                s.shrink(take);
+                extra -= take;
+                changed = true;
+            }
+        }
+        if (changed) p.inventoryMenu.broadcastChanges();
+    }
+
+    /** 裝備的份數由 enforceKit 管，這裡只要不誤刪電池（電池也算補品類）。 */
+    @Override
+    protected int maxHeals() {
+        return Math.max(MAX_TEAM_HEALS, 2 + GunLoadout.largeBatteries(armorLevel) + GunLoadout.smallBatteries(armorLevel));
+    }
+
+    // ── HUD ─────────────────────────────────────────────────────────────────
 
     @Override protected Vec3 spawnOf(ArenaPlayer ap) { return randomTeamSpawn(ap.team); }
 
@@ -194,12 +229,14 @@ public final class TdmMode extends ArenaMode {
             new ScoreLine(rgb(ChatFormatting.BLUE), "藍隊", blueKills, targetKills, ""));
     }
 
-    @Override protected int timerSeconds() { return prepSeconds > 0 ? prepSeconds : Math.max(0, totalSeconds - elapsed()); }
-    @Override protected String timerLabel() { return prepSeconds > 0 ? "準備選角" : "剩餘時間"; }
+    @Override protected int timerSeconds() { return Math.max(0, totalSeconds - fightTicks / 20); }
+    @Override protected String timerLabel() { return "剩餘時間"; }
 
     @Override
     protected String statusLine(ArenaPlayer viewer) {
-        return "金錢獎勵 ×" + mult() + (losingTeam() == viewer.team ? "　落後補貼中" : "");
+        if (!com.provinggrounds.special.SpecialConfig.enabledSafe()) return "";
+        int half = viewer.tdmSpecialHalfCharges;
+        return "特殊道具進度 " + (half % 2 == 0 ? String.valueOf(half / 2) : half / 2 + ".5") + "／2";
     }
 
     @Override

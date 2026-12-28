@@ -58,7 +58,8 @@ public final class ScoreboardPanel {
         ArenaStatePacket s = ClientArenaState.get();
         Font font = mc.font;
         boolean money = s.board().stream().anyMatch(r -> r.money() >= 0);
-        int rowH = 10, pw = money ? 190 : 150;
+        boolean knocks = s.board().stream().anyMatch(r -> r.knockAssists() >= 0); // 有倒地：分擊殺助攻、倒地助攻兩欄
+        int cMoney = money ? 38 : 0, rowH = 10, pw = 176 + cMoney + (knocks ? 26 : 0);
         int ph = 16 + s.board().size() * rowH;
         float scale = PGClientConfig.CLIENT.hudScale.get().floatValue();
         if (!HudLayout.enabled(HudLayout.El.SCOREBOARD)) return; // 位置、大小可在「HUD 介面設定」自訂
@@ -71,10 +72,12 @@ public final class ScoreboardPanel {
         g.pose().translate(right - pw * scale, Math.max(4, Math.min(h - ph * scale - 4, midY - ph * scale / 2)), 0);
         g.pose().scale(scale, scale, 1);
         g.fill(0, 0, pw, ph, 0xA00F141E);
-        int cK = money ? pw - 82 : pw - 44, cD = money ? pw - 58 : pw - 20, cM = pw - 6;
+        int cM = pw - 6, cN = pw - 26 - cMoney, cA = cN - (knocks ? 32 : 0), cD = cA - 22, cK = cD - 22;
         g.drawString(font, "戰績", 6, 4, 0xFFE8D060, false);
         g.drawString(font, "殺", cK, 4, 0xFFA0A8B8, false);
         g.drawString(font, "死", cD, 4, 0xFFA0A8B8, false);
+        g.drawString(font, knocks ? "殺助" : "助", cA, 4, 0xFFA0A8B8, false);
+        if (knocks) g.drawString(font, "倒助", cN, 4, 0xFFA0A8B8, false);
         if (money) g.drawString(font, "金錢", cM - font.width("金錢"), 4, 0xFFA0A8B8, false);
         int y = 15;
         String me = mc.player.getGameProfile().getName();
@@ -85,6 +88,8 @@ public final class ScoreboardPanel {
             g.drawString(font, name, 6, y, nameColor, false);
             g.drawString(font, String.valueOf(r.kills()), cK, y, 0xFFFFFFFF, false);
             g.drawString(font, String.valueOf(r.deaths()), cD, y, 0xFFFFFFFF, false);
+            g.drawString(font, String.valueOf(r.assists()), cA, y, 0xFFFFFFFF, false);
+            if (knocks) g.drawString(font, String.valueOf(Math.max(0, r.knockAssists())), cN, y, 0xFFFFFFFF, false);
             if (money && r.money() >= 0) {
                 String m = "$" + r.money();
                 g.drawString(font, m, cM - font.width(m), y, 0xFF4CC864, false);
@@ -102,7 +107,7 @@ public final class ScoreboardPanel {
         var rows = com.provinggrounds.network.BRBoardPacket.latest();
         if (rows.isEmpty() || !HudLayout.enabled(HudLayout.El.SCOREBOARD)) return;
         Font font = mc.font;
-        int rowH = 10, pw = 200, ph = 16 + rows.size() * rowH;
+        int rowH = 10, pw = 252, ph = 16 + rows.size() * rowH;
         float scale = PGClientConfig.CLIENT.hudScale.get().floatValue() * HudLayout.scale(HudLayout.El.SCOREBOARD);
         HudLayout.Box box = HudLayout.box(HudLayout.El.SCOREBOARD, w, h);
         float right = box.x() + box.w(), midY = box.y() + box.h() / 2f;
@@ -111,9 +116,11 @@ public final class ScoreboardPanel {
         g.pose().translate(right - pw * scale, Math.max(4, Math.min(h - ph * scale - 4, midY - ph * scale / 2)), 0);
         g.pose().scale(scale, scale, 1);
         g.fill(0, 0, pw, ph, 0xA00F141E);
-        int cK = pw - 92, cS = pw - 70, cA = pw - 6;
+        int cK = pw - 150, cKa = pw - 128, cNa = pw - 100, cS = pw - 70, cA = pw - 6;
         g.drawString(font, "大逃殺戰績", 6, 4, 0xFFE8D060, false);
         g.drawString(font, "殺", cK, 4, 0xFFA0A8B8, false);
+        g.drawString(font, "殺助", cKa, 4, 0xFFA0A8B8, false);
+        g.drawString(font, "倒助", cNa, 4, 0xFFA0A8B8, false);
         g.drawString(font, "狀態", cS, 4, 0xFFA0A8B8, false);
         g.drawString(font, "祭壇", cA - font.width("祭壇"), 4, 0xFFA0A8B8, false);
         int y = 15;
@@ -124,6 +131,8 @@ public final class ScoreboardPanel {
             int nameColor = dead ? 0xFF707070 : 0xFF000000 | r.color();
             g.drawString(font, AiTierLabel.fit(font, r.name(), cK - 10), 6, y, nameColor, false);
             g.drawString(font, String.valueOf(r.kills()), cK, y, 0xFFFFFFFF, false);
+            g.drawString(font, String.valueOf(r.assists()), cKa, y, 0xFFFFFFFF, false);
+            g.drawString(font, String.valueOf(r.knockAssists()), cNa, y, 0xFFFFFFFF, false);
             String st = dead ? "陣亡" : r.state() == com.provinggrounds.network.BRBoardPacket.DOWNED ? "倒地" : "存活";
             int stColor = dead ? 0xFFE04848 : r.state() == com.provinggrounds.network.BRBoardPacket.DOWNED ? 0xFFE8C040 : 0xFF4CC864;
             g.drawString(font, st, cS, y, stColor, false);

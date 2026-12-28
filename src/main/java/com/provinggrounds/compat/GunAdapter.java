@@ -123,6 +123,20 @@ public interface GunAdapter {
     /** 把一把槍裝滿子彈（給玩家前用）。 */
     default void fillAmmo(net.minecraft.world.item.ItemStack gun) {}
 
+    /** 客戶端：告訴槍械模組這一刻是在介面裡畫槍（要用完整模型，不要用遠處的簡化模型）。 */
+    default void markGuiRender() {}
+
+    /** 彈匣容量（算上擴充彈匣）；查不到回傳 0。 */
+    default int magazineWithAttachments(net.minecraft.world.item.ItemStack gun) { return 0; }
+
+    /** 某個部位的所有配件 ID（照槍械包的排序，不含隱藏的）。 */
+    default java.util.List<String> attachmentsOfType(String type) { return java.util.List.of(); }
+
+    /** 做出裝好這些配件、彈匣全滿的槍；裝不上的配件略過。lock＝鎖住配件，不能再拆裝。 */
+    default net.minecraft.world.item.ItemStack buildGun(net.minecraft.resources.ResourceLocation gunId, java.util.Collection<String> attachments, boolean lock) {
+        return createLoadedGun(gunId, null);
+    }
+
     /** 槍的原始數值（槍械平衡用）；查不到回傳 null。 */
     @javax.annotation.Nullable
     default com.provinggrounds.core.GunBalance.Stats gunStats(net.minecraft.resources.ResourceLocation gunId) { return null; }

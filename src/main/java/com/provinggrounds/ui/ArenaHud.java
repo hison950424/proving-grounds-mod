@@ -97,7 +97,8 @@ public final class ArenaHud {
     /** 右下：金錢、職業、K/D。 */
     private static void renderWallet(GuiGraphics g, Font font, ArenaStatePacket s, int w, int h) {
         int boxW = 120, x = w - boxW - 4, y = h - 64;
-        int lines = s.shop() ? 3 : 1;
+        boolean tdm = com.provinggrounds.client.ClientArenaState.isTdm();
+        int lines = s.shop() ? 3 : tdm ? 2 : 1;
         g.fill(x, y, x + boxW, y + 6 + lines * 11, BG);
         int ly = y + 4;
         if (s.shop()) {
@@ -110,6 +111,7 @@ public final class ArenaHud {
         }
         g.drawString(font, "擊殺 " + s.kills() + "　死亡 " + s.deaths(), x + 6, ly, TEXT, false);
         ly += 11;
+        if (tdm) g.drawString(font, "[M] 更改配槍", x + 6, ly, DIM, false);
         if (s.shop()) g.drawString(font, s.canShop() ? "[M] 打開商店" : "回基地才能購買", x + 6, ly, s.canShop() ? ACCENT : DIM, false);
     }
 

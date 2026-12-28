@@ -79,7 +79,8 @@ public abstract class ArenaMode {
         public int campTicks;               // 在敵方重生區裡待了幾 tick
         public int offlineSince = -1;       // 掉線的 tick；-1 = 在線
         public int streak;                  // 連殺數
-        public int assists;                 // 本場助攻（結算寫進累計數據）
+        public int assists;                 // 本場擊殺助攻（結算寫進累計數據）
+        public int knockAssists;            // 本場倒地助攻（倒地當下記，被拉起也不收回）
         public float damage;                // 本場對敵方造成的傷害
         // 計畫書 9：九大職業計時與團隊死鬥特殊道具累計
         public int reconSec, supportSec;    // 偵察兵 20 秒掃描、支援兵 30 秒補投擲物
@@ -96,8 +97,8 @@ public abstract class ArenaMode {
     protected final ArenaConfig cfg = PGConfig.SERVER.arena;
     protected final ArenaMapRegistry.ActiveArena activeArena;
     protected final Map<UUID, ArenaPlayer> players = new LinkedHashMap<>();
-    /** 最近 15 秒內對某位玩家造成過傷害的敵方玩家（victim → attacker → tick），用於助攻音效旗幟與補品（計畫書 10）。 */
-    protected final Map<UUID, Map<UUID, Integer>> recentDamagers = new HashMap<>();
+    /** 助攻紀錄（所有模式同一套規則，見 AssistTracker）；時鐘用 ticks。 */
+    protected final com.provinggrounds.core.AssistTracker assistLog = new com.provinggrounds.core.AssistTracker();
     protected int ticks;
     private int endTicks = -1;
     /** 團隊模式倒地（計畫書 7 E）：開關在大廳設定，開局時設好。 */
@@ -147,6 +148,12 @@ public abstract class ArenaMode {
 
     public boolean usesShop() { return true; }
     public boolean usesClasses() { return true; }
+    /** 有沒有紅藍基地（基地內快速回血）。 */
+    protected boolean hasBases() { return usesShop(); }
+    /** 扶起倒地隊友要幾秒。 */
+    protected double reviveSeconds() { return cfg.arenaReviveSeconds.get(); }
+    /** 開局標題下面的提示。 */
+    protected String startHint() { return usesShop() ? "在基地裡按 M 打開商店" : "擊殺敵人升級武器"; }
     protected boolean keepInventory() { return true; }
     /**
      * 能不能丟東西。預設（團隊死鬥）：槍、近戰、投擲物、補品（繃帶、治療針）、護甲、擊退盾、背包、彈藥箱不能丟，
@@ -211,7 +218,7 @@ public abstract class ArenaMode {
         syncHud(); // 立即同步一次，讓開局 10 秒選角介面馬上彈出
         broadcastTitle(Component.literal(title()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
             Component.literal(loadoutOpen() ? "準備期間 10 秒：請選擇職業" + (com.provinggrounds.special.SpecialConfig.enabledSafe() ? "與特殊道具" : "")
-                : (usesShop() ? "在基地裡按 M 打開商店" : "擊殺敵人升級武器")).withStyle(ChatFormatting.YELLOW), 60);
+                : startHint()).withStyle(ChatFormatting.YELLOW), 60);
         playAll(SoundEvents.WITHER_SPAWN, 0.5f, 0.5f);
         ProvingGroundsMod.LOGGER.info("Arena {} started with {} players", kind(), participants.size());
         return null;
@@ -253,13 +260,17 @@ public abstract class ArenaMode {
             if (giveGun) giveStarterPistol(p, ap);
             refillConsumables(p, ap, false);
             refillTeamHeals(p, false);
-            if (giveGun && kind() == GameManager.GameMode.TDM) giveSupportRespawnThrowable(p, ap);
+        }
+        if (!equipKit(p, ap)) {
+            if (giveGun) ensureOneBattery(p);
         }
         ensureOne(p, cfg.ammoBox.get());
-        if (giveGun) ensureOneBattery(p);
         com.provinggrounds.core.EvoShieldSystem.repairAllFull(p); // 開局、重生、換職業：身上護甲的護盾補滿
         p.setHealth(p.getMaxHealth());
     }
+
+    /** 開局與每次重生換上整套固定裝備（團隊死鬥）。回傳 false = 這個模式沒有固定裝備。 */
+    protected boolean equipKit(ServerPlayer p, ArenaPlayer ap) { return false; }
 
     private static void ensureOneBattery(ServerPlayer p) {
         net.minecraft.world.item.Item bat = com.provinggrounds.registry.PGBlocks.ARMOR_BATTERY.get();
@@ -307,9 +318,11 @@ public abstract class ArenaMode {
         return n;
     }
 
+    protected int maxHeals() { return MAX_TEAM_HEALS; }
+
     /** 超過上限的補品銷毀（從背包後面開始扣，第 4 格最後扣）並提示。 */
     private void limitHeals(ServerPlayer p) {
-        int extra = countHeals(p) - MAX_TEAM_HEALS;
+        int extra = countHeals(p) - maxHeals();
         if (extra <= 0) return;
         Inventory inv = p.getInventory();
         for (int i = inv.getContainerSize() - 1; i >= 0 && extra > 0; i--) {
@@ -321,7 +334,7 @@ public abstract class ArenaMode {
         ItemStack main = inv.getItem(com.provinggrounds.modes.br.HotbarRules.HEAL);
         if (extra > 0 && isHeal(main)) main.shrink(Math.min(extra, main.getCount()));
         p.inventoryMenu.broadcastChanges();
-        p.displayClientMessage(Component.literal("補品最多攜帶 " + MAX_TEAM_HEALS + " 個，多的已銷毀").withStyle(ChatFormatting.YELLOW), true);
+        p.displayClientMessage(Component.literal("補品最多攜帶 " + maxHeals() + " 個，多的已銷毀").withStyle(ChatFormatting.YELLOW), true);
     }
 
     /** 團隊模式補品（計畫書 10）：兩個 AI-2 急救包。limit = 超過 2 個時收回多的（佔點每回合重置）。 */
@@ -344,7 +357,7 @@ public abstract class ArenaMode {
         ArenaPlayer vp = players.get(victim.getUUID());
         ArenaPlayer ap = players.get(attacker.getUUID());
         if (vp == null || ap == null || sameSide(vp, ap)) return;
-        recentDamagers.computeIfAbsent(victim.getUUID(), k -> new HashMap<>()).put(attacker.getUUID(), ticks);
+        assistLog.hit(victim.getUUID(), attacker.getUUID(), ticks);
         ap.damage += Math.min(amount, victim.getHealth() + victim.getAbsorptionAmount());
     }
 
@@ -353,18 +366,24 @@ public abstract class ArenaMode {
         if (victim == attacker || endTicks >= 0) return;
         ArenaPlayer vp = players.get(victim.getUUID()), ap = players.get(attacker.getUUID());
         if (vp == null || ap == null || sameSide(vp, ap)) return;
-        recentDamagers.computeIfAbsent(victim.getUUID(), k -> new HashMap<>()).put(attacker.getUUID(), ticks);
+        assistLog.hit(victim.getUUID(), attacker.getUUID(), ticks);
         ap.damage += amount;
     }
 
-    /** 結算助攻（所有團隊模式＋槍王之王）：15 秒內造成過傷害的非擊殺敵人獲得助攻音效、旗幟，並於團隊模式補滿 AI-2。 */
+    /** 有人倒地：記倒地助攻（只有戰績與提示，獎勵等死亡時才發）。 */
+    void onKnocked(ArenaPlayer v, @Nullable UUID downer) {
+        for (UUID aid : assistLog.knock(v.id, downer, ticks)) {
+            ArenaPlayer aap = players.get(aid);
+            if (aap == null) continue;
+            aap.knockAssists++;
+            ServerPlayer asst = server.getPlayerList().getPlayer(aid);
+            if (asst != null) com.provinggrounds.core.KillEvents.knockAssist(asst, v.name);
+        }
+    }
+
+    /** 結算擊殺助攻（規則見 AssistTracker）：每次死亡每人一次，獎勵只在這裡發。沒有擊殺者（摔死、自殺）也照算。 */
     private void awardAssists(UUID victimId, String victimName, @Nullable ServerPlayer killer) {
-        Map<UUID, Integer> dmgs = recentDamagers.remove(victimId);
-        if (dmgs == null || dmgs.isEmpty()) return;
-        for (Map.Entry<UUID, Integer> en : dmgs.entrySet()) {
-            UUID aid = en.getKey();
-            if (killer != null && aid.equals(killer.getUUID())) continue;
-            if (ticks - en.getValue() > 300) continue; // 超過 15 秒不算助攻
+        for (UUID aid : assistLog.death(victimId, killer == null ? null : killer.getUUID(), ticks)) {
             ServerPlayer asst = server.getPlayerList().getPlayer(aid);
             if (asst == null || !players.containsKey(aid)) continue;
             PlayerDataManager.get().addAssist(asst);
@@ -721,8 +740,8 @@ public abstract class ArenaMode {
             k.streak++;
         }
         com.provinggrounds.core.KillEvents.arenaKillOffline(this, server, counted ? killer : null, counted ? k : null, v, lostStreak);
-        if (!counted) { recentDamagers.remove(s.owner); return; }
-        awardAssists(s.owner, v.name, killer);
+        awardAssists(s.owner, v.name, counted ? killer : null);
+        if (!counted) return;
         onKill(killer, k, null, v);
         onClassKill(killer, k);
         if (com.provinggrounds.special.SpecialConfig.enabledSafe()) {
@@ -787,12 +806,12 @@ public abstract class ArenaMode {
             k.streak++;
         }
         com.provinggrounds.core.KillEvents.arenaKill(this, counted ? killer : null, counted ? k : null, victim, v, lostStreak);
-        if (!counted) { recentDamagers.remove(victim.getUUID()); return; }
-        awardAssists(victim.getUUID(), v.name, killer);
+        awardAssists(victim.getUUID(), v.name, counted ? killer : null);
+        if (!counted) return;
         onKill(killer, k, victim, v);
         onClassKill(killer, k);
         if (com.provinggrounds.special.SpecialConfig.enabledSafe()) { // 特殊道具模式（大廳開關）
-            // 團隊死鬥：擊殺充能 1 格（+2 半格）、助攻充能 0.5 格（+1 半格），滿 2 格給予 1 個並歸零；重生亦給予 1 個並歸零
+            // 團隊死鬥：擊殺充能 1 格（+2 半格）、助攻充能 0.5 格（+1 半格），滿 2 格給予 1 個並歸零；重生另外給 1 個，不動進度
             if (kind() == GameManager.GameMode.TDM) addTdmSpecialCharge(killer, k, 2);
             else if (kind() == GameManager.GameMode.GK) {
                 ItemStack sp = com.provinggrounds.special.SpecialLoot.roll(level);
@@ -872,14 +891,13 @@ public abstract class ArenaMode {
 
     /** 真正重生：冒險模式、傳回重生點、10 tick 後發職業消耗品、重生保護。 */
     protected void doRespawn(ServerPlayer p, ArenaPlayer ap) {
-        recentDamagers.remove(p.getUUID());
+        assistLog.clear(p.getUUID());
         p.setGameMode(GameType.ADVENTURE);
         teleport(p, spawnOf(ap));
         prepare(p, ap, false);
         ap.respawnKitTicks = 10;
-        // 團隊死鬥：死亡後重生固定給予 1 個特殊道具，給予後充能一律從 0 開始計算
+        // 團隊死鬥：死亡後重生固定給予 1 個特殊道具（身上已有就不給；擊殺進度保留，不歸零）
         if (kind() == GameManager.GameMode.TDM && com.provinggrounds.special.SpecialConfig.enabledSafe()) {
-            ap.tdmSpecialHalfCharges = 0;
             com.provinggrounds.special.DomGear.giveRandom(p, "死亡重生補給");
         }
         int protect = cfg.spawnProtect.get();
@@ -952,6 +970,12 @@ public abstract class ArenaMode {
     @Nullable
     public ArenaPlayer player(UUID id) { return players.get(id); }
 
+    /** 兩人都是參賽者而且不同邊。 */
+    boolean enemies(UUID a, UUID b) {
+        ArenaPlayer pa = players.get(a), pb = players.get(b);
+        return pa != null && pb != null && !sameSide(pa, pb);
+    }
+
     protected boolean sameSide(ArenaPlayer a, ArenaPlayer b) {
         return a.teamKey != null && a.teamKey.equals(b.teamKey);
     }
@@ -983,7 +1007,7 @@ public abstract class ArenaMode {
     }
 
     public boolean inBase(ServerPlayer p, ArenaPlayer ap) {
-        if (!usesShop() || (ap.team != RED && ap.team != BLUE)) return false;
+        if (!hasBases() || (ap.team != RED && ap.team != BLUE)) return false;
         int r = activeArena.baseRadius();
         for (Vec3 s : teamSpawns(ap.team)) {
             if (Math.abs(p.getX() - s.x) <= r + 0.5 && Math.abs(p.getZ() - s.z) <= r + 0.5
@@ -1174,7 +1198,7 @@ public abstract class ArenaMode {
         // 各團隊模式分開累計（伺服器數據介面）
         String statKey = kind().name().toLowerCase(java.util.Locale.ROOT);
         for (ArenaPlayer ap : players.values()) {
-            PlayerDataManager.get().addMatch(ap.id, ap.name, statKey, winners.contains(ap.id), ap.kills, ap.deaths, ap.assists, ap.damage, ticks);
+            PlayerDataManager.get().addMatch(ap.id, ap.name, statKey, winners.contains(ap.id), ap.kills, ap.deaths, ap.assists, ap.knockAssists, ap.damage, ticks);
         }
         com.provinggrounds.modes.br.StatsBoard.onStatsChanged();
         for (ServerPlayer p : online()) {
@@ -1275,7 +1299,8 @@ public abstract class ArenaMode {
         all.sort((a, b) -> a.team != b.team ? Integer.compare(a.team, b.team) : b.kills != a.kills ? Integer.compare(b.kills, a.kills) : Integer.compare(a.deaths, b.deaths));
         List<ArenaStatePacket.Row> out = new ArrayList<>();
         for (ArenaPlayer a : all) {
-            out.add(new ArenaStatePacket.Row(a.name, colorOf(a), a.kills, a.deaths, usesShop() ? a.money : -1, a.offlineSince < 0));
+            out.add(new ArenaStatePacket.Row(a.name, colorOf(a), a.kills, a.deaths, usesShop() ? a.money : -1, a.offlineSince < 0,
+                a.assists, downedEnabled ? a.knockAssists : -1));
         }
         return out;
     }

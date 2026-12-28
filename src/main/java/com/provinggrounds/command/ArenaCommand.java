@@ -133,7 +133,6 @@ public final class ArenaCommand {
                         c.getSource().sendSuccess(() -> Component.literal(p.getGameProfile().getName() + " 現在有 $" + ap.money), true);
                         return 1;
                     }))))
-                .then(Commands.literal("skipstage").executes(c -> debug(c.getSource(), "skipstage", "", 0)))
                 .then(Commands.literal("skipround").executes(c -> debug(c.getSource(), "skipround", "", 0)))
                 .then(Commands.literal("advance").then(Commands.argument("team", StringArgumentType.word())
                     .executes(c -> debug(c.getSource(), "advance", StringArgumentType.getString(c, "team"), 0))))

@@ -23,6 +23,9 @@
 - 背包畫面（PUBG 式，三欄）：伺服器 `events/NearbyOpen`→`block/PackMenu`，客戶端 `ui/PackScreen`、`ui/ClientNearbyOpen`；容量 `modes/br/Capacity`（只有大逃殺有容量限制；其他模式與創造模式容量無限，只靠各模式另外的物品數量限制；創造模式背包有按鈕切到原版創造清單）。
 - 撿取：任何真人不自動吸取，一律對準心按使用鍵／F（`events/ManualPickup`＋`PickupItemPacket`）；AI 照舊（`AiLoot`）；「只有某人能撿」用 `ManualPickup.ONLY_OWNER_TAG`＋`lockedToOther`。
 - 丟棄：團隊模式規則在 `ArenaMode.allowToss`（各模式覆寫）；特殊道具丟出即銷毀（`ArenaManager.onToss`）；背包畫面丟指定數量走 `DropAmountPacket`（同一套規則）。
+- 助攻一律問 `core/AssistTracker`（各模式各自一份），不要自己記傷害來源；新模式只決定獎勵。
+- 全員同一套護甲用 `core/MatchArmor`；固定裝備的模式覆寫 `ArenaMode.equipKit`（團隊死鬥範例：發裝備、擊殺補給、`enforceKit` 收掉不該有的）。
+- 選槍資料：可選的槍與配件從槍包讀（`TdmArsenal`），做成裝好配件的滿彈槍用 `GunCompat.buildGun`；彈匣容量算配件用 `GunCompat.magazineWithAttachments`。
 - 開局強制關介面：`core/ScreenCloser.closeAll(p)`（新增遊戲模式的開局流程要對每位真人呼叫一次）。
 - 大量放置／拆除方塊走 `core/BlockBudget` 與 `DeployedStructures`，不自己迴圈 `setBlock`；破壞後呼叫 `NoDropZones.mark`。
 - 身體縮細：「打不打得到人」問 `core/SlimBody.hitBox／pickBox`（子彈走 `Hitbox.hitsModel`），「會不會卡住、走不走得過」才用 `getBoundingBox`；第三人稱模型的粗細只在 `ui/ClientSlimBody` 的 begin／end 之間改，新的手臂姿勢要確認肩膀內收後兩手位置。

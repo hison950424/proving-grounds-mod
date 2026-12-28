@@ -40,5 +40,8 @@ public final class ClientArenaState {
     /** 正在進行團隊死鬥／佔點／槍王之王。 */
     public static boolean active() { return state.kind() != 0; }
 
+    /** 正在進行團隊死鬥。 */
+    public static boolean isTdm() { return state.kind() == 1; }
+
     public static void clear() { set(ArenaStatePacket.NONE); }
 }

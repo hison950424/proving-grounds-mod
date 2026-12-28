@@ -207,6 +207,7 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue venueMaxHealth;
     public final ForgeConfigSpec.ConfigValue<String> venueAmmoBox;
     public final ForgeConfigSpec.BooleanValue venueSpecialDrops;
+    public final ForgeConfigSpec.IntValue venueArmor;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> weaponModeThrowables;
     public final ForgeConfigSpec.DoubleValue rifleTtk, smgTtk, mgTtk, autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> pistolShots;
@@ -757,6 +758,7 @@ public class PGConfig {
                 "parkour|跑庫塔|clear|-27.43 -62 416.55"), o -> o instanceof String s && s.contains("|"));
         venueMaxHealth = builder.comment("在場地裡的最大血量（舊版是 100）").defineInRange("max_health", 100.0, 1.0, 1024.0);
         venueSpecialDrops = builder.comment("迷你死鬥：玩家死亡時除了補血包再掉一個隨機特殊道具（管理員可用 /pg minidm_special on|off 切換）").define("minidm_special_drops", false);
+        venueArmor = builder.comment("迷你死鬥全員護甲等級：0 無甲、1 白、2 藍、3 紫、4 紅（管理員也可以在大廳選單改）").defineInRange("minidm_armor", 0, 0, 4);
         venueAmmoBox = builder.comment("旗標 ammo 給的無限彈藥箱（格式同 /give）").define("ammo_box", "tacz:ammo_box{AllTypeCreative:1b}");
         builder.pop();
 

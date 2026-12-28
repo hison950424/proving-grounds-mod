@@ -78,7 +78,7 @@ public class PlayerDataManager {
     }
 
     /** 一場結束後把本場統計累加進該模式的 ModeStats（離線玩家也算）。 */
-    public void addMatch(UUID id, String name, String mode, boolean won, int kills, int deaths, int assists, float damage, int aliveTicks) {
+    public void addMatch(UUID id, String name, String mode, boolean won, int kills, int deaths, int assists, int knockAssists, float damage, int aliveTicks) {
         PlayerStats s = getStats(id);
         if (s.lastName.isEmpty()) s.lastName = name;
         ModeStats m = s.mode(mode);
@@ -87,6 +87,7 @@ public class PlayerDataManager {
         m.kills += kills;
         m.deaths += deaths;
         m.assists += assists;
+        m.knockAssists += knockAssists;
         m.damage += damage;
         m.bestKills = Math.max(m.bestKills, kills);
         m.aliveTicks += aliveTicks;
@@ -101,6 +102,14 @@ public class PlayerDataManager {
         m.kills += kills;
         m.deaths += deaths;
         m.damage += damage;
+        markDirty();
+    }
+
+    /** 沒有場次的模式的助攻（迷你死鬥）。 */
+    public void addFreeAssist(ServerPlayer player, String mode) {
+        PlayerStats s = getStats(player);
+        s.lastName = player.getGameProfile().getName();
+        s.mode(mode).assists++;
         markDirty();
     }
 
@@ -244,7 +253,7 @@ public class PlayerDataManager {
 
     /** 一個模式的累計統計（計畫書 B5）。 */
     public static class ModeStats {
-        public int games, wins, kills, deaths, assists, bestKills;
+        public int games, wins, kills, deaths, assists, knockAssists, bestKills; // assists＝擊殺助攻、knockAssists＝倒地助攻
         public double damage;
         public long aliveTicks;
 
@@ -259,6 +268,7 @@ public class PlayerDataManager {
             t.putInt("kills", kills);
             t.putInt("deaths", deaths);
             t.putInt("assists", assists);
+            t.putInt("knock_assists", knockAssists);
             t.putInt("best_kills", bestKills);
             t.putDouble("damage", damage);
             t.putLong("alive_ticks", aliveTicks);
@@ -272,6 +282,7 @@ public class PlayerDataManager {
             m.kills = t.getInt("kills");
             m.deaths = t.getInt("deaths");
             m.assists = t.getInt("assists");
+            m.knockAssists = t.getInt("knock_assists");
             m.bestKills = t.getInt("best_kills");
             m.damage = t.getDouble("damage");
             m.aliveTicks = t.getLong("alive_ticks");

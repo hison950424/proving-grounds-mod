@@ -7,7 +7,8 @@ package com.provinggrounds.modes.br;
  *   XP（addXp 的地方）。存活時間從飛機起飛算起，淘汰時停、祭壇復活後繼續算。
  */
 public final class MatchStats {
-    public int kills, assists, deaths, downs, revives, altarRevives, xp;
+    /** assists＝擊殺助攻；knockAssists＝倒地助攻（被扶起也不收回）。 */
+    public int kills, assists, knockAssists, deaths, downs, revives, altarRevives, xp;
     public float damage;
     public int aliveTicks;
     public int aliveSince = -1;      // 目前這段存活的起點 tick；-1 = 不在存活中

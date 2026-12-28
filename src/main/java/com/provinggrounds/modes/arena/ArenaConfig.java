@@ -30,8 +30,8 @@ public final class ArenaConfig {
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> redSpawnsExtra, blueSpawnsExtra;
 
     // 團隊死鬥
-    public final ForgeConfigSpec.IntValue tdmKills, tdmMinutes, tdmKillMoney, tdmDeathMoney, tdmLoserBonus;
-    public final ForgeConfigSpec.ConfigValue<List<? extends Integer>> tdmStageMultiplier, tdmStageBonus;
+    public final ForgeConfigSpec.IntValue tdmKills, tdmMinutes, tdmArmor;
+    public final ForgeConfigSpec.BooleanValue tdmHeavyWeapons;
 
     // 佔點
     public final ForgeConfigSpec.IntValue domScore, domRoundScore, domSurviveScore, domRoundSeconds, domFreezeSeconds,
@@ -85,13 +85,8 @@ public final class ArenaConfig {
         b.comment("團隊死鬥").push("tdm");
         tdmKills = b.comment("預設目標擊殺數（大廳可以調）").defineInRange("target_kills", 100, 1, 100_000);
         tdmMinutes = b.comment("預設時間上限（分鐘，大廳可以調）").defineInRange("minutes", 10, 1, 600);
-        tdmKillMoney = b.comment("擊殺獎金（前期，之後乘上階段倍率）").defineInRange("kill_money_v3", 35, 0, 100_000);
-        tdmDeathMoney = b.comment("陣亡補貼（前期）").defineInRange("death_money_v3", 25, 0, 100_000);
-        tdmLoserBonus = b.comment("落後隊伍的額外補貼（陣亡、擊殺各加一次；前期）").defineInRange("loser_bonus_v3", 10, 0, 100_000);
-        tdmStageMultiplier = b.comment("前／中／後期的金錢倍率（20% 前期、30% 中期、50% 後期；倍率 ×1 / ×2 / ×4 對應擊殺 35 / 70 / 140）")
-            .defineList("stage_multiplier_v3", List.of(1, 2, 4), ArenaConfig::isInt);
-        tdmStageBonus = b.comment("進入中期（20%）、後期（50%）時落後隊伍每人的獎金")
-            .defineList("stage_bonus_v2", List.of(600, 1200), ArenaConfig::isInt);
+        tdmArmor = b.comment("全員護甲等級：0 無甲、1 白（30）、2 藍（45）、3 紫（60）、4 紅（75）（大廳可以調）").defineInRange("armor_level", 2, 0, 4);
+        tdmHeavyWeapons = b.comment("選槍時開放重武器（榴彈發射器、火箭筒），歸在大槍").define("allow_heavy_weapons", false);
         b.pop();
 
         b.comment("佔點").push("dom");

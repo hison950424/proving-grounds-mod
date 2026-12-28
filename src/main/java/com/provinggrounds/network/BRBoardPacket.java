@@ -16,7 +16,7 @@ public record BRBoardPacket(List<Row> rows) {
 
     public static final byte ALIVE = 0, DOWNED = 1, DEAD = 2;
 
-    public record Row(String name, int color, int kills, byte state, int altarRevived) {}
+    public record Row(String name, int color, int kills, byte state, int altarRevived, int assists, int knockAssists) {}
 
     /** 客戶端最近收到的資料（沒有大逃殺時是空的）。 */
     private static volatile List<Row> latest = List.of();
@@ -33,13 +33,15 @@ public record BRBoardPacket(List<Row> rows) {
             buf.writeVarInt(r.kills());
             buf.writeByte(r.state());
             buf.writeVarInt(r.altarRevived());
+            buf.writeVarInt(r.assists());
+            buf.writeVarInt(r.knockAssists());
         }
     }
 
     public static BRBoardPacket decode(FriendlyByteBuf buf) {
         int n = Math.min(buf.readVarInt(), 200);
         List<Row> rows = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) rows.add(new Row(buf.readUtf(32), buf.readInt(), buf.readVarInt(), buf.readByte(), buf.readVarInt()));
+        for (int i = 0; i < n; i++) rows.add(new Row(buf.readUtf(32), buf.readInt(), buf.readVarInt(), buf.readByte(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
         return new BRBoardPacket(rows);
     }
 

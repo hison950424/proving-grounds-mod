@@ -270,8 +270,7 @@ public class MainMenuScreen extends Screen {
             weapon.ordinal(), canEdit, i -> send(LobbyManager.Action.SET_WEAPON_MODE, i));
         y = choice(sx, y, sw, "特殊道具", comp ? "戰術池（鎖定）" : (special ? "開" : "關"), OFF_ON, special ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_SPECIAL, i));
         if (menu != null && menu.isOp()) { // 只有管理員看得到
-            boolean md = lobby != null && lobby.minidmSpecial();
-            y = choice(sx, y, sw, "迷你死鬥道具", md ? "開" : "關", OFF_ON, md ? 1 : 0, true, i -> send(LobbyManager.Action.SET_MINIDM_SPECIAL, i));
+            y = miniDmRows(sx, y, sw, lobby);
         }
         boolean ff = lobby != null && lobby.friendlyFire();
         y = choice(sx, y, sw, "友軍誤傷", comp ? "開（競技鎖定）" : (ff ? "開" : "關"), OFF_ON, ff ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_FRIENDLY_FIRE, i));
@@ -451,9 +450,22 @@ public class MainMenuScreen extends Screen {
         return y + PITCH;
     }
 
+    /** 迷你死鬥的管理員設定：特殊道具掉落、全員護甲等級。 */
+    private int miniDmRows(int sx, int y, int sw, @Nullable LobbyStatePacket lobby) {
+        boolean md = lobby != null && lobby.minidmSpecial();
+        y = choice(sx, y, sw, "迷你死鬥道具", md ? "開" : "關", OFF_ON, md ? 1 : 0, true, i -> send(LobbyManager.Action.SET_MINIDM_SPECIAL, i));
+        return armorRow(sx, y, sw, "迷你死鬥護甲", lobby == null ? 0 : lobby.minidmArmor(), true, LobbyManager.Action.SET_MINIDM_ARMOR);
+    }
+
+    private int armorRow(int sx, int y, int sw, String label, int level, boolean editable, LobbyManager.Action action) {
+        List<String> names = List.of(com.provinggrounds.core.MatchArmor.NAMES);
+        int cur = Math.max(0, Math.min(names.size() - 1, level));
+        return choice(sx, y, sw, label, names.get(cur), names, cur, editable, i -> send(action, i));
+    }
+
     /** 團隊死鬥／佔點／槍王之王的設定列（值左右各一個 －／＋）。 */
     private int arenaRows(int sx, int y, int sw, GameManager.GameMode gm, @Nullable LobbyStatePacket lobby, boolean canEdit, LobbyManager.TeamMode teamMode) {
-        var a = lobby != null ? lobby.arena() : new com.provinggrounds.modes.arena.ArenaManager.Settings(100, 10, 1000, 1, false);
+        var a = lobby != null ? lobby.arena() : new com.provinggrounds.modes.arena.ArenaManager.Settings(100, 10, 1000, 1, false, 2);
         y = row(sx, y, sw, "模式", Tr.t(gm == GameManager.GameMode.TDM ? "mode.tdm" : gm == GameManager.GameMode.DOM ? "mode.dom" : "mode.gk"), false, () -> {});
         {
             MenuDataPacket menuData = ClientMenuData.get();
@@ -474,6 +486,7 @@ public class MainMenuScreen extends Screen {
             case TDM -> {
                 y = stepper(sx, y, sw, "目標擊殺", String.valueOf(a.tdmKills()), canEdit, 10, a.tdmKills(), LobbyManager.Action.SET_TDM_KILLS, false);
                 y = stepper(sx, y, sw, "時間", a.tdmMinutes() + " 分", canEdit, 1, a.tdmMinutes(), LobbyManager.Action.SET_TDM_MINUTES, false);
+                y = armorRow(sx, y, sw, "全員護甲", a.tdmArmor(), canEdit, LobbyManager.Action.SET_TDM_ARMOR);
             }
             case DOM -> y = stepper(sx, y, sw, "目標分數", String.valueOf(a.domScore()), canEdit, 100, a.domScore(), LobbyManager.Action.SET_DOM_SCORE, false);
             case GK -> y = stepper(sx, y, sw, "擊殺倍率", "×" + a.gkMultiplier(), canEdit, 1, a.gkMultiplier(), LobbyManager.Action.SET_GK_MULTIPLIER, false);
@@ -484,13 +497,19 @@ public class MainMenuScreen extends Screen {
         boolean ff = lobby != null && lobby.friendlyFire(); // 計畫書 9：所有模式皆可設定友軍誤傷（只影響槍械子彈）
         y = choice(sx, y, sw, "友軍誤傷", ff ? "開" : "關", OFF_ON, ff ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_FRIENDLY_FIRE, i));
         if (ClientMenuData.get() != null && ClientMenuData.get().isOp()) { // 迷你死鬥特殊道具：只有管理員看得到
-            boolean md = lobby != null && lobby.minidmSpecial();
-            y = choice(sx, y, sw, "迷你死鬥道具", md ? "開" : "關", OFF_ON, md ? 1 : 0, true, i -> send(LobbyManager.Action.SET_MINIDM_SPECIAL, i));
+            y = miniDmRows(sx, y, sw, lobby);
         }
         boolean special = lobby == null || lobby.special(); // 特殊道具模式
         y = choice(sx, y, sw, "特殊道具", special ? "開" : "關", OFF_ON, special ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_SPECIAL, i));
         // 計畫書 10：移除「我的職業」「我的特殊道具」下拉選單，改為「更改職業」「更改特殊道具」按鈕（點開專用視覺化 UI）
-        if (gm != GameManager.GameMode.GK) {
+        if (gm == GameManager.GameMode.TDM) {
+            LobbyStatePacket.Entry me = self(lobby);
+            setting(sx, y, sw, "更改配槍", me != null && !me.spectator() && lobby.inLobby(), () -> {
+                if (minecraft != null) minecraft.setScreen(new GunLoadoutScreen(GunLoadoutScreen.Mode.PICK, this));
+            });
+            y += PITCH;
+        }
+        if (gm == GameManager.GameMode.DOM) {
             LobbyStatePacket.Entry me = self(lobby);
             com.provinggrounds.modes.arena.ArenaClass[] all = com.provinggrounds.modes.arena.ArenaClass.values();
             com.provinggrounds.modes.arena.ArenaClass mine = all[Math.max(0, Math.min(all.length - 1, me != null ? me.cls() : 0))];
@@ -1065,7 +1084,7 @@ public class MainMenuScreen extends Screen {
     @Nullable
     private String lobbyHint(@Nullable LobbyStatePacket lobby, @Nullable MenuDataPacket menu) {
         if (lobby == null || menu == null) return Tr.t("lobby.loading");
-        if (lobby.draftPhase() == LobbyManager.DRAFT_CLASS) return "全員已準備：正在選擇職業中…";
+        if (lobby.draftPhase() == LobbyManager.DRAFT_CLASS) return lobby.gameModeOrdinal() == GameManager.GameMode.TDM.ordinal() ? "全員已準備：正在選擇配槍中…" : "全員已準備：正在選擇職業中…";
         if (lobby.draftPhase() == LobbyManager.DRAFT_SPECIAL) return "全員已選完職業：正在選擇佔點特殊道具中…";
         if (lobby.countdownSeconds() >= 0) return Tr.t("lobby.countdown", lobby.countdownSeconds());
         if (!lobby.inLobby()) return Tr.t("lobby.in_game", menu.status());

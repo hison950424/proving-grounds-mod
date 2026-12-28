@@ -402,6 +402,7 @@ public class TaczGunAdapter implements GunAdapter {
             } catch (ReflectiveOperationException | RuntimeException ex) {
                 ProvingGroundsMod.LOGGER.warn("TACZ adapter: cannot list guns ({})", ex.toString());
             }
+            if (map.isEmpty()) return java.util.List.of(); // 槍械包還沒載入：不快取，下次再查
             byType = map;
         }
         return byType.getOrDefault(type, java.util.List.of());
@@ -441,12 +442,92 @@ public class TaczGunAdapter implements GunAdapter {
     public void fillAmmo(net.minecraft.world.item.ItemStack gun) {
         net.minecraft.resources.ResourceLocation id = gunId(gun);
         if (id == null) return;
-        com.provinggrounds.core.GunBalance.Stats s = gunStats(id);
-        int mag = s == null ? 0 : s.magazine();
+        int mag = magazineWithAttachments(gun);
         net.minecraft.nbt.CompoundTag tag = gun.getOrCreateTag();
         // 膛內一發＋彈匣（容量 - 1），同舊版資料包的寫法
         tag.putInt("GunCurrentAmmoCount", Math.max(0, mag - 1));
         tag.putBoolean("HasBulletInBarrel", true);
+    }
+
+    private static Method ammoWithAttachment, guiMark;
+
+    @Override
+    public void markGuiRender() {
+        try {
+            if (guiMark == null) guiMark = Class.forName("com.tacz.guns.util.RenderDistance").getMethod("markGuiRenderTimestamp");
+            guiMark.invoke(null);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // 沒有這個方法就照 TACZ 自己的距離規則畫
+        }
+    }
+
+    @Override
+    public int magazineWithAttachments(net.minecraft.world.item.ItemStack gun) {
+        net.minecraft.resources.ResourceLocation id = gunId(gun);
+        if (id == null) return 0;
+        try {
+            Object opt = Class.forName("com.tacz.guns.api.TimelessAPI").getMethod("getCommonGunIndex", net.minecraft.resources.ResourceLocation.class).invoke(null, id);
+            if (opt instanceof java.util.Optional<?> o && o.isPresent()) {
+                Object data = o.get().getClass().getMethod("getGunData").invoke(o.get());
+                if (ammoWithAttachment == null) {
+                    ammoWithAttachment = Class.forName("com.tacz.guns.util.AttachmentDataUtils")
+                        .getMethod("getAmmoCountWithAttachment", net.minecraft.world.item.ItemStack.class, data.getClass());
+                }
+                return ((Number) ammoWithAttachment.invoke(null, gun, data)).intValue();
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // 查不到就用槍本身的容量
+        }
+        com.provinggrounds.core.GunBalance.Stats s = gunStats(id);
+        return s == null ? 0 : s.magazine();
+    }
+
+    private volatile java.util.Map<String, java.util.List<String>> attachmentsByType;
+
+    @Override
+    public java.util.List<String> attachmentsOfType(String type) {
+        if (attachmentsByType == null) {
+            java.util.Map<String, java.util.List<String>> map = new java.util.HashMap<>();
+            try {
+                Object set = Class.forName("com.tacz.guns.api.TimelessAPI").getMethod("getAllCommonAttachmentIndex").invoke(null);
+                java.util.Map<String, Integer> sort = new java.util.HashMap<>();
+                for (Object o : (java.util.Set<?>) set) {
+                    java.util.Map.Entry<?, ?> e = (java.util.Map.Entry<?, ?>) o;
+                    Object index = e.getValue();
+                    Object pojo = index.getClass().getMethod("getPojo").invoke(index);
+                    if (Boolean.TRUE.equals(pojo.getClass().getMethod("isHidden").invoke(pojo))) continue; // 槍的內建配件
+                    String id = String.valueOf(e.getKey());
+                    sort.put(id, ((Number) index.getClass().getMethod("getSort").invoke(index)).intValue());
+                    map.computeIfAbsent(String.valueOf(index.getClass().getMethod("getType").invoke(index)), k -> new java.util.ArrayList<>()).add(id);
+                }
+                map.values().forEach(l -> l.sort(java.util.Comparator.<String>comparingInt(sort::get).thenComparing(s -> s)));
+            } catch (ReflectiveOperationException | RuntimeException ex) {
+                ProvingGroundsMod.LOGGER.warn("TACZ adapter: cannot list attachments ({})", ex.toString());
+            }
+            if (map.isEmpty()) return java.util.List.of(); // 槍械包還沒載入：不快取，下次再查
+            attachmentsByType = map;
+        }
+        return attachmentsByType.getOrDefault(type, java.util.List.of());
+    }
+
+    @Override
+    public net.minecraft.world.item.ItemStack buildGun(net.minecraft.resources.ResourceLocation gunId, java.util.Collection<String> attachments, boolean lock) {
+        net.minecraft.world.item.ItemStack gun = createGun(gunId);
+        if (gun.isEmpty()) return gun;
+        if (installApi()) {
+            try {
+                Object iGun = getIGun.invoke(null, gun);
+                for (String id : attachments) {
+                    net.minecraft.world.item.ItemStack att = GunCompat.createAttachment(id);
+                    if (canAttach(gun, att)) installAttachmentM.invoke(iGun, gun, att);
+                }
+                if (lock) iGun.getClass().getMethod("setAttachmentLock", net.minecraft.world.item.ItemStack.class, boolean.class).invoke(iGun, gun, true);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                ProvingGroundsMod.LOGGER.warn("TACZ adapter: cannot build {} with attachments ({})", gunId, e.toString());
+            }
+        }
+        fillAmmo(gun);
+        return gun;
     }
 
     // ── 消音器（受擊指示器用）────────────────────────────────────────────────

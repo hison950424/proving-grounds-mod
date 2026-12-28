@@ -113,6 +113,7 @@ public final class ArenaDowned {
         if (attacker != null && k != null && !mode.sameSide(k, v)) {
             mode.onKnock(attacker, k, v.name);
         }
+        mode.onKnocked(v, s.downedBy);
         String kName = attacker != null ? attacker.getGameProfile().getName() : "";
         ItemStack weapon = attacker != null ? attacker.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
         int flags = KillNoticePacket.KNOCK | com.provinggrounds.core.KillEvents.flagsFor(attacker, victim, source);
@@ -174,7 +175,7 @@ public final class ArenaDowned {
 
     public void tick() {
         PGConfig cfg = c();
-        int baseTotal = Math.max(1, (int) Math.round(cfg.arena.arenaReviveSeconds.get() * 20.0));
+        int baseTotal = Math.max(1, (int) Math.round(mode.reviveSeconds() * 20.0));
         double range = cfg.brReviveRange.get();
         Set<UUID> busy = new HashSet<>();
         for (UUID id : new ArrayList<>(downed.keySet())) {
@@ -235,6 +236,7 @@ public final class ArenaDowned {
     private void revive(ServerPlayer dp, ServerPlayer helper) {
         clear(dp, dp.getUUID());
         intents.remove(helper.getUUID());
+        mode.assistLog.revived(dp.getUUID());
         dp.setHealth((float) Math.min(c().brReviveHealth.get(), dp.getMaxHealth()));
         dp.displayClientMessage(Component.literal(helper.getGameProfile().getName() + " 把你扶起來了").withStyle(ChatFormatting.GREEN), true);
         helper.displayClientMessage(Component.literal("已扶起 " + dp.getGameProfile().getName()).withStyle(ChatFormatting.GREEN), true);

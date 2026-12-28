@@ -31,8 +31,8 @@ public record ArenaStatePacket(
      */
     public record Marker(byte kind, String label, double x, double y, double z, float radius, int color, boolean contested) {}
 
-    /** 戰績面板的一行（計畫書 5 的 E2）。money < 0 = 這個模式沒有金錢。 */
-    public record Row(String name, int color, int kills, int deaths, int money, boolean online) {}
+    /** 戰績面板的一行（計畫書 5 的 E2）。money < 0 = 這個模式沒有金錢；knockAssists < 0 = 沒開倒地（只有一種助攻）。 */
+    public record Row(String name, int color, int kills, int deaths, int money, boolean online, int assists, int knockAssists) {}
 
     public static final ArenaStatePacket NONE = new ArenaStatePacket((byte) 0, "", -1, "", "", List.of(),
         0, 0, false, false, false, false, 0, 0, 0, 0, List.of(), List.of(), List.of());
@@ -80,6 +80,7 @@ public record ArenaStatePacket(
             buf.writeInt(r.color());
             buf.writeVarInt(r.kills()); buf.writeVarInt(r.deaths()); buf.writeVarInt(r.money() + 1);
             buf.writeBoolean(r.online());
+            buf.writeVarInt(r.assists()); buf.writeVarInt(r.knockAssists() + 1);
         }
     }
 
@@ -110,7 +111,8 @@ public record ArenaStatePacket(
         int rb = Math.min(buf.readVarInt(), 128);
         List<Row> board = new ArrayList<>(rb);
         for (int i = 0; i < rb; i++) {
-            board.add(new Row(buf.readUtf(32), buf.readInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt() - 1, buf.readBoolean()));
+            board.add(new Row(buf.readUtf(32), buf.readInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt() - 1, buf.readBoolean(),
+                buf.readVarInt(), buf.readVarInt() - 1));
         }
         return new ArenaStatePacket(kind, title, seconds, timerLabel, status, scores, money, cls,
             (f & 1) != 0, (f & 2) != 0, (f & 4) != 0, (f & 8) != 0, team, cd, kills, deaths, mates, markers, board);

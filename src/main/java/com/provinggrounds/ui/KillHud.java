@@ -124,7 +124,7 @@ public final class KillHud {
         int color = isAssist ? 0x58E0FF
             : isKnock ? (icon.headshot() ? 0xFFB830 : 0xFF8830)
             : (icon.headshot() ? 0xFFD840 : icon.streak() >= 3 ? 0xFF3838 : 0xFF5555);
-        String text = isAssist ? "助攻"
+        String text = isAssist ? (isKnock ? "倒地助攻" : "助攻")
             : isKnock ? (icon.headshot() ? "爆頭擊倒" : "擊倒")
             : (icon.headshot() ? "爆頭擊殺" : "擊殺") + (icon.streak() >= 2 ? "  " + icon.streak() + " 連殺" : "");
 

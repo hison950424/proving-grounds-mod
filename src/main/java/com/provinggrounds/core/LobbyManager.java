@@ -87,6 +87,8 @@ public final class LobbyManager {
         SET_AI_TEAM,        // 管理員：移動 target AI（arg = AI 隊編號、0 孤狼、-1 新隊）
         SET_AI_TIER,        // 管理員：全場 AI 強度（arg = AiDifficultyResolver.Tier 順序：0 弱、1 中、2 強、3 惡夢）
         SET_AI_TIER_ONE,    // 管理員：單一 AI 強度（target = AI；arg -1 跟隨全場，其餘同上）
+        SET_MINIDM_ARMOR,   // 管理員：迷你死鬥全員護甲等級（arg 0 無甲、1 白、2 藍、3 紫、4 紅）
+        SET_TDM_ARMOR,      // 管理員：團隊死鬥全員護甲等級（arg 同上）
         SET_MINIDM_SPECIAL  // 管理員：迷你死鬥特殊道具掉落開（arg 1）／關（arg 0）；與 /pg minidm_special 同一個設定
     }
 
@@ -155,7 +157,7 @@ public final class LobbyManager {
         return new com.provinggrounds.modes.arena.ArenaManager.Settings(
             tdmKills > 0 ? tdmKills : c.tdmKills.get(), tdmMinutes > 0 ? tdmMinutes : c.tdmMinutes.get(),
             domScore > 0 ? domScore : c.domScore.get(), gkMultiplier > 0 ? gkMultiplier : c.gkMultiplier.get(),
-            arenaDowned != null ? arenaDowned : c.downedDefault.get());
+            arenaDowned != null ? arenaDowned : c.downedDefault.get(), c.tdmArmor.get());
     }
 
     /** 槍械模式（這一場只出某一類的槍）。 */
@@ -294,7 +296,7 @@ public final class LobbyManager {
                 } else if (gameMode == GameManager.GameMode.TDM || gameMode == GameManager.GameMode.DOM) {
                     draftPhase = DRAFT_CLASS;
                     draftDone.clear();
-                    broadcastChat(server, Component.literal("[PG] 全員已準備！請選擇職業，全員選完後開始 10 秒倒數。").withStyle(ChatFormatting.AQUA));
+                    broadcastChat(server, Component.literal("[PG] 全員已準備！請選擇" + (gameMode == GameManager.GameMode.TDM ? "配槍" : "職業") + "，全員選完後開始 10 秒倒數。").withStyle(ChatFormatting.AQUA));
                 } else {
                     countdownTicks = ALL_READY_SECONDS * 20;
                     broadcastChat(server, Component.literal("[PG] 全員已準備，" + ALL_READY_SECONDS + " 秒後開始遊戲！").withStyle(ChatFormatting.GREEN));
@@ -392,6 +394,14 @@ public final class LobbyManager {
             if (!op) { deny(sender, "只有管理員能切換迷你死鬥特殊道具。"); return; }
             PGConfig.SERVER.venueSpecialDrops.set(arg != 0);
             PGConfig.SERVER.venueSpecialDrops.save();
+            broadcast();
+            return;
+        }
+        if (action == Action.SET_MINIDM_ARMOR) { // 同上：任何時候都能改，場內的人半秒內換裝
+            if (!op) { deny(sender, "只有管理員能設定迷你死鬥護甲。"); return; }
+            if (arg < 0 || arg > 4) return;
+            PGConfig.SERVER.venueArmor.set(arg);
+            PGConfig.SERVER.venueArmor.save();
             broadcast();
             return;
         }
@@ -620,6 +630,11 @@ public final class LobbyManager {
             case SET_DOM_SCORE -> domScore = Math.max(100, Math.min(100_000, arg));
             case SET_GK_MULTIPLIER -> gkMultiplier = Math.max(1, Math.min(20, arg));
             case SET_ARENA_DOWNED -> arenaDowned = arg != 0;
+            case SET_TDM_ARMOR -> {
+                if (arg < 0 || arg > 4) return false;
+                PGConfig.SERVER.arena.tdmArmor.set(arg);
+                PGConfig.SERVER.arena.tdmArmor.save();
+            }
             case SET_FRIENDLY_FIRE -> {
                 if (isCompetitiveLobby()) { deny(sender, "競技模式固定開啟友軍誤傷。"); return false; }
                 friendlyFire = arg != 0;
@@ -887,6 +902,7 @@ public final class LobbyManager {
             shownSpecial, friendlyFire(), shownBoom, weaponMode.ordinal(),
             gameMode.ordinal(), arenaSettings(), customCircle(shownPreset, mapRadius(server, map)),
             com.provinggrounds.modes.arena.ArenaMapRegistry.get(server).activeId(), rankQueue.ordinal(),
-            aiEnabled, aiSquadSize, ais, players, AiDifficultyResolver.global().ordinal(), comp ? 3 : PGConfig.SERVER.brTimeOfDay.get(), minidmSpecialOn());
+            aiEnabled, aiSquadSize, ais, players, AiDifficultyResolver.global().ordinal(), comp ? 3 : PGConfig.SERVER.brTimeOfDay.get(), minidmSpecialOn(),
+            com.provinggrounds.venue.VenueCombat.armorLevel());
     }
 }
