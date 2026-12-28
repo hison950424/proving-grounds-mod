@@ -356,6 +356,6 @@ final class AiPlaybook {
         squad.play = null;
         squad.playTarget = null;
         squad.playHigh = null;
-        squad.nextPlay = brain.now + COOLDOWN;
+        squad.nextPlay = brain.now + (AiMatch.arena() ? COOLDOWN / 2 : COOLDOWN); // 團隊模式打法換得更勤
     }
 }

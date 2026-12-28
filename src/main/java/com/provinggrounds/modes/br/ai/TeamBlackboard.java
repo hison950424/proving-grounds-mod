@@ -43,6 +43,20 @@ final class TeamBlackboard {
     /** 小隊最近一次丟撤退煙幕的時間與人。 */
     long lastSmoke;
     @Nullable UUID lastSmoker;
+    // 閃後拉出（第 12 批，只有團隊模式用，見 AiCombo）：投擲者丟閃光、指定的突入者等爆炸後壓上
+    @Nullable UUID comboThrower, comboPusher;
+    @Nullable Vec3 comboAt;
+    /** 配合開始時間（兼當編號）、爆炸時間（0＝閃光彈還沒出手）、配合結束時間、下次可再配合的時間。 */
+    long comboStart, comboBurst, comboUntil, nextCombo;
+
+    boolean comboLive(long now) { return comboAt != null && now <= comboUntil; }
+
+    void clearCombo() {
+        comboThrower = null;
+        comboPusher = null;
+        comboAt = null;
+        comboBurst = 0;
+    }
     // 空降
     /** 每位隊員在落點房區裡分配到的降落位置。 */
     final Map<UUID, Vec3> spots = new HashMap<>();

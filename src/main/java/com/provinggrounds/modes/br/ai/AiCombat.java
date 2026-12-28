@@ -582,6 +582,7 @@ final class AiCombat {
             sidestepForLine(aim); // 隊友擋在射線上：側移 1～2 格找射線
         }
         idleWatch(lastShotTick != shotBefore);
+        if (brain.combo.tryFlash(c, dist)) return true; // 團隊模式：閃後拉出
         if (!conserving(dist)) brain.support.combatSpecials(c, dist);
         return true;
     }
@@ -1092,7 +1093,7 @@ final class AiCombat {
             BlockPos cover = breakableCover(estimate.add(0, 1, 0));
             if (cover != null && shootRpg(Vec3.atCenterOf(cover))) return true;
         }
-        if (age < FLUSH_TICKS || c.shared || dist < 8 || dist > 28) return false;
+        if (age < (AiMatch.arena() ? FLUSH_TICKS / 2 : FLUSH_TICKS) || c.shared || dist < 8 || dist > 28) return false;
         // 屋內目標：照低平彈道穿門洞貼地進去；露天躲在矮牆、反斜坡後：高拋越過障礙
         boolean outdoors = self.serverLevel().canSeeSky(BlockPos.containing(c.pos).above());
         if (startThrow(AiItems.EXPLOSIVES, c.pos) || startThrow(AiItems.FLASH, c.pos)) {
@@ -1221,7 +1222,14 @@ final class AiCombat {
     /** 拿指定種類的投擲物朝 target 丟（照玩家流程：換到第 5 格、按住、放開）。 */
     boolean startThrow(Set<String> ids, Vec3 target) {
         if (brain.now < nextThrow || self.position().distanceTo(target) < 6 || teammateNear(target, 6)) return false;
+        if (ids == AiItems.FLASH && !brain.combo.flashSafe(target, false)) return false; // 閃光不閃到自己人
         return throwNow(ids, target);
+    }
+
+    /** 閃後拉出用的閃光：丟點至少 10 格外、8 格內沒有同隊（隊友是否被閃由 AiCombo.flashSafe 另外檢查）。 */
+    boolean throwFlashCombo(Vec3 target) {
+        if (brain.now < nextThrow || self.position().distanceTo(target) < 10 || teammateNear(target, 8)) return false;
+        return throwNow(AiItems.FLASH, target);
     }
 
     /** 落點附近有同隊隊友（投雷前檢查，避免誤傷）。 */
@@ -1402,7 +1410,7 @@ final class AiCombat {
         cookHold = -1;
         lowToss = false;
         highToss = false;
-        nextThrow = brain.now + (brain.mode() == SquadMode.FULL ? 60 : 90);
+        nextThrow = brain.now + (AiMatch.arena() ? 40 : brain.mode() == SquadMode.FULL ? 60 : 90); // 團隊模式沒有裝備壓力，投擲更勤
         return true;
     }
 

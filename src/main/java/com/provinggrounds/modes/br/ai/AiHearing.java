@@ -289,6 +289,7 @@ final class AiHearing {
             if (arrived || brain.nav.failed()) focusUntil = now;
             return "聽到補血聲前壓";
         }
+        if (brain.arenaListenCrouch()) brain.wantCrouch = true; // 團隊模式：聽到聲音沒看到人就蹲著架槍
         TaczBot.aim(self, dist > 8);
         brain.lookAt(at);
         // 近處交火聲：架一下槍後，全隊狀態好就摸過去
@@ -297,6 +298,7 @@ final class AiHearing {
             brain.walkTo(focus.pos(), 6);
             brain.moving();
             if (!self.serverLevel().canSeeSky(self.blockPosition().above())) brain.sprint = false; // 露天照常跑
+            if (brain.arenaListenCrouch()) { brain.sprint = false; brain.wantStealthCrouch = true; } // 團隊模式：露天也靜走摸過去
             brain.lookAt(at);
             return "朝聲源摸點";
         }

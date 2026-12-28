@@ -141,6 +141,7 @@ final class AiBrain {
         this.suppression = new AiSuppression(this);
         this.antiSniper = new AiAntiSniper(this);
         this.playbook = new AiPlaybook(this);
+        this.combo = new AiCombo(this);
         this.retaliate = new AiRetaliate(this);
         this.threat = new ThreatContext(this);
         this.arbitrator = new AiArbitrator(this);
@@ -316,6 +317,7 @@ final class AiBrain {
     final AiSuppression suppression;
     final AiAntiSniper antiSniper;
     final AiPlaybook playbook;
+    final AiCombo combo;
     final AiRetaliate retaliate;
     final AiArbitrator arbitrator;
     /** 微操副層。 */
@@ -429,6 +431,7 @@ final class AiBrain {
             if (target.visible) TeamBlackboard.of(self.getUUID()).lastCombat = now;
         }
         TeamBlackboard.of(self.getUUID()).coordinate(self, now);
+        combo.tick();
         boolean interrupt = checkEmergency() | checkCloseThreat() | checkLootAlert() | antiSniper.poll() | hearing.pollThrown() | surprised;
         if ((now + self.getId()) % 10 == 0) TeamTactics.detectAdvantage(this);
         if ((now + self.getId()) % 5 == 0) TeamTactics.detectFocus(this);
@@ -462,7 +465,7 @@ final class AiBrain {
                 return;
             }
         }
-        boolean pending = combat.throwing() || AiMatch.reviveTargetOf(self.getUUID()) != null || breach.retreating() || support.isHealing();
+        boolean pending = combat.throwing() || combo.averting() || AiMatch.reviveTargetOf(self.getUUID()) != null || breach.retreating() || support.isHealing();
         boolean evaluate = tactic == null || interrupt || pending || status.blind || status.hazard || now - tacticTick >= TACTIC_EVERY;
         if (!evaluate && run(tactic)) return;
         BooleanSupplier held = evaluate ? tactic : null; // 剛跑過又失敗的不再重跑
@@ -676,7 +679,7 @@ final class AiBrain {
     }
 
     private boolean doThrow() {
-        if (!combat.tickThrow()) return false;
+        if (!combat.tickThrow()) return combo.tickAvert(); // 閃光爆炸前轉開視線（團隊模式的閃後拉出）
         state = "投擲中";
         holdStill();
         return true;
@@ -1053,23 +1056,54 @@ final class AiBrain {
         if (ambush.active() || outsideZone() || (target != null && target.visible && !target.facingAway)
             || senses.hits.stream().anyMatch(h -> now - h.tick() < 60)) return false;
         if (circle != null && circle.started() && circle.isShrinking() && shouldMoveIn(circle)) return false;
-        if (!covered()) return false;
-        for (AiPlayer mate : TeamBlackboard.mates(self)) {
-            if (mate != self && br != null && AiMatch.isDowned(mate.getUUID()) && mate.distanceToSqr(self) < 30 * 30) return false;
+        // 團隊模式與迷你死鬥（第 12 批）：露天也靜走，範圍加大，聽到槍聲也算，但有時間預算（不能一直龜速）
+        boolean arena = AiMatch.arena();
+        if (arena) {
+            if (arbitrator.retreating() || now < sneakCoolUntil) return false;
+        } else if (!covered()) {
+            return false;
         }
+        for (AiPlayer mate : TeamBlackboard.mates(self)) {
+            if (mate != self && (br != null || arena) && AiMatch.isDowned(mate.getUUID()) && mate.distanceToSqr(self) < 30 * 30) return false;
+        }
+        double range = arena ? ARENA_SNEAK_RANGE : 10;
+        int window = arena ? 150 : 120;
         List<Vec3> near = new ArrayList<>();
         for (AiSenses.Contact c : senses.contacts.values()) {
-            if ((!c.visible || c.facingAway) && !c.rough && now - c.seenTick < 200 && c.pos.distanceToSqr(self.position()) < 10 * 10) near.add(c.pos);
+            if ((!c.visible || c.facingAway) && !c.rough && now - c.seenTick < (arena ? 150 : 200)
+                && c.pos.distanceToSqr(self.position()) < range * range) near.add(c.pos);
         }
         for (AiHearing.Heard h : hearing.recent()) {
-            if (now - h.tick() < 120 && h.kind() != AISoundEventBus.Kind.EXPLOSION && h.kind() != AISoundEventBus.Kind.THROW
-                && h.pos().distanceToSqr(self.position()) < 10 * 10
+            if (now - h.tick() < window && h.kind() != AISoundEventBus.Kind.EXPLOSION && h.kind() != AISoundEventBus.Kind.THROW
+                && (arena || h.kind() != AISoundEventBus.Kind.GUNFIRE)
+                && h.pos().distanceToSqr(self.position()) < range * range
                 && !senses.canSee(self.getEyePosition(), h.pos().add(0, 1.2, 0))) near.add(h.pos());
         }
-        if (near.isEmpty()) return false;
+        if (near.isEmpty()) {
+            sneakStart = 0;
+            return false;
+        }
         // 兩邊夾擊（方向差超過 100 度）：不潛行
         Vec3 first = near.get(0).subtract(self.position()).normalize();
-        return near.stream().noneMatch(p -> p.subtract(self.position()).normalize().dot(first) < -0.17);
+        if (near.stream().anyMatch(p -> p.subtract(self.position()).normalize().dot(first) < -0.17)) return false;
+        if (arena) { // 連續靜走最多 7 秒，之後 4 秒照常跑（聲音持續時才會再來一輪）
+            if (sneakStart == 0 || now - sneakLastTick > 40) sneakStart = now;
+            sneakLastTick = now;
+            if (now - sneakStart > 140) {
+                sneakStart = 0;
+                sneakCoolUntil = now + 80;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static final double ARENA_SNEAK_RANGE = 22;
+    private long sneakStart, sneakLastTick, sneakCoolUntil;
+
+    /** 團隊模式與迷你死鬥：聽到敵人聲響但沒看到人時，原地聽聲架槍也蹲下（第 12 批）。 */
+    boolean arenaListenCrouch() {
+        return AiMatch.arena() && !(target != null && target.visible) && !arbitrator.retreating();
     }
 
     /** 在室內，或貼著實心牆、轉角（獨狼要兩側都有遮蔽才算）。 */

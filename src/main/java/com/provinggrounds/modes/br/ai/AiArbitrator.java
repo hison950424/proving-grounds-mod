@@ -205,7 +205,7 @@ final class AiArbitrator {
         wasRush = rush;
         interrupted = false;
         // 情報失效、也沒有進行中的戰術：離開戰鬥
-        if (!dwelling && !brain.threat.valid() && !rush && !guarding() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
+        if (!dwelling && !brain.threat.valid() && !rush && !guarding() && !brain.combo.pushing() && squad().play == null && !brain.kite.active() && !brain.ambush.active()
             && !brain.retaliate.active() && !brain.suppression.confused() && !brain.antiSniper.active() && now >= variantUntil) {
             state = null;
             variant = Variant.NONE;
@@ -255,6 +255,8 @@ final class AiArbitrator {
         if (guarding() || (seen && now < closeUntil)) return State.COVER; // 近距離突然冒出敵人：先反打
         // 被遠距狙擊：不繞側翼，先躲（排在壓上之前，狙擊威脅存在時壓上讓位）
         if (brain.antiSniper.active()) return State.COVER;
+        // 閃後拉出：閃光一爆就壓上（團隊模式）
+        if (brain.combo.pushing()) return State.PUSH;
         // 優勢窗口：沒有殘血的人一起壓上
         if (rushing()) return State.PUSH;
         // 主要威脅是狙擊：進掩體、換探頭位置；但自己能對狙且血量夠就留著對狙（與躲狙共用 mustHide）
@@ -788,6 +790,17 @@ final class AiArbitrator {
         if (brain.movement.tryDoorwayDive(target)) {
             detail = "破門飛撲";
             return true;
+        }
+        if (brain.combo.pushing()) {
+            if (target != null && target.visible) {
+                if (engage(target, true)) {
+                    detail = "閃後拉出";
+                    return true;
+                }
+            } else if (brain.combo.walkIn()) {
+                detail = "閃後拉出";
+                return true;
+            }
         }
         if (brain.playbook.tick(target)) {
             detail = brain.playbook.label();
