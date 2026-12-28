@@ -33,13 +33,14 @@ public record DropAmountPacket(int containerId, int slotId, int amount) {
             var arena = com.provinggrounds.modes.arena.ArenaManager.current();
             boolean inArena = arena != null && arena.isParticipant(p.getUUID());
             boolean isSpecial = HotbarRules.kind(st) == HotbarRules.Kind.SPECIAL;
-            if (inArena && !isSpecial && arena.handleToss(p, st)) {
+            boolean destroySpecial = inArena && isSpecial && !arena.specialsDroppable();
+            if (inArena && !destroySpecial && arena.handleToss(p, st)) {
                 p.displayClientMessage(net.minecraft.network.chat.Component.literal("這個物品不能丟棄").withStyle(net.minecraft.ChatFormatting.RED), true);
                 return;
             }
             ItemStack out = st.split(Math.min(amount, st.getCount()));
             if (st.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged();
-            if (inArena && isSpecial) {
+            if (destroySpecial) {
                 p.displayClientMessage(net.minecraft.network.chat.Component.literal("特殊道具已銷毀").withStyle(net.minecraft.ChatFormatting.GRAY), true);
             } else {
                 var dropped = HotbarRules.dropAtFeet(p, out);

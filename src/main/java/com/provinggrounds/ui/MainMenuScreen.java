@@ -502,30 +502,10 @@ public class MainMenuScreen extends Screen {
         boolean special = lobby == null || lobby.special(); // 特殊道具模式
         y = choice(sx, y, sw, "特殊道具", special ? "開" : "關", OFF_ON, special ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_SPECIAL, i));
         // 計畫書 10：移除「我的職業」「我的特殊道具」下拉選單，改為「更改職業」「更改特殊道具」按鈕（點開專用視覺化 UI）
-        if (gm == GameManager.GameMode.TDM) {
+        if (gm == GameManager.GameMode.TDM || gm == GameManager.GameMode.DOM) { // 佔點也是自選槍（沒有職業）
             LobbyStatePacket.Entry me = self(lobby);
             setting(sx, y, sw, "更改配槍", me != null && !me.spectator() && lobby.inLobby(), () -> {
                 if (minecraft != null) minecraft.setScreen(new GunLoadoutScreen(GunLoadoutScreen.Mode.PICK, this));
-            });
-            y += PITCH;
-        }
-        if (gm == GameManager.GameMode.DOM) {
-            LobbyStatePacket.Entry me = self(lobby);
-            com.provinggrounds.modes.arena.ArenaClass[] all = com.provinggrounds.modes.arena.ArenaClass.values();
-            com.provinggrounds.modes.arena.ArenaClass mine = all[Math.max(0, Math.min(all.length - 1, me != null ? me.cls() : 0))];
-            boolean canPick = me != null && !me.spectator() && lobby != null && lobby.inLobby();
-            setting(sx, y, sw, "更改職業（" + mine.displayName + "）", canPick, () -> {
-                if (minecraft != null) minecraft.setScreen(new LoadoutScreen(LoadoutScreen.Mode.CLASS_PICK, this));
-            });
-            y += PITCH;
-        }
-        if (gm == GameManager.GameMode.DOM && special) {
-            LobbyStatePacket.Entry me0 = self(lobby);
-            boolean canPick0 = me0 != null && !me0.spectator() && lobby != null && lobby.inLobby();
-            com.provinggrounds.special.SpecialType cur = com.provinggrounds.client.ClientDomGear.choice();
-            String spName = cur == null ? "—" : cur.zh;
-            setting(sx, y, sw, "更改特殊道具（" + spName + "）", canPick0, () -> {
-                if (minecraft != null) minecraft.setScreen(new LoadoutScreen(LoadoutScreen.Mode.SPECIAL_PICK, this));
             });
             y += PITCH;
         }
@@ -1084,7 +1064,7 @@ public class MainMenuScreen extends Screen {
     @Nullable
     private String lobbyHint(@Nullable LobbyStatePacket lobby, @Nullable MenuDataPacket menu) {
         if (lobby == null || menu == null) return Tr.t("lobby.loading");
-        if (lobby.draftPhase() == LobbyManager.DRAFT_CLASS) return lobby.gameModeOrdinal() == GameManager.GameMode.TDM.ordinal() ? "全員已準備：正在選擇配槍中…" : "全員已準備：正在選擇職業中…";
+        if (lobby.draftPhase() == LobbyManager.DRAFT_CLASS) return "全員已準備：正在選擇配槍中…";
         if (lobby.draftPhase() == LobbyManager.DRAFT_SPECIAL) return "全員已選完職業：正在選擇佔點特殊道具中…";
         if (lobby.countdownSeconds() >= 0) return Tr.t("lobby.countdown", lobby.countdownSeconds());
         if (!lobby.inLobby()) return Tr.t("lobby.in_game", menu.status());

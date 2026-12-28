@@ -2,6 +2,7 @@ package com.provinggrounds.network;
 
 import com.provinggrounds.modes.arena.ArenaManager;
 import com.provinggrounds.modes.arena.ArenaMode;
+import com.provinggrounds.modes.arena.DomMode;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
@@ -16,7 +17,11 @@ import java.util.function.Supplier;
  */
 public record ArenaActionPacket(Action action, int arg, UUID target) {
 
-    public enum Action { BUY, SET_CLASS, TRANSFER, OPEN_TRASH, BUY_SET } // BUY_SET：arg = 防具材質（ArenaMode.ARMOR_SETS 的順序；計畫書 7 A8）
+    public enum Action {
+        BUY, SET_CLASS, TRANSFER, OPEN_TRASH, BUY_SET, // BUY_SET：arg = 防具材質（ArenaMode.ARMOR_SETS 的順序；計畫書 7 A8）
+        // 佔點商店（DomMode）：DOM_BUY／DOM_REFUND 的 arg = DomShop.Product 順序；DOM_ARMOR_BUY 的 arg = 護甲等級 1～4
+        DOM_BUY, DOM_REFUND, DOM_ARMOR_BUY, DOM_ARMOR_REFUND, DOM_REPAIR, DOM_READY
+    }
 
     private static final UUID NONE = new UUID(0, 0);
 
@@ -43,6 +48,12 @@ public record ArenaActionPacket(Action action, int arg, UUID target) {
                 case TRANSFER -> m.transfer(p, target, arg);
                 case OPEN_TRASH -> openTrash(p);
                 case BUY_SET -> m.buySet(p, arg);
+                case DOM_BUY -> { if (m instanceof DomMode d) d.domBuy(p, arg); }
+                case DOM_REFUND -> { if (m instanceof DomMode d) d.domRefund(p, arg); }
+                case DOM_ARMOR_BUY -> { if (m instanceof DomMode d) d.domBuyArmor(p, arg); }
+                case DOM_ARMOR_REFUND -> { if (m instanceof DomMode d) d.domRefundArmor(p); }
+                case DOM_REPAIR -> { if (m instanceof DomMode d) d.domRepair(p); }
+                case DOM_READY -> { if (m instanceof DomMode d) d.domToggleReady(p); }
             }
         });
         ctx.get().setPacketHandled(true);

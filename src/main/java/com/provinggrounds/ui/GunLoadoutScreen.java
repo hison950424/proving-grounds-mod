@@ -84,6 +84,15 @@ public final class GunLoadoutScreen extends Screen {
 
     private boolean gunSlot() { return slot == LARGE || slot == SMALL; }
 
+    /** 佔點：只有槍與配件是免費配的，投擲物要花錢買，所以沒有投擲物分頁與卡片。 */
+    private boolean domMode() {
+        if (mode == Mode.MATCH) return ClientArenaState.get().kind() == 2;
+        LobbyStatePacket lobby = ClientLobbyData.get();
+        return lobby != null && lobby.gameModeOrdinal() == com.provinggrounds.core.GameManager.GameMode.DOM.ordinal();
+    }
+
+    private int slotCount() { return domMode() ? 2 : 4; }
+
     private String current(int s) {
         return switch (s) {
             case LARGE -> loadout.large;
@@ -122,7 +131,8 @@ public final class GunLoadoutScreen extends Screen {
         midW = attX - 6 - midX;
 
         int tx = left + 8;
-        String[] tabs = { "大槍", "小槍", "投擲物" };
+        String[] tabs = domMode() ? new String[] { "大槍", "小槍" } : new String[] { "大槍", "小槍", "投擲物" };
+        if (slot >= slotCount()) slot = LARGE;
         for (int i = 0; i < tabs.length; i++) {
             final int target = i;
             boolean on = i == THROW_A ? !gunSlot() : slot == i;
@@ -246,7 +256,7 @@ public final class GunLoadoutScreen extends Screen {
         g.drawString(font, switch (mode) {
             case PICK -> "更改配槍";
             case FORCED -> "全員已準備：請選擇配槍";
-            case MATCH -> "更改配槍（下次重生套用）";
+            case MATCH -> domMode() ? "更改配槍（準備階段套用）" : "更改配槍（下次重生套用）";
         }, left + 8, top + 8, ACCENT, false);
         if (mode == Mode.FORCED && ClientLobbyData.get() != null) {
             var ps = ClientLobbyData.get().players();
@@ -265,7 +275,7 @@ public final class GunLoadoutScreen extends Screen {
             wrapped(g, "兩種投擲物各帶 1 顆，不能重複。選到另一格已經有的那種會互換。擊殺後補回用掉的。", attX + 6, bodyY + 6, attW - 12, DIM);
         }
         renderPreview(g);
-        for (int i = 0; i < 4; i++) renderCard(g, i, mouseX, mouseY);
+        for (int i = 0; i < slotCount(); i++) renderCard(g, i, mouseX, mouseY);
         super.render(g, mouseX, mouseY, partialTick);
         if (inside(mouseX, mouseY, attX, attW) && gunSlot()) tip(g, attachments, attScroll, attW, mouseX, mouseY);
         if (inside(mouseX, mouseY, listX, listW)) tip(g, list, listScroll, listW, mouseX, mouseY);
@@ -394,7 +404,7 @@ public final class GunLoadoutScreen extends Screen {
     public boolean mouseClicked(double mx, double my, int button) {
         if (super.mouseClicked(mx, my, button)) return true;
         if (button != 0) return false;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < slotCount(); i++) {
             if (mx >= cardX(i) && mx < cardX(i) + cardW() && my >= cardY && my < cardY + CARD_H) {
                 PGButton.playClick(1.0f);
                 select(i);

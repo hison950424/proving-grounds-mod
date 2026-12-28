@@ -244,7 +244,7 @@ public final class ArenaManager {
         if (current == null || !(event.getPlayer() instanceof ServerPlayer p)) return;
         ItemStack stack = event.getEntity().getItem();
         if (current.isParticipant(p.getUUID()) && com.provinggrounds.modes.br.HotbarRules.kind(stack) == com.provinggrounds.modes.br.HotbarRules.Kind.SPECIAL
-                && !com.provinggrounds.special.Plan9Specials.isForcedDrop(p)) {
+                && !com.provinggrounds.special.Plan9Specials.isForcedDrop(p) && !current.specialsDroppable()) {
             event.setCanceled(true); // 特殊道具丟掉即銷毀（取消丟棄事件＝這個物品不會生成也不會回到身上）
             p.displayClientMessage(net.minecraft.network.chat.Component.literal("特殊道具已銷毀").withStyle(net.minecraft.ChatFormatting.GRAY), true);
             p.inventoryMenu.broadcastChanges();

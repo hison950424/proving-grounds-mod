@@ -171,6 +171,12 @@ public abstract class ArenaMode {
     }
     /** 金錢上限（0 = 沒有上限）。 */
     protected int moneyCap() { return 0; }
+    /** 開局金錢。 */
+    protected int startMoney() { return cfg.startMoney.get(); }
+    /** 特殊道具可以丟在地上讓人撿（預設丟出即銷毀；佔點可以）。 */
+    public boolean specialsDroppable() { return false; }
+    /** 掉線分身被殺後本人回來：各模式處理身上的東西（佔點收進墓碑）。 */
+    protected void onDeadBodyLogin(ServerPlayer p, ArenaPlayer ap) {}
     /** 現在能不能買東西（另外還要在基地裡）。 */
     protected boolean shopOpen() { return true; }
     /** 開局前 10 秒選角／選特殊道具期間（團隊死鬥開局準備、佔點第一回合準備）。 */
@@ -198,7 +204,7 @@ public abstract class ArenaMode {
             GameManager.get().addPlayer(p);
             com.provinggrounds.venue.VenueManager.leave(p);
             com.provinggrounds.special.KnockbackShield.restore(p);
-            ap.money = cfg.startMoney.get();
+            ap.money = startMoney();
             if (p.isPassenger()) p.stopRiding();
             p.getInventory().clearContent();
             com.provinggrounds.special.SpecialSlot.clear(p); // 大廳留下來的特殊物品不帶進比賽
@@ -928,7 +934,7 @@ public abstract class ArenaMode {
         if (body != null) {
             // 分身已被殺：照死亡後的規則（死亡位置旁觀 → 重生倒數；佔點順便清空背包）
             com.provinggrounds.core.DisconnectBodies.remove(server, p.getUUID());
-            if (kind() == GameManager.GameMode.DOM) p.getInventory().clearContent();
+            onDeadBodyLogin(p, ap);
             com.provinggrounds.core.DisconnectBodies.notifyTeam(server, p.getUUID(), ap.name + " 回來了");
         } else {
             ap.deathPos = null;

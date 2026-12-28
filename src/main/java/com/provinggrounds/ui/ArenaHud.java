@@ -112,7 +112,8 @@ public final class ArenaHud {
         g.drawString(font, "擊殺 " + s.kills() + "　死亡 " + s.deaths(), x + 6, ly, TEXT, false);
         ly += 11;
         if (tdm) g.drawString(font, "[M] 更改配槍", x + 6, ly, DIM, false);
-        if (s.shop()) g.drawString(font, s.canShop() ? "[M] 打開商店" : "回基地才能購買", x + 6, ly, s.canShop() ? ACCENT : DIM, false);
+        if (s.shop() && s.kind() == 2) g.drawString(font, s.canShop() ? "[M] 商店（現在可以購買）" : "[M] 商店（準備階段才能買）", x + 6, ly, s.canShop() ? ACCENT : DIM, false);
+        else if (s.shop()) g.drawString(font, s.canShop() ? "[M] 打開商店" : "回基地才能購買", x + 6, ly, s.canShop() ? ACCENT : DIM, false);
     }
 
     static String clock(int seconds) {

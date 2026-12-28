@@ -259,13 +259,6 @@ public final class LobbyManager {
     /** 推進強制選角／選道具階段：全部選完後進下一階段或進入 10 秒大廳倒數。 */
     private void checkDraftAdvance(MinecraftServer server) {
         if (draftPhase == DRAFT_NONE || !allDraftDone(server)) return;
-        if (draftPhase == DRAFT_CLASS && gameMode == GameManager.GameMode.DOM && com.provinggrounds.special.SpecialConfig.enabledSafe()) {
-            draftPhase = DRAFT_SPECIAL;
-            draftDone.clear();
-            broadcastChat(server, Component.literal("[PG] 全員已選好職業！請選擇本場佔點特殊道具！").withStyle(ChatFormatting.AQUA));
-            dirty = true;
-            return;
-        }
         draftPhase = DRAFT_NONE;
         draftDone.clear();
         countdownTicks = ALL_READY_SECONDS * 20;
@@ -296,7 +289,7 @@ public final class LobbyManager {
                 } else if (gameMode == GameManager.GameMode.TDM || gameMode == GameManager.GameMode.DOM) {
                     draftPhase = DRAFT_CLASS;
                     draftDone.clear();
-                    broadcastChat(server, Component.literal("[PG] 全員已準備！請選擇" + (gameMode == GameManager.GameMode.TDM ? "配槍" : "職業") + "，全員選完後開始 10 秒倒數。").withStyle(ChatFormatting.AQUA));
+                    broadcastChat(server, Component.literal("[PG] 全員已準備！請選擇" + "配槍" + "，全員選完後開始 10 秒倒數。").withStyle(ChatFormatting.AQUA));
                 } else {
                     countdownTicks = ALL_READY_SECONDS * 20;
                     broadcastChat(server, Component.literal("[PG] 全員已準備，" + ALL_READY_SECONDS + " 秒後開始遊戲！").withStyle(ChatFormatting.GREEN));

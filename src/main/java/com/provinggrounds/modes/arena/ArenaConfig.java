@@ -36,8 +36,7 @@ public final class ArenaConfig {
     // 佔點
     public final ForgeConfigSpec.IntValue domScore, domRoundScore, domSurviveScore, domRoundSeconds, domFreezeSeconds,
         domSecondPointAt, domCaptureSeconds, domResultSeconds, domFirstPrepSeconds, domPrepSeconds, domMoneyCap,
-        domKillMoney, domFirstBloodMoney, domPointIncome, domTieMoney, domTieAlivePenalty, domTieDeadPay;
-    public final ForgeConfigSpec.ConfigValue<List<? extends Integer>> domWinMoney, domLossMoney;
+        domStartMoney, domRoundMoney, domKillMoney, domWinMoney, domAssistMoney;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> domPoints;
     // 佔點特殊物品裝備（計畫書 8）
     public final ForgeConfigSpec.ConfigValue<List<? extends Integer>> domGearMarkup;
@@ -97,26 +96,21 @@ public final class ArenaConfig {
         domFreezeSeconds = b.comment("回合開始後幾秒內據點不能佔").defineInRange("freeze_seconds", 30, 0, 600);
         domSecondPointAt = b.comment("回合第幾秒可能開第二個據點（50% 機率）").defineInRange("second_point_at", 90, 1, 3600);
         domCaptureSeconds = b.comment("佔領需要幾秒（進度上限）").defineInRange("capture_seconds", 13, 1, 600);
-        domResultSeconds = b.comment("回合結算幾秒").defineInRange("result_seconds", 10, 1, 120);
-        domFirstPrepSeconds = b.comment("第一回合準備幾秒").defineInRange("first_prep_seconds", 10, 1, 600);
-        domPrepSeconds = b.comment("之後每回合準備幾秒（可以買東西）").defineInRange("prep_seconds", 25, 1, 600);
-        domMoneyCap = b.comment("金錢上限").defineInRange("money_cap", 2500, 0, 10_000_000);
-        domKillMoney = b.comment("擊殺獎金（助攻 50% = 30、擊倒 25% = 15）").defineInRange("kill_money_v2", 60, 0, 100_000);
-        domFirstBloodMoney = b.comment("每回合首殺額外獎金（搭配擊殺合計 180）").defineInRange("first_blood_money_v2", 120, 0, 100_000);
-        domPointIncome = b.comment("站在開放據點上每秒得到的錢（站滿 13 秒約 65）").defineInRange("point_income_v2", 5, 0, 100_000);
-        domWinMoney = b.comment("回合勝利獎金（依連勝次數，最後一個之後都一樣）")
-            .defineList("win_money", List.of(560, 480, 400, 320, 240), ArenaConfig::isInt);
-        domLossMoney = b.comment("回合失敗獎金（依連敗次數）")
-            .defineList("loss_money", List.of(360, 520, 680, 840, 1000), ArenaConfig::isInt);
-        domTieMoney = b.comment("平手回合每人獎金").defineInRange("tie_money", 400, 0, 100_000);
-        domTieAlivePenalty = b.comment("平手回合：活著的人扣錢").defineInRange("tie_alive_penalty", 320, 0, 100_000);
-        domTieDeadPay = b.comment("平手回合：陣亡的人補償").defineInRange("tie_dead_pay", 160, 0, 100_000);
+        domResultSeconds = b.comment("回合結算幾秒").defineInRange("result_seconds", 5, 1, 120);
+        domFirstPrepSeconds = b.comment("第一回合準備（購買）幾秒").defineInRange("first_prep_seconds_v2", 20, 1, 600);
+        domPrepSeconds = b.comment("之後每回合準備（購買）幾秒；全員按準備後只剩 3 秒").defineInRange("prep_seconds_v2", 20, 4, 600);
+        domMoneyCap = b.comment("金錢上限").defineInRange("money_cap_v2", 5000, 0, 10_000_000);
+        domStartMoney = b.comment("開局金錢（第一回合）").defineInRange("start_money_v1", 1000, 0, 1_000_000);
+        domRoundMoney = b.comment("第二回合起，每回合準備開始時每人得到的錢").defineInRange("round_money_v1", 1000, 0, 1_000_000);
+        domKillMoney = b.comment("擊殺（死透才算）獎金").defineInRange("kill_money_v3", 200, 0, 100_000);
+        domWinMoney = b.comment("贏下回合的隊伍每人額外獎金").defineInRange("win_money_v1", 500, 0, 100_000);
+        domAssistMoney = b.comment("助攻獎金（被助攻的人死亡時發，每次死亡每人一次）").defineInRange("assist_money_v1", 100, 0, 100_000);
         domPoints = b.comment("據點：名稱|中心 x y z|半徑|地板 x1 y1 z1 x2 y2 z2（開放時地板變金磚、關閉時鐵磚）")
             .defineListAllowEmpty(List.of("points"), () -> List.of(
                 "A|192.5 24 -16.5|4|196 24 -13 188 24 -21",
                 "B|161.5 13 -47.5|5|166 13 -53 156 13 -43",
                 "C|122.5 13 -86.5|8|130 13 -79 115 13 -94"), ArenaConfig::isString);
-        b.comment("佔點的特殊道具（大廳特殊道具模式開著時）：整場選一種、依強度冷卻（弱 1／中 2／強 3 回合），每種道具各有獨立商店加價").push("gear");
+        b.comment("團隊模式能用的特殊道具強度表（0 = 團隊模式不能用）。佔點：回合開始時身上沒有就隨機給 1 個（強度、加價設定已不影響佔點）").push("gear");
         domGearMarkup = b.comment("各強度的備用預設加價 %（弱、中、強；僅在該道具沒有單獨設定加價時使用）").defineList("markup_v2", List.of(5, 12, 22), ArenaConfig::isInt);
         domGearTiers = b.comment("強度覆寫：「物品ID=等級」（1 弱、2 中、3 強、0 團隊模式不能用）。沒寫的用模組內建的評估")
             .defineListAllowEmpty(List.of("tier_overrides_v1"), List::of, ArenaConfig::isString);

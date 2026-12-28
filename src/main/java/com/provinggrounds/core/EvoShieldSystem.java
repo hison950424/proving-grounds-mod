@@ -304,7 +304,27 @@ public final class EvoShieldSystem {
     public static double maxShield(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ArmorItem armor)) return 0.0;
         int idx = slotIndex(armor.getEquipmentSlot());
-        return idx < 0 ? 0.0 : tierForMaterial(armor.getMaterial()).maxForSlot(idx) * (1.0 + capBonus(stack));
+        if (idx < 0) return 0.0;
+        double base = tierForMaterial(armor.getMaterial()).maxForSlot(idx);
+        return Math.max(0.0, base * (1.0 + capBonus(stack)) - capLoss(stack, base));
+    }
+
+    /** 佔點：死亡累積的護甲耐久上限損耗（NBT，單位＝護盾點數；最多扣到該階一半）。 */
+    public static final String CAP_LOSS_TAG = "pg_cap_loss";
+
+    public static double capLoss(ItemStack stack, double base) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.contains(CAP_LOSS_TAG)) return 0.0;
+        return Math.max(0.0, Math.min(base / 2.0, tag.getDouble(CAP_LOSS_TAG)));
+    }
+
+    public static void setCapLoss(ItemStack stack, double loss) {
+        if (stack.isEmpty()) return;
+        if (loss <= 1e-6) {
+            if (stack.hasTag()) stack.getTag().remove(CAP_LOSS_TAG);
+        } else {
+            stack.getOrCreateTag().putDouble(CAP_LOSS_TAG, loss);
+        }
     }
 
     /** 護甲修復包：該件護盾上限加成（沒用過 = 0）。 */

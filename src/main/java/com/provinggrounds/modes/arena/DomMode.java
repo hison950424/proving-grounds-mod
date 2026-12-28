@@ -1,28 +1,50 @@
 package com.provinggrounds.modes.arena;
 
 import com.provinggrounds.compat.GunCompat;
+import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.core.EvoShieldSystem;
 import com.provinggrounds.core.GameManager;
+import com.provinggrounds.core.MatchArmor;
+import com.provinggrounds.modes.br.HotbarRules;
+import com.provinggrounds.modes.br.RespawnKit;
+import com.provinggrounds.modes.br.Tombstones;
+import com.provinggrounds.network.ArenaStatePacket;
+import com.provinggrounds.network.DomShopStatePacket;
+import com.provinggrounds.network.PGNetwork;
+import com.provinggrounds.registry.PGBlocks;
+import com.provinggrounds.special.SpecialSlot;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
-import com.provinggrounds.network.ArenaStatePacket;
 import java.util.*;
 
 /**
  * 檔案: DomMode.java
- * 目的: 佔點（照舊版 gamemode/dom）。回合制：結算 → 準備（傳回基地、出口封住、可以買東西）→ 戰鬥。
+ * 目的: 佔點（非競技版，批次 4 簡化）。回合制：結算 → 準備（傳回基地、出口封住、買東西、按準備）→ 戰鬥。
  *   每回合隨機開一個據點（90 秒時 50% 機率再開一個），前 30 秒不能佔。
  *   一隊單獨在點上每秒進度 ±1（人多不加速），到上限＝佔領成功、贏本回合。
- *   回合中死了不會重生，改成旁觀隊友。全滅、時間到也會結束回合。先到目標分數的隊伍贏。
+ *   - 沒有職業：槍與配件免費，在跟團隊死鬥同一個畫面自選（只有準備階段會換）；護甲、投擲物、電池、補品用錢買（DomShop）。
+ *   - 只有準備階段能買；戰鬥中陣亡的人（旁觀）可以先下單，下回合準備開始才發。左鍵買、右鍵退，錢立刻增減。
+ *   - 陣亡到回合結束都是旁觀。除了槍、配件、近戰、彈藥箱，身上的東西連同胸甲（護盾補滿）進墓碑，誰都能撿，回合結束清掉。
+ *   - 護甲整場保留：陣亡後下次準備換上「自己等級」的新護甲，耐久上限每死一次 -15（最多扣一半，可花錢修）。
+ *   - 特殊道具（大廳開關）：每回合開始身上沒有才給 1 個，擊殺不補；可丟在地上，撿起時已有就互換。
  */
 public final class DomMode extends ArenaMode {
 
@@ -47,13 +69,38 @@ public final class DomMode extends ArenaMode {
         }
     }
 
+    private static final int N = DomShop.Product.values().length;
+    private static final Map<String, DomShop.Product> BY_ID = new HashMap<>();
+    static { for (DomShop.Product pr : DomShop.Product.values()) BY_ID.put(pr.itemId, pr); }
+
+    /** 每位玩家的商店紀錄（整場有效）。 */
+    private static final class Rec {
+        /** 自己的護甲等級與耐久上限損耗（整場保留，陣亡後下次準備換上）。 */
+        int level;
+        double loss;
+        /** 本回合購買視窗：開始前的護甲狀態與花費（退款還原用）。 */
+        int baseLevel;
+        double baseLoss;
+        double baseShield;
+        int armorSpent;
+        /** 本回合買的數量與其中還能退的數量（丟出、撿來的不能退）。 */
+        final int[] bought = new int[N], refundable = new int[N];
+        /** 陣亡旁觀時下的單，下次準備開始才發。 */
+        final List<Integer> pending = new ArrayList<>();
+        /** 上次發槍的配法（槍與配件有改才重發）。 */
+        String gunSig = "";
+        boolean ready;
+        int lastReadyTick = -1000;
+    }
+
     private final int targetScore;
     private final List<Point> points = new ArrayList<>();
+    private final Map<UUID, Rec> recs = new HashMap<>();
     private Phase phase = Phase.RESULT;
-    private int phaseSeconds, roundSeconds, round;
+    private int phaseSeconds, roundSeconds, round, prepTicks;
     private int redScore, blueScore;
-    private boolean secondOpen, firstBlood;
-    private final int[] winStreak = new int[3], lossStreak = new int[3];
+    private boolean secondOpen;
+    private final Map<UUID, Integer> pickupWarn = new HashMap<>();
 
     public DomMode(MinecraftServer server, int targetScore) {
         super(server);
@@ -65,23 +112,43 @@ public final class DomMode extends ArenaMode {
 
     @Override public GameManager.GameMode kind() { return GameManager.GameMode.DOM; }
     @Override public String title() { return "佔點・第 " + Math.max(1, round) + " 回合"; }
-    @Override protected boolean keepInventory() { return false; }
+    @Override public boolean usesClasses() { return false; }
+    /** 陣亡時自己處理（槍、配件、近戰、彈藥箱留身上，其他進墓碑），不讓原版整包清掉或噴出。 */
+    @Override protected boolean keepInventory() { return true; }
     @Override protected int moneyCap() { return cfg.domMoneyCap.get(); }
-    /** 可以丟槍給隊友。 */
-    @Override protected boolean allowToss(ItemStack stack) { return GunCompat.gunId(stack) != null || super.allowToss(stack); }
+    @Override protected int startMoney() { return cfg.domStartMoney.get(); }
+    @Override public boolean specialsDroppable() { return true; }
+    @Override protected double reviveSeconds() { return PGConfig.SERVER.brReviveSeconds.get() / 3.0; }
+    @Override protected String startHint() { return "準備階段按 M 買東西、更改配槍，按「準備」可以提早開始"; }
+    /** 補品、電池的上限由 DomShop 管（基底的固定 4 個上限不適用）。 */
+    @Override protected int maxHeals() { return Integer.MAX_VALUE / 2; }
+
+    /** 能丟：槍、配件、投擲物、電池、補品、特殊道具。不能丟：近戰、護甲、背包、彈藥箱。 */
+    @Override
+    protected boolean allowToss(ItemStack stack) {
+        if (stack.isEmpty() || stack.getItem() instanceof ArmorItem) return false;
+        switch (HotbarRules.kind(stack)) {
+            case MELEE, SHIELD, BACKPACK -> { return false; }
+            default -> { }
+        }
+        ItemStack box = RespawnKit.parse(cfg.ammoBox.get());
+        return box.isEmpty() || !matches(stack, box);
+    }
 
     private int captureMax() { return cfg.domCaptureSeconds.get(); }
 
-    /** 正在戰鬥（不是準備、結算）。佔點的整場特殊道具只有戰鬥中能用（計畫書 8）。 */
+    /** 正在戰鬥（不是準備、結算）。 */
     public boolean fighting() { return phase == Phase.ROUND; }
 
-    /** 計畫書 10：職業與特殊道具改在大廳準備後強制選完，局內不再開啟選角介面。 */
     @Override public boolean loadoutOpen() { return false; }
+
+    private Rec rec(UUID id) { return recs.computeIfAbsent(id, k -> new Rec()); }
+
+    // ── 開始、結束 ──────────────────────────────────────────────────────────
 
     @Override
     protected void onStart() {
         for (Point pt : points) setFloor(pt, false);
-        com.provinggrounds.special.DomGear.startMatch(online());
         enterPrep();
     }
 
@@ -90,7 +157,8 @@ public final class DomMode extends ArenaMode {
         restoreRoundGlass();
         fill(arenaBarriers(), Blocks.AIR.defaultBlockState(), true);
         for (Point pt : points) setFloor(pt, false);
-        com.provinggrounds.special.DomGear.endMatch(server);
+        Tombstones.cleanupAll(level);
+        for (ServerPlayer p : online()) PGNetwork.sendTo(p, DomShopStatePacket.NONE);
     }
 
     private void setFloor(Point pt, boolean open) {
@@ -100,35 +168,58 @@ public final class DomMode extends ArenaMode {
 
     // ── 回合流程 ────────────────────────────────────────────────────────────
 
-    /** 撿裝／準備：清地上、預告據點、傳回基地、封出口、補消耗品。 */
+    /** 準備：清地上與墓碑、預告據點、傳回基地、封出口、發槍、換護甲、發下單的東西、發回合金錢。 */
     private void enterPrep() {
         restoreRoundGlass();
         assistLog.clearAll();
         clearFloorItems();
-        com.provinggrounds.special.SpecialWorld.cleanup(server); // 上一回合的地雷、假箱、煙霧、分身與道具效果清掉
+        Tombstones.cleanupAll(level);
+        com.provinggrounds.special.SpecialWorld.cleanup(server);
         for (Point pt : points) { pt.open = false; pt.progress = 0; setFloor(pt, false); }
         openRandomPoint(false);
         phase = Phase.PREP;
-        phaseSeconds = round == 0 ? cfg.domFirstPrepSeconds.get() : cfg.domPrepSeconds.get();
+        prepTicks = (round == 0 ? cfg.domFirstPrepSeconds.get() : cfg.domPrepSeconds.get()) * 20;
+        boolean firstRound = round == 0;
         round++;
         secondOpen = level.random.nextBoolean();
         fill(arenaBarriers(), Blocks.BARRIER.defaultBlockState(), true);
         clearSupplyChests();
+        for (ArenaPlayer ap : players.values()) {
+            rec(ap.id).ready = false;
+            if (!firstRound) { // 開局的 1000 就是第一回合的錢，第二回合起每回合準備開始發
+                addMoney(server.getPlayerList().getPlayer(ap.id), ap, cfg.domRoundMoney.get(), "本回合收入");
+            }
+        }
         for (ServerPlayer p : online()) {
             ArenaPlayer ap = players.get(p.getUUID());
+            Rec r = rec(p.getUUID());
+            boolean wasDead = !ap.alive;
             ap.alive = true;
             ap.pointEarn = 0;
             p.setGameMode(GameType.ADVENTURE);
             p.setCamera(p);
             teleport(p, spawnOf(ap));
-            prepare(p, ap, !hasGun(p)); // 上一回合死掉、東西掉光的人重新發起始槍
-            refillConsumables(p, ap, true);
-            refillTeamHeals(p, true);
-            giveSupportRespawnThrowable(p, ap);
+            prepare(p, ap, !hasGun(p));
+            if (wasDead) p.setHealth(p.getMaxHealth());
+            equipArmorForPrep(p, r, wasDead);
+            deliverPending(p, r);
+            enforceCaps(p, r);
         }
         String names = String.join(" + ", points.stream().filter(pt -> pt.open).map(pt -> pt.name + " 點").toList());
         broadcastTitle(Component.literal("第 " + round + " 回合").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
             Component.literal("本回合據點：" + names).withStyle(ChatFormatting.YELLOW), 60);
+    }
+
+    /** 準備開始時的護甲：陣亡的人、或穿著別人墓碑裡撿來的，換成自己等級的新護甲（護盾全滿）；沒死的繼續穿原本那件。 */
+    private void equipArmorForPrep(ServerPlayer p, Rec r, boolean wasDead) {
+        ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
+        if (r.level <= 0) {
+            if (chest.getItem() instanceof ArmorItem) MatchArmor.clear(p, false);
+            return;
+        }
+        boolean own = MatchArmor.ownedBy(chest, p.getUUID()) && EvoShieldSystem.tierOf(chest).ordinal() == r.level;
+        if (wasDead || !own) MatchArmor.equipOwned(p, r.level, r.loss);
+        else MatchArmor.followChest(p);
     }
 
     private final java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState> roundBrokenGlass = new java.util.LinkedHashMap<>();
@@ -152,19 +243,37 @@ public final class DomMode extends ArenaMode {
         restoreRoundGlass();
         phase = Phase.ROUND;
         roundSeconds = 0;
-        firstBlood = false;
         for (ServerPlayer p : online()) {
             ArenaPlayer ap = players.get(p.getUUID());
             ap.alive = true;
             p.setGameMode(GameType.ADVENTURE);
-            refillConsumables(p, ap, true);
-            refillTeamHeals(p, true);
         }
+        // 新的購買視窗：本回合買的數量歸零、護甲退款起點重設（陣亡旁觀下的單算進這個視窗，下次準備還能退）
+        for (Rec r : recs.values()) {
+            Arrays.fill(r.bought, 0);
+            Arrays.fill(r.refundable, 0);
+            for (int idx : r.pending) { r.bought[idx]++; r.refundable[idx]++; }
+            r.armorSpent = 0;
+            r.baseLevel = r.level;
+            r.baseLoss = r.loss;
+        }
+        giveRoundSpecials();
         fill(arenaBarriers(), Blocks.AIR.defaultBlockState(), true);
-        com.provinggrounds.special.DomGear.newRound(server); // 每回合可以再用一次特殊物品（計畫書 8）
         broadcastTitle(Component.literal("⚔ 戰鬥開始！").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
             Component.literal("佔領將於 " + cfg.domFreezeSeconds.get() + " 秒後開放").withStyle(ChatFormatting.YELLOW), 40);
         playAll(SoundEvents.RAID_HORN.value(), 0.6f, 1.2f);
+    }
+
+    /** 特殊道具模式：回合開始時身上沒有特殊道具才給 1 個（有就不給、也不補；擊殺不補）。 */
+    private void giveRoundSpecials() {
+        if (!com.provinggrounds.special.SpecialConfig.enabledSafe()) return;
+        for (ServerPlayer p : online()) {
+            if (!SpecialSlot.get(p).isEmpty()) continue;
+            ItemStack s = com.provinggrounds.special.DomGear.randomArena(level);
+            if (s.isEmpty()) continue;
+            SpecialSlot.set(p, s);
+            p.displayClientMessage(Component.literal("獲得特殊道具（按 Q 拿起、右鍵施放）").withStyle(ChatFormatting.GOLD), true);
+        }
     }
 
     /** 從關閉的據點隨機開一個。 */
@@ -190,17 +299,21 @@ public final class DomMode extends ArenaMode {
                 for (ServerPlayer p : online()) {
                     ArenaPlayer ap = players.get(p.getUUID());
                     if (!ap.alive || p.isSpectator() || !p.isAlive() || !pt.contains(p)) continue;
+                    if (downedEnabled && downed.isDowned(p.getUUID())) continue; // 倒地的人不算佔領
                     if (ap.team == RED) pt.red++; else if (ap.team == BLUE) pt.blue++;
                 }
             }
         }
+        if (phase == Phase.PREP) {
+            prepTicks--;
+            if (prepTicks > DomShop.READY_COUNTDOWN_TICKS && allReady()) prepTicks = DomShop.READY_COUNTDOWN_TICKS; // 全員準備：3 秒後開打
+            if (prepTicks <= 0) { startRound(); return; }
+        }
+        if (ticks % 10 == 0) tickShopChecks();
         if (ticks % 20 != 0) return;
         switch (phase) {
             case RESULT -> { if (--phaseSeconds <= 0) enterPrep(); }
-            case PREP -> {
-                phaseSeconds--;
-                if (phaseSeconds <= 0) startRound();
-            }
+            case PREP -> { }
             case ROUND -> secondRound();
         }
         if (phase == Phase.ROUND) {
@@ -209,7 +322,21 @@ public final class DomMode extends ArenaMode {
         }
     }
 
-    /** 戰鬥中每秒：據點進度、佔點收入、隊伍分數、第二據點、時間到。 */
+    /** 每 0.5 秒：護甲、攜帶上限、可退數量、準備階段配槍有改就重發。 */
+    private void tickShopChecks() {
+        if (phase == Phase.RESULT) return;
+        for (ServerPlayer p : online()) {
+            ArenaPlayer ap = players.get(p.getUUID());
+            if (ap == null || !p.isAlive() || p.isSpectator()) continue;
+            Rec r = rec(p.getUUID());
+            if (phase == Phase.PREP) ensureGuns(p, ap, false);
+            MatchArmor.enforceOwned(p, r.level, r.loss);
+            enforceCaps(p, r);
+            reconcileRefundable(p, r);
+        }
+    }
+
+    /** 戰鬥中每秒：據點進度、隊伍分數、第二據點、時間到。 */
     private void secondRound() {
         roundSeconds++;
         if (roundSeconds == cfg.domSecondPointAt.get() && secondOpen && points.stream().filter(pt -> pt.open).count() == 1) {
@@ -223,14 +350,6 @@ public final class DomMode extends ArenaMode {
                 pt.progress += (pt.red > 0 ? 1 : 0) - (pt.blue > 0 ? 1 : 0);
                 pt.progress = Math.max(-max, Math.min(max, pt.progress));
             }
-            // 站在開放據點上：每秒 +$2
-            for (ServerPlayer p : online()) {
-                ArenaPlayer ap = players.get(p.getUUID());
-                if (ap.alive && !p.isSpectator() && pt.contains(p)) {
-                    addMoney(p, ap, cfg.domPointIncome.get(), null);
-                    ap.pointEarn += cfg.domPointIncome.get();
-                }
-            }
             if (pt.progress > 0) redScore++;
             else if (pt.progress < 0) blueScore++;
             if (checkMatchWin()) return;
@@ -240,40 +359,79 @@ public final class DomMode extends ArenaMode {
         if (roundSeconds >= cfg.domRoundSeconds.get()) resolveByLead("時間結束！");
     }
 
+    // ── 死亡、擊殺、助攻 ────────────────────────────────────────────────────
+
     @Override
-    protected void onDeath(ServerPlayer victim, ArenaPlayer v) {
+    protected void onDeath(@Nullable ServerPlayer victim, ArenaPlayer v) {
         if (phase != Phase.ROUND) return;
         v.alive = false;
-        // 佔點模式死亡後不噴裝、不產墓碑，單純清除身上物品（特殊道具欄的整場道具保留）
-        if (victim != null) {
-            victim.getInventory().clearContent();
-            victim.inventoryMenu.broadcastChanges();
+        Rec r = rec(v.id);
+        r.loss = DomShop.lossAfterDeath(r.loss, r.level); // 死一次耐久上限 -15（最多扣一半）
+        if (victim != null) stripToTombstone(victim, r, true);
+    }
+
+    /** 掉線分身被殺後本人回來：現在才把身上的東西收進墓碑（戰鬥中才放；已經過了回合就直接丟掉）。 */
+    @Override
+    protected void onDeadBodyLogin(ServerPlayer p, ArenaPlayer ap) {
+        stripToTombstone(p, rec(p.getUUID()), phase == Phase.ROUND);
+    }
+
+    /**
+     * 陣亡：胸甲（護盾補滿，耐久上限維持這件原本的值）、投擲物、電池、補品、特殊道具等收進墓碑，
+     * 槍、配件、近戰、彈藥箱留在身上。place = false 時直接丟掉。
+     */
+    private void stripToTombstone(ServerPlayer p, Rec r, boolean place) {
+        ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST).copy();
+        if (chest.getItem() instanceof ArmorItem) EvoShieldSystem.setShield(chest, EvoShieldSystem.maxShield(chest));
+        else chest = ItemStack.EMPTY;
+        MatchArmor.clear(p, false);
+        ItemStack box = RespawnKit.parse(cfg.ammoBox.get());
+        List<ItemStack> loot = new ArrayList<>();
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.isEmpty() || keepOnDeath(s, box)) continue;
+            loot.add(s.copy());
+            inv.setItem(i, ItemStack.EMPTY);
+        }
+        ItemStack carried = p.containerMenu.getCarried();
+        if (!carried.isEmpty() && !keepOnDeath(carried, box)) {
+            loot.add(carried.copy());
+            p.containerMenu.setCarried(ItemStack.EMPTY);
+        }
+        ItemStack special = SpecialSlot.get(p).copy();
+        SpecialSlot.clear(p);
+        p.inventoryMenu.broadcastChanges();
+        if (place && (!chest.isEmpty() || !loot.isEmpty() || !special.isEmpty())) {
+            Tombstones.placeDom(p, p.position(), chest, loot, special);
+            p.sendSystemMessage(Component.literal("[佔點] 你的物品放進墓碑了，回合結束就會消失").withStyle(ChatFormatting.GRAY));
+        }
+        if (r.level > 0) {
+            p.sendSystemMessage(Component.literal("[佔點] 護甲耐久上限 -" + (int) DomShop.LOSS_PER_DEATH + "（目前損耗 "
+                + trim(r.loss) + "／最多 " + trim(DomShop.lossLimit(r.level)) + "），下次準備可以花錢修理").withStyle(ChatFormatting.YELLOW));
         }
     }
 
+    private static boolean keepOnDeath(ItemStack s, ItemStack ammoBox) {
+        if (GunCompat.gunId(s) != null || GunCompat.isAttachment(s)) return true;
+        if (HotbarRules.kind(s) == HotbarRules.Kind.MELEE) return true;
+        return !ammoBox.isEmpty() && matches(s, ammoBox);
+    }
+
+    private static String trim(double v) {
+        return v == Math.rint(v) ? String.valueOf((int) v) : String.format("%.1f", v);
+    }
+
     @Override
-    protected void onKill(ServerPlayer killer, ArenaPlayer k, ServerPlayer victim, ArenaPlayer v) {
+    protected void onKill(ServerPlayer killer, ArenaPlayer k, @Nullable ServerPlayer victim, ArenaPlayer v) {
         if (phase != Phase.ROUND) return;
-        addMoney(killer, k, sniperBonus(k, cfg.domKillMoney.get()), "擊殺 " + v.name);
-        if (!firstBlood) {
-            firstBlood = true;
-            addMoney(killer, k, cfg.domFirstBloodMoney.get(), "首殺！");
-            broadcast(Component.literal("[系統] " + k.name + " 拿下本回合首殺！").withStyle(ChatFormatting.GOLD));
-        }
+        addMoney(killer, k, cfg.domKillMoney.get(), "擊殺 " + v.name);
     }
 
     @Override
     protected void onAssist(ServerPlayer assister, ArenaPlayer ap, String victimName) {
         if (phase != Phase.ROUND) return;
-        int assistPay = Math.max(1, sniperBonus(ap, cfg.domKillMoney.get()) / 2);
-        addMoney(assister, ap, assistPay, "助攻 " + victimName);
-    }
-
-    @Override
-    protected void onKnock(ServerPlayer attacker, ArenaPlayer ap, String victimName) {
-        if (phase != Phase.ROUND) return;
-        int knockPay = Math.max(1, sniperBonus(ap, cfg.domKillMoney.get()) / 4);
-        addMoney(attacker, ap, knockPay, "擊倒 " + victimName);
+        addMoney(assister, ap, cfg.domAssistMoney.get(), "助攻 " + victimName);
     }
 
     /** 死掉之後（下一 tick 重生時）檢查全滅。 */
@@ -281,7 +439,6 @@ public final class DomMode extends ArenaMode {
     protected void respawn(ServerPlayer p, ArenaPlayer ap) {
         if (phase != Phase.ROUND || ap.alive) {
             super.respawn(p, ap);
-            if (!hasGun(p)) prepare(p, ap, true);
             return;
         }
         p.setGameMode(GameType.SPECTATOR);
@@ -292,8 +449,14 @@ public final class DomMode extends ArenaMode {
         } else {
             teleport(p, spawnOf(ap));
         }
-        p.sendSystemMessage(Component.literal("[佔點] 你陣亡了，下一回合才會復活。按 Shift 切換觀看的隊友。").withStyle(ChatFormatting.GRAY));
+        p.sendSystemMessage(Component.literal("[佔點] 你陣亡了，下一回合才會復活。可以先下單，按 M 打開商店；Shift 切換觀看的隊友。").withStyle(ChatFormatting.GRAY));
         checkWipe();
+    }
+
+    /** 準備或結算時意外死亡的人，重生後血量補滿。 */
+    @Override
+    protected void onRespawned(ServerPlayer p, ArenaPlayer ap) {
+        if (phase != Phase.ROUND) p.setHealth(p.getMaxHealth());
     }
 
     /** 旁觀的人一直看著活著的隊友（按 Shift 離開 → 換下一個隊友）。 */
@@ -357,7 +520,6 @@ public final class DomMode extends ArenaMode {
 
     @Override
     public String debug(String action, String arg, int n) {
-
         if (action.equals("skipround")) {
             if (phase != Phase.ROUND) return "現在不是戰鬥階段";
             resolveByLead("管理員結束回合");
@@ -368,7 +530,6 @@ public final class DomMode extends ArenaMode {
 
     /** 依開放據點的領先數判定（時間到、同時全滅）；一樣多就平手。 */
     private void resolveByLead(String why) {
-
         int red = 0, blue = 0;
         for (Point pt : points) {
             if (!pt.open) continue;
@@ -380,35 +541,22 @@ public final class DomMode extends ArenaMode {
     }
 
     private void roundWon(int winner, String winMsg, String loseMsg) {
-        int loser = winner == RED ? BLUE : RED;
         if (winner == RED) redScore += cfg.domRoundScore.get(); else blueScore += cfg.domRoundScore.get();
         for (ServerPlayer p : online()) {
             boolean won = players.get(p.getUUID()).team == winner;
             p.sendSystemMessage(Component.literal("[系統] " + (won ? winMsg + "本回合勝利 +" + cfg.domRoundScore.get() + " 分" : loseMsg + "本回合失敗"))
                 .withStyle(won ? ChatFormatting.GREEN : ChatFormatting.RED, ChatFormatting.BOLD));
-            // 回合勝負音效（計畫書 6 A4）：贏＝明亮的升級聲、輸＝低沉的號角
+            // 回合勝負音效：贏＝明亮的升級聲、輸＝低沉的號角
             if (won) p.playNotifySound(SoundEvents.PLAYER_LEVELUP, net.minecraft.sounds.SoundSource.MASTER, 0.8f, 1.2f);
             else p.playNotifySound(SoundEvents.RAID_HORN.value(), net.minecraft.sounds.SoundSource.MASTER, 0.5f, 0.7f);
         }
-        int win = ArenaConfig.at(cfg.domWinMoney.get(), winStreak[winner]);
-        int loss = ArenaConfig.at(cfg.domLossMoney.get(), lossStreak[loser]);
-        addMoneyTeam(winner, win, "本回合勝利" + (winStreak[winner] > 0 ? "（連勝遞減）" : ""), true);
-        addMoneyTeam(loser, loss, "本回合失敗" + (lossStreak[loser] > 0 ? "（連敗加成）" : ""), true);
-        winStreak[winner]++; lossStreak[winner] = 0;
-        lossStreak[loser]++; winStreak[loser] = 0;
+        addMoneyTeam(winner, cfg.domWinMoney.get(), "本回合勝利獎金", true);
         endRound();
     }
 
     private void roundTie(String why) {
         broadcast(Component.literal("[系統] " + why + "佔領平手，本回合平局").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
         playAll(SoundEvents.NOTE_BLOCK_BELL.value(), 0.7f, 0.8f); // 平局音效
-        addMoneyTeam(RED, cfg.domTieMoney.get(), "本回合平局", true);
-        addMoneyTeam(BLUE, cfg.domTieMoney.get(), "本回合平局", true);
-        for (ServerPlayer p : online()) {
-            ArenaPlayer ap = players.get(p.getUUID());
-            if (ap.alive) addMoney(p, ap, -cfg.domTieAlivePenalty.get(), "本回合存活");
-            else addMoney(p, ap, cfg.domTieDeadPay.get(), "本回合陣亡補償");
-        }
         int red = aliveCount(RED), blue = aliveCount(BLUE);
         if (red != blue) {
             int team = red > blue ? RED : BLUE;
@@ -419,10 +567,6 @@ public final class DomMode extends ArenaMode {
     }
 
     private void endRound() {
-        for (ServerPlayer p : online()) {
-            ArenaPlayer ap = players.get(p.getUUID());
-            if (ap.pointEarn > 0) p.sendSystemMessage(Component.literal("[金錢] 本回合佔點收入 +$" + ap.pointEarn).withStyle(ChatFormatting.GREEN));
-        }
         for (Point pt : points) { pt.open = false; setFloor(pt, false); }
         phase = Phase.RESULT;
         phaseSeconds = cfg.domResultSeconds.get();
@@ -438,12 +582,427 @@ public final class DomMode extends ArenaMode {
         return true;
     }
 
+    // ── 準備（槍、準備鈕）──────────────────────────────────────────────────
+
+    /** 準備、重生時：血量上限與回血效果；沒槍或配槍改過才重發槍。血量不補滿（沒死的人帶著上一回合的狀態）。 */
+    @Override
+    protected void prepare(ServerPlayer p, ArenaPlayer ap, boolean giveGun) {
+        applyHealth(p, 100);
+        p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, MobEffectInstance.INFINITE_DURATION, 1, false, false, true));
+        p.addEffect(new MobEffectInstance(MobEffects.SATURATION, MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
+        ensureGuns(p, ap, false); // 沒槍或配法有改才重發（giveGun 在這個模式不用）
+        ensureOne(p, cfg.ammoBox.get());
+    }
+
+    private static String gunSig(GunLoadout l) {
+        return l.large + "|" + l.small + "|" + l.attachments(l.large, GunLoadouts.ARSENAL) + "|" + l.attachments(l.small, GunLoadouts.ARSENAL);
+    }
+
+    /** 發大槍、小槍（免費，配件照配槍畫面）與一把刀；上次發的配法沒變、身上又有槍就不重發。 */
+    private void ensureGuns(ServerPlayer p, ArenaPlayer ap, boolean force) {
+        GunLoadout l = GunLoadouts.get(p);
+        Rec r = rec(p.getUUID());
+        String sig = gunSig(l);
+        if (!force && sig.equals(r.gunSig) && hasGun(p)) return;
+        r.gunSig = sig;
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (GunCompat.gunId(s) != null || GunCompat.isAttachment(s)) inv.setItem(i, ItemStack.EMPTY);
+        }
+        p.containerMenu.setCarried(ItemStack.EMPTY);
+        putAt(p, HotbarRules.LARGE_A, GunLoadouts.ARSENAL.build(l, l.large, true));
+        putAt(p, HotbarRules.LARGE_B, GunLoadouts.ARSENAL.build(l, l.small, true));
+        boolean hasMelee = false;
+        for (int i = 0; i < inv.getContainerSize() && !hasMelee; i++) hasMelee = HotbarRules.kind(inv.getItem(i)) == HotbarRules.Kind.MELEE;
+        if (!hasMelee) giveMelee(p);
+        p.inventoryMenu.broadcastChanges();
+    }
+
+    private static void putAt(ServerPlayer p, int slot, ItemStack gun) {
+        if (gun.isEmpty()) return;
+        Inventory inv = p.getInventory();
+        ItemStack there = inv.getItem(slot);
+        inv.setItem(slot, gun);
+        if (!there.isEmpty()) give(p, there);
+    }
+
+    private static void giveMelee(ServerPlayer p) {
+        ItemStack dagger = RespawnKit.parse(ArenaClass.Kits.DAGGER);
+        if (!dagger.isEmpty()) give(p, dagger);
+    }
+
+    private boolean allReady() {
+        List<ServerPlayer> on = online();
+        if (on.isEmpty()) return false;
+        for (ServerPlayer p : on) if (!rec(p.getUUID()).ready) return false;
+        return true;
+    }
+
+    /** 準備鈕（按一下準備、再按取消；0.5 秒冷卻；剩 3 秒以內不能按）。 */
+    public void domToggleReady(ServerPlayer p) {
+        ArenaPlayer ap = players.get(p.getUUID());
+        if (ap == null || phase != Phase.PREP) return;
+        Rec r = rec(p.getUUID());
+        if (prepTicks <= DomShop.READY_LOCK_SECONDS * 20) { deny(p, "剩 3 秒以內不能更改準備狀態"); return; }
+        if (ticks - r.lastReadyTick < DomShop.READY_COOLDOWN_TICKS) return;
+        r.lastReadyTick = ticks;
+        r.ready = !r.ready;
+        int n = 0;
+        for (ServerPlayer o : online()) if (rec(o.getUUID()).ready) n++;
+        broadcast(Component.literal("[準備] " + ap.name + (r.ready ? " 已準備" : " 取消準備") + "（" + n + "／" + online().size() + "）")
+            .withStyle(r.ready ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        syncHud();
+    }
+
+    // ── 商店 ────────────────────────────────────────────────────────────────
+
+    private boolean canBuyNow(ArenaPlayer ap) {
+        return phase == Phase.PREP || (phase == Phase.ROUND && !ap.alive);
+    }
+
+    /** 錢花下去後東西立刻給（準備階段）；陣亡旁觀時只記下，下次準備才發。 */
+    private boolean immediate() { return phase == Phase.PREP; }
+
+    @Override
+    public boolean canShop(ServerPlayer p, ArenaPlayer ap) { return canBuyNow(ap); }
+
+    // 舊商店（基地內 M 選單）已停用
+    @Override public void buy(ServerPlayer p, int index) { deny(p, "請用新的商店畫面"); }
+    @Override public void buySet(ServerPlayer p, int set) { deny(p, "請用新的商店畫面"); }
+    @Override public boolean trySpend(ServerPlayer p, int price, String what) { return false; }
+
+    private static DomShop.Cat catOf(ItemStack s) {
+        if (s.isEmpty()) return null;
+        Item it = s.getItem();
+        if (it == PGBlocks.ARMOR_BATTERY.get() || it == PGBlocks.ARMOR_BATTERY_LARGE.get()) return DomShop.Cat.BATTERY;
+        HotbarRules.Kind k = HotbarRules.kind(s);
+        if (k == HotbarRules.Kind.THROWABLE) return DomShop.Cat.THROW;
+        if (k == HotbarRules.Kind.HEALING) return DomShop.Cat.HEAL;
+        return null;
+    }
+
+    private static int unitsOf(ItemStack s) {
+        Item it = s.getItem();
+        return it == PGBlocks.ARMOR_BATTERY_LARGE.get() || it == PGBlocks.MEDICAL_SYRINGE.get() ? 2 : 1;
+    }
+
+    @Nullable
+    private static DomShop.Product productOf(ItemStack s) {
+        if (s.isEmpty()) return null;
+        net.minecraft.resources.ResourceLocation id = ForgeRegistries.ITEMS.getKey(s.getItem());
+        return id == null ? null : BY_ID.get(id.toString());
+    }
+
+    /** 身上（含滑鼠上拿著的）這個分類的單位數。 */
+    private static int heldUnits(ServerPlayer p, DomShop.Cat c) {
+        int n = 0;
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (catOf(s) == c) n += unitsOf(s) * s.getCount();
+        }
+        ItemStack held = p.containerMenu.getCarried();
+        if (catOf(held) == c) n += unitsOf(held) * held.getCount();
+        return n;
+    }
+
+    private static int pendingUnits(Rec r, DomShop.Cat c) {
+        int n = 0;
+        for (int idx : r.pending) {
+            DomShop.Product pr = DomShop.Product.byIndex(idx);
+            if (pr != null && pr.cat == c) n += pr.units;
+        }
+        return n;
+    }
+
+    private static int[] heldCounts(ServerPlayer p, Rec r) {
+        int[] out = new int[N];
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            DomShop.Product pr = productOf(inv.getItem(i));
+            if (pr != null) out[pr.ordinal()] += inv.getItem(i).getCount();
+        }
+        DomShop.Product c = productOf(p.containerMenu.getCarried());
+        if (c != null) out[c.ordinal()] += p.containerMenu.getCarried().getCount();
+        for (int idx : r.pending) out[idx]++;
+        return out;
+    }
+
+    private static boolean removeOne(ServerPlayer p, DomShop.Product pr) {
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (productOf(s) != pr) continue;
+            s.shrink(1);
+            if (s.isEmpty()) inv.setItem(i, ItemStack.EMPTY);
+            p.inventoryMenu.broadcastChanges();
+            return true;
+        }
+        ItemStack held = p.containerMenu.getCarried();
+        if (productOf(held) == pr) { held.shrink(1); return true; }
+        return false;
+    }
+
+    public void domBuy(ServerPlayer p, int index) {
+        ArenaPlayer ap = players.get(p.getUUID());
+        DomShop.Product pr = DomShop.Product.byIndex(index);
+        if (ap == null || pr == null) return;
+        if (!canBuyNow(ap)) { deny(p, "只有準備階段可以購買"); return; }
+        Rec r = rec(p.getUUID());
+        int held = heldUnits(p, pr.cat) + pendingUnits(r, pr.cat);
+        int cap = DomShop.cap(pr.cat, r.level);
+        if (!DomShop.fits(pr.cat, held, pr.units, r.level)) {
+            deny(p, pr.cat == DomShop.Cat.BATTERY && cap == 0 ? "沒有護甲不能攜帶電池" : "已達攜帶上限（" + held + "／" + cap + "）");
+            return;
+        }
+        if (ap.money < pr.price) { deny(p, "金錢不足！還差 $" + (pr.price - ap.money)); return; }
+        if (immediate()) {
+            Item item = ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation(pr.itemId));
+            if (item == null) return;
+            ItemStack st = new ItemStack(item);
+            HotbarRules.insert(p, st);
+            if (!st.isEmpty()) { deny(p, "背包已滿"); return; }
+        } else {
+            r.pending.add(index);
+        }
+        ap.money -= pr.price;
+        r.bought[index]++;
+        r.refundable[index]++;
+        p.displayClientMessage(Component.literal("-$" + pr.price + " " + pr.label + (immediate() ? "" : "（下回合準備時發放）")).withStyle(ChatFormatting.RED), true);
+        syncHud();
+    }
+
+    public void domRefund(ServerPlayer p, int index) {
+        ArenaPlayer ap = players.get(p.getUUID());
+        DomShop.Product pr = DomShop.Product.byIndex(index);
+        if (ap == null || pr == null) return;
+        if (!canBuyNow(ap)) { deny(p, "只有準備階段可以退款"); return; }
+        Rec r = rec(p.getUUID());
+        if (r.refundable[index] <= 0) { deny(p, "只能退這個回合買的、沒丟過的"); return; }
+        if (!r.pending.remove((Integer) index) && !removeOne(p, pr)) { deny(p, "身上沒有這個物品"); return; }
+        r.refundable[index]--;
+        r.bought[index]--;
+        ap.money += pr.price;
+        p.displayClientMessage(Component.literal("+$" + pr.price + " 退款 " + pr.label).withStyle(ChatFormatting.GREEN), true);
+        syncHud();
+    }
+
+    /** 本回合第一次動到護甲（買、修）：記下起點，之後退款能還原。 */
+    private void beginArmorWindow(ServerPlayer p, Rec r) {
+        if (r.armorSpent > 0) return;
+        r.baseLevel = r.level;
+        r.baseLoss = r.loss;
+        ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
+        r.baseShield = chest.getItem() instanceof ArmorItem ? EvoShieldSystem.getShield(chest) : 0;
+    }
+
+    public void domBuyArmor(ServerPlayer p, int level) {
+        ArenaPlayer ap = players.get(p.getUUID());
+        if (ap == null || level < 1 || level > 4) return;
+        if (!canBuyNow(ap)) { deny(p, "只有準備階段可以購買"); return; }
+        Rec r = rec(p.getUUID());
+        int cost = DomShop.armorBuyCost(r.level, r.loss, level);
+        if (cost < 0) { deny(p, "已經有同等或更高階、而且沒有損耗的護甲"); return; }
+        if (ap.money < cost) { deny(p, "金錢不足！還差 $" + (cost - ap.money)); return; }
+        beginArmorWindow(p, r);
+        ap.money -= cost;
+        r.armorSpent += cost;
+        r.level = level;
+        r.loss = 0;
+        if (immediate()) MatchArmor.equipOwned(p, level, 0);
+        p.displayClientMessage(Component.literal("-$" + cost + " " + DomShop.ARMOR_NAMES[level]).withStyle(ChatFormatting.RED), true);
+        syncHud();
+    }
+
+    public void domRepair(ServerPlayer p) {
+        ArenaPlayer ap = players.get(p.getUUID());
+        if (ap == null) return;
+        if (!canBuyNow(ap)) { deny(p, "只有準備階段可以修理"); return; }
+        Rec r = rec(p.getUUID());
+        int cost = r.level <= 0 ? 0 : DomShop.repairCost(r.loss);
+        if (cost <= 0) { deny(p, "護甲沒有損耗"); return; }
+        if (ap.money < cost) { deny(p, "金錢不足！還差 $" + (cost - ap.money)); return; }
+        beginArmorWindow(p, r);
+        ap.money -= cost;
+        r.armorSpent += cost;
+        r.loss = 0;
+        ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
+        if (immediate() && MatchArmor.ownedBy(chest, p.getUUID())) {
+            EvoShieldSystem.setCapLoss(chest, 0);
+            EvoShieldSystem.syncPlayerArmorState(p, true);
+        }
+        p.displayClientMessage(Component.literal("-$" + cost + " 修理護甲").withStyle(ChatFormatting.RED), true);
+        syncHud();
+    }
+
+    public void domRefundArmor(ServerPlayer p) {
+        ArenaPlayer ap = players.get(p.getUUID());
+        if (ap == null) return;
+        if (!canBuyNow(ap)) { deny(p, "只有準備階段可以退款"); return; }
+        Rec r = rec(p.getUUID());
+        if (r.armorSpent <= 0) { deny(p, "本回合沒有買或修過護甲"); return; }
+        int refund = r.armorSpent;
+        r.armorSpent = 0;
+        r.level = r.baseLevel;
+        r.loss = r.baseLoss;
+        ap.money += refund;
+        if (immediate()) {
+            if (r.level <= 0) MatchArmor.clear(p, false);
+            else {
+                MatchArmor.equipOwned(p, r.level, r.loss);
+                ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
+                EvoShieldSystem.setShield(chest, Math.min(EvoShieldSystem.maxShield(chest), r.baseShield)); // 退款不會變成免費補盾
+                EvoShieldSystem.syncPlayerArmorState(p, true);
+            }
+        }
+        p.displayClientMessage(Component.literal("+$" + refund + " 退回護甲").withStyle(ChatFormatting.GREEN), true);
+        refundExcessBatteries(p, ap, r);
+        syncHud();
+    }
+
+    /** 護甲退成低階後，電池超過新的上限：多的退錢收回（先收大的）。 */
+    private void refundExcessBatteries(ServerPlayer p, ArenaPlayer ap, Rec r) {
+        int cap = DomShop.cap(DomShop.Cat.BATTERY, r.level);
+        int[] held = heldCounts(p, r);
+        int small = held[DomShop.Product.BATTERY_SMALL.ordinal()], large = held[DomShop.Product.BATTERY_LARGE.ordinal()];
+        int[] rem = DomShop.batteryRemoval(small, large, cap);
+        int money = 0;
+        for (int k = 0; k < rem[1]; k++) money += takeBack(p, r, DomShop.Product.BATTERY_LARGE);
+        for (int k = 0; k < rem[0]; k++) money += takeBack(p, r, DomShop.Product.BATTERY_SMALL);
+        if (money > 0) {
+            ap.money += money;
+            p.sendSystemMessage(Component.literal("[商店] 護甲降階，多出的電池已收回並退款 $" + money).withStyle(ChatFormatting.YELLOW));
+        }
+    }
+
+    /** 收回一個商品並退全額（待發的先收）。 */
+    private int takeBack(ServerPlayer p, Rec r, DomShop.Product pr) {
+        int idx = pr.ordinal();
+        if (!r.pending.remove((Integer) idx) && !removeOne(p, pr)) return 0;
+        if (r.refundable[idx] > 0) r.refundable[idx]--;
+        if (r.bought[idx] > 0) r.bought[idx]--;
+        return pr.price;
+    }
+
+    /** 下單的東西準備開始時發出去；放不下的退款。 */
+    private void deliverPending(ServerPlayer p, Rec r) {
+        if (r.pending.isEmpty()) return;
+        ArenaPlayer ap = players.get(p.getUUID());
+        for (Iterator<Integer> it = r.pending.iterator(); it.hasNext(); ) {
+            int idx = it.next();
+            DomShop.Product pr = DomShop.Product.byIndex(idx);
+            it.remove();
+            Item item = pr == null ? null : ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation(pr.itemId));
+            if (item == null) continue;
+            ItemStack st = new ItemStack(item);
+            HotbarRules.insert(p, st);
+            if (!st.isEmpty()) {
+                ap.money += pr.price;
+                if (r.refundable[idx] > 0) r.refundable[idx]--;
+                if (r.bought[idx] > 0) r.bought[idx]--;
+                p.sendSystemMessage(Component.literal("[商店] 背包放不下 " + pr.label + "，已退款 $" + pr.price).withStyle(ChatFormatting.YELLOW));
+            }
+        }
+        p.inventoryMenu.broadcastChanges();
+    }
+
+    /** 超過攜帶上限的丟在腳邊（墓碑、背包畫面轉移進來的，或護甲降階後）。 */
+    private void enforceCaps(ServerPlayer p, Rec r) {
+        boolean dropped = false;
+        for (DomShop.Cat c : DomShop.Cat.values()) {
+            int excess = heldUnits(p, c) + pendingUnits(r, c) - DomShop.cap(c, r.level);
+            if (excess <= 0) continue;
+            Inventory inv = p.getInventory();
+            for (int i = inv.getContainerSize() - 1; i >= 0 && excess > 0; i--) {
+                ItemStack s = inv.getItem(i);
+                if (catOf(s) != c) continue;
+                int unit = unitsOf(s);
+                while (!s.isEmpty() && excess > 0) {
+                    ItemStack one = s.split(1);
+                    noteTossed(p, one);
+                    HotbarRules.dropAtFeet(p, one);
+                    excess -= unit;
+                    dropped = true;
+                }
+                if (s.isEmpty()) inv.setItem(i, ItemStack.EMPTY);
+            }
+        }
+        if (dropped) {
+            p.inventoryMenu.broadcastChanges();
+            p.displayClientMessage(Component.literal("超過攜帶上限，多的已丟在腳邊").withStyle(ChatFormatting.YELLOW), true);
+        }
+    }
+
+    /** 可退數量不會超過持有數量（用掉、轉走就不能退）。 */
+    private void reconcileRefundable(ServerPlayer p, Rec r) {
+        int[] held = heldCounts(p, r);
+        for (int i = 0; i < N; i++) if (r.refundable[i] > held[i]) r.refundable[i] = held[i];
+    }
+
+    /** 丟出去的東西不能退（撿回來也不行）。 */
+    private void noteTossed(ServerPlayer p, ItemStack stack) {
+        DomShop.Product pr = productOf(stack);
+        if (pr != null) rec(p.getUUID()).refundable[pr.ordinal()] = 0;
+    }
+
+    @Override
+    public void onTossed(ServerPlayer p, ItemEntity dropped) {
+        noteTossed(p, dropped.getItem());
+    }
+
+    /** 撿取：超過攜帶上限不能撿；特殊道具已經有一個時互換（原本那個留在地上）。 */
+    @Override
+    public boolean handlePickup(ServerPlayer p, ItemEntity item) {
+        ArenaPlayer ap = players.get(p.getUUID());
+        if (ap == null) return false;
+        ItemStack st = item.getItem();
+        if (HotbarRules.kind(st) == HotbarRules.Kind.SPECIAL) {
+            ItemStack cur = SpecialSlot.get(p);
+            if (cur.isEmpty() || st.isEmpty()) return false;
+            SpecialSlot.set(p, st.copyWithCount(1));
+            item.setItem(cur.copy());
+            item.setPickUpDelay(40);
+            p.displayClientMessage(Component.literal("已換上新的特殊道具，原本的留在地上").withStyle(ChatFormatting.GOLD), true);
+            p.playNotifySound(SoundEvents.ITEM_PICKUP, net.minecraft.sounds.SoundSource.PLAYERS, 0.4f, 1.2f);
+            return true;
+        }
+        DomShop.Cat c = catOf(st);
+        if (c == null) return false;
+        Rec r = rec(p.getUUID());
+        int held = heldUnits(p, c) + pendingUnits(r, c);
+        int add = unitsOf(st) * st.getCount();
+        if (held + add <= DomShop.cap(c, r.level)) return false;
+        int last = pickupWarn.getOrDefault(p.getUUID(), -100);
+        if (ticks - last >= 40) {
+            pickupWarn.put(p.getUUID(), ticks);
+            p.displayClientMessage(Component.literal("已達攜帶上限（" + held + "／" + DomShop.cap(c, r.level) + "）").withStyle(ChatFormatting.RED), true);
+        }
+        return true;
+    }
+
     // ── HUD ─────────────────────────────────────────────────────────────────
 
     @Override protected Vec3 spawnOf(ArenaPlayer ap) { return randomTeamSpawn(ap.team); }
 
     /** 佔點回合中死亡是旁觀到下一回合，不用重生倒數。 */
     @Override protected int respawnDelaySeconds() { return 0; }
+
+    @Override
+    protected void syncHud() {
+        super.syncHud();
+        int on = online().size(), readyN = 0;
+        for (ServerPlayer o : online()) if (rec(o.getUUID()).ready) readyN++;
+        for (ServerPlayer p : online()) {
+            ArenaPlayer ap = players.get(p.getUUID());
+            Rec r = rec(p.getUUID());
+            boolean allowed = phase == Phase.PREP && prepTicks > DomShop.READY_LOCK_SECONDS * 20;
+            int[] bought = r.bought.clone(), refundable = r.refundable.clone();
+            PGNetwork.sendTo(p, new DomShopStatePacket((byte) phase.ordinal(), canBuyNow(ap), phase == Phase.ROUND && !ap.alive, r.ready,
+                readyN, on, allowed, r.level, r.armorSpent > 0, (float) r.loss, r.level <= 0 ? 0 : DomShop.repairCost(r.loss),
+                bought, refundable, heldCounts(p, r)));
+        }
+    }
 
     @Override
     protected List<ScoreLine> scoreLines(ArenaPlayer viewer) {
@@ -453,7 +1012,11 @@ public final class DomMode extends ArenaMode {
 
     @Override
     protected int timerSeconds() {
-        return phase == Phase.ROUND ? Math.max(0, cfg.domRoundSeconds.get() - roundSeconds) : Math.max(0, phaseSeconds);
+        return switch (phase) {
+            case ROUND -> Math.max(0, cfg.domRoundSeconds.get() - roundSeconds);
+            case PREP -> Math.max(0, (prepTicks + 19) / 20);
+            case RESULT -> Math.max(0, phaseSeconds);
+        };
     }
 
     @Override

@@ -76,6 +76,32 @@ public final class Tombstones {
     }
 
     /**
+     * 佔點：陣亡時只把指定的東西收進墓碑（槍、配件等留在身上，不經過這裡）。
+     * chest：死者的胸甲（呼叫端已補滿護盾；沒有護甲傳 EMPTY）；items：投擲物、電池、補品等；special：特殊道具。
+     * 放不下或找不到位置時，東西掉在屍體旁（佔點回合結束會清場，不會殘留）。
+     */
+    public static boolean placeDom(ServerPlayer p, Vec3 corpse, ItemStack chest, List<ItemStack> items, ItemStack special) {
+        ServerLevel level = p.serverLevel();
+        BlockPos pos = findSpot(level, BlockPos.containing(corpse));
+        if (pos != null) level.setBlockAndUpdate(pos, PGBlocks.TOMBSTONE.get().defaultBlockState());
+        List<ItemStack> spill = new ArrayList<>();
+        if (pos == null || !(level.getBlockEntity(pos) instanceof TombstoneBlockEntity t)) {
+            if (!chest.isEmpty()) spill.add(chest);
+            spill.addAll(items);
+            if (!special.isEmpty()) spill.add(special);
+            for (ItemStack s : spill) if (!s.isEmpty()) HotbarRules.dropAtFeet(p, s);
+            return false;
+        }
+        t.setOwner(p.getGameProfile().getName());
+        if (!chest.isEmpty() && !t.put(com.provinggrounds.block.TombstoneMenu.ARMOR + 1, chest)) spill.add(chest);
+        for (ItemStack s : items) if (!s.isEmpty() && !t.add(s)) spill.add(s);
+        if (!special.isEmpty() && !t.put(com.provinggrounds.block.TombstoneMenu.SPECIAL, special) && !t.add(special)) spill.add(special);
+        for (ItemStack s : spill) HotbarRules.dropAtFeet(p, s);
+        Ledger.get(level).add(pos);
+        return true;
+    }
+
+    /**
      * 掉線分身被殺（計畫書 7 D）：用掉線時存下來的物品建立墓碑（不需要玩家物件）。
      * items：Inventory 的格子編號 → 物品（0～8 快捷欄、9～35 背包、36～39 防具、40 副手）。放不下的掉在地上。
      */
