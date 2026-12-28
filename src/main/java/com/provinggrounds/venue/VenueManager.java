@@ -99,7 +99,7 @@ public final class VenueManager {
         CURRENT.put(p.getUUID(), v.id());
         if (v.has("clear_all")) clearCombatItems(p, true);
         else if (v.has("clear")) clearCombatItems(p, false);
-        if (v.has("ammo")) giveAmmoBox(p);
+        if (v.has("ammo") && !v.has("pvp")) giveAmmoBox(p); // 迷你死鬥（pvp）改發有限備彈（AmmoReserve），訓練場維持無限
         applyBuffs(p);
         if (announce) {
             p.displayClientMessage(Component.literal("[" + v.name() + "] 已傳送").withStyle(ChatFormatting.GREEN), false);
@@ -130,18 +130,18 @@ public final class VenueManager {
             if (extra > 0) attr.addTransientModifier(new AttributeModifier(HEALTH_MOD, "pg_venue_health", extra, AttributeModifier.Operation.ADDITION));
         }
         p.setHealth(p.getMaxHealth());
-        p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
-        p.addEffect(new MobEffectInstance(MobEffects.SATURATION, MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
+        com.provinggrounds.modes.arena.ArenaMode.clearAutoRegen(p); // 第 8 批：所有模式取消自然回血
     }
 
     private static void clearCombatItems(ServerPlayer p, boolean all) {
+        com.provinggrounds.modes.arena.AmmoReserve.forget(p.getUUID()); // 槍收走了，備彈發放記錄一起歸零
         Inventory inv = p.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
             if (s.isEmpty()) continue;
             var key = ForgeRegistries.ITEMS.getKey(s.getItem());
             String id = key == null ? "" : key.toString();
-            boolean gunStuff = id.equals("tacz:modern_kinetic_gun") || id.equals("tacz:attachment") || id.equals("tacz:ammo_box");
+            boolean gunStuff = id.equals("tacz:modern_kinetic_gun") || id.equals("tacz:attachment") || id.equals("tacz:ammo_box") || id.equals("tacz:ammo");
             boolean lrt = id.startsWith("lrtactical:");
             if (gunStuff || (all && lrt)) inv.setItem(i, ItemStack.EMPTY);
         }

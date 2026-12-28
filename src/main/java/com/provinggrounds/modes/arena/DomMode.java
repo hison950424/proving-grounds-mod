@@ -202,6 +202,7 @@ public final class DomMode extends ArenaMode {
             p.setGameMode(GameType.ADVENTURE);
             p.setCamera(p);
             teleport(p, spawnOf(ap));
+            if (wasDead) AmmoReserve.add(p); // 陣亡的人下回合復活補一份備彈
             prepare(p, ap, !hasGun(p));
             if (wasDead) p.setHealth(p.getMaxHealth());
             equipArmorForPrep(p, r, wasDead);
@@ -418,6 +419,7 @@ public final class DomMode extends ArenaMode {
     private static boolean keepOnDeath(ItemStack s, ItemStack ammoBox) {
         if (GunCompat.gunId(s) != null || GunCompat.isAttachment(s)) return true;
         if (HotbarRules.kind(s) == HotbarRules.Kind.MELEE) return true;
+        if (s.is(GunCompat.AMMO)) return true; // 備彈留在身上（有限備彈）
         return !ammoBox.isEmpty() && matches(s, ammoBox);
     }
 
@@ -641,10 +643,9 @@ public final class DomMode extends ArenaMode {
     @Override
     protected void prepare(ServerPlayer p, ArenaPlayer ap, boolean giveGun) {
         applyHealth(p, 100);
-        p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, MobEffectInstance.INFINITE_DURATION, 1, false, false, true));
-        p.addEffect(new MobEffectInstance(MobEffects.SATURATION, MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
+        clearAutoRegen(p); // 第 8 批：取消自然回血
         ensureGuns(p, ap, false); // 沒槍或配法有改才重發（giveGun 在這個模式不用）
-        ensureOne(p, cfg.ammoBox.get());
+        AmmoReserve.tick(p, com.provinggrounds.modes.br.ai.AiManager.get(p.getUUID()) != null); // 有限備彈：新槍發一份
     }
 
     private static String gunSig(GunLoadout l) {

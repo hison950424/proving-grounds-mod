@@ -87,6 +87,10 @@ public final class AiManager {
         java.util.Collections.shuffle(th, new java.util.Random(rnd.nextLong()));
         l.setThrowable(true, th.get(0));
         l.setThrowable(false, th.get(1));
+        for (String gun : new String[] { l.large, l.small }) { // 玩家的槍預設是裸槍；AI 仍裝整套預設配件
+            if (gun.isEmpty()) continue;
+            for (var en : arsenal.aiDefaults(gun).entrySet()) l.setAttachment(gun, en.getKey(), en.getValue(), arsenal);
+        }
         com.provinggrounds.modes.arena.GunLoadouts.set(ai, l);
     }
 

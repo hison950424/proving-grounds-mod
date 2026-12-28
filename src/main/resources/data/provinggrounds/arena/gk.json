@@ -484,12 +484,7 @@
    "tacz:attachment{AttachmentId:\"tacz:shotgun_extended_mag_3\"}",
    "tacz:attachment{AttachmentId:\"tacz:sniper_extended_mag_1\"}",
    "tacz:attachment{AttachmentId:\"tacz:sniper_extended_mag_2\"}",
-   "tacz:attachment{AttachmentId:\"tacz:sniper_extended_mag_3\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_i\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_hp\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_he\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_slug\"}",
-   "tacz:attachment{AttachmentId:\"tacz:ammo_mod_fmj\"}"
+   "tacz:attachment{AttachmentId:\"tacz:sniper_extended_mag_3\"}"
   ],
   "scope": [
    "tacz:attachment{AttachmentId:\"tacz:sight_acro_pistol\"}",

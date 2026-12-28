@@ -86,8 +86,15 @@ public class WorldEvents {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         for (net.minecraft.server.level.ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (br.isAliveParticipant(p.getUUID())) continue;
-            p.getFoodData().setFoodLevel(20);
-            p.getFoodData().setSaturation(5f);
+            // 第 8 批：所有模式取消自然回血。飽食度固定 17（低於 18 原版不回血、高於 6 仍可衝刺），
+            // 舊版留下的無限再生／飽和效果也一併收掉（道具給的有限效果不動）。
+            p.getFoodData().setFoodLevel(17);
+            p.getFoodData().setSaturation(0f);
+            for (net.minecraft.world.effect.MobEffect fx : new net.minecraft.world.effect.MobEffect[] {
+                    net.minecraft.world.effect.MobEffects.REGENERATION, net.minecraft.world.effect.MobEffects.SATURATION }) {
+                net.minecraft.world.effect.MobEffectInstance inst = p.getEffect(fx);
+                if (inst != null && inst.isInfiniteDuration()) p.removeEffect(fx);
+            }
         }
     }
 

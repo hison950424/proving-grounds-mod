@@ -1293,28 +1293,6 @@
           "type": "minecraft:item",
           "name": "provinggrounds:impact_grenade",
           "weight": 20
-        },
-        {
-          "type": "minecraft:item",
-          "name": "tacz:attachment",
-          "weight": 90,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{AttachmentId:\"tacz:ammo_mod_slug\"}"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "tacz:attachment",
-          "weight": 75,
-          "functions": [
-            {
-              "function": "minecraft:set_nbt",
-              "tag": "{AttachmentId:\"tacz:ammo_mod_hp\"}"
-            }
-          ]
         }
       ]
     }

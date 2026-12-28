@@ -117,11 +117,8 @@ public final class VenueCombat {
         spawnHealPack(p);
         spawnSpecialDrop(p);
         recordKill(p, event.getSource().getEntity() instanceof ServerPlayer k && k != p ? k : null);
-        if (event.getSource().getEntity() instanceof ServerPlayer k && k != p) { // 擊殺者身上所有槍的彈匣補滿
-            var kin = k.getInventory();
-            for (int i = 0; i < kin.getContainerSize(); i++) {
-                if (com.provinggrounds.compat.GunCompat.gunId(kin.getItem(i)) != null) com.provinggrounds.compat.GunCompat.fillAmmo(kin.getItem(i));
-            }
+        if (event.getSource().getEntity() instanceof ServerPlayer k && k != p) { // 第 8 批：擊殺者每把槍補一份備彈（不再直接補滿彈匣）
+            com.provinggrounds.modes.arena.AmmoReserve.add(k);
         }
     }
 
@@ -150,6 +147,7 @@ public final class VenueCombat {
 
     /** 助攻（KillEvents 判定；只記戰績，沒有獎勵）。 */
     public static void recordAssist(ServerPlayer p) {
+        if (inDeathmatch(p)) com.provinggrounds.modes.arena.AmmoReserve.add(p); // 助攻補一份備彈
         STATS.computeIfAbsent(p.getUUID(), k -> new int[3])[2]++;
         NAMES.put(p.getUUID(), p.getGameProfile().getName());
         boardDirty = true;
@@ -316,6 +314,7 @@ public final class VenueCombat {
         if (items == null || event.isEndConquered() || !inDeathmatch(p)) return;
         for (int i = 0; i < items.size() && i < p.getInventory().getContainerSize(); i++) p.getInventory().setItem(i, items.get(i));
         if (!p.isCreative()) com.provinggrounds.core.MatchArmor.equip(p, armorLevel()); // 全新一套，護盾全滿
+        com.provinggrounds.modes.arena.AmmoReserve.add(p); // 死亡重生補一份備彈
         p.clearFire();
         p.inventoryMenu.broadcastChanges();
     }
@@ -341,6 +340,7 @@ public final class VenueCombat {
         if (want) keepKnifeSlot(p);
         else if (specialGiven) stripMdmSpecial(p);
         if (want) enforceTwoGuns(p);
+        if (want) com.provinggrounds.modes.arena.AmmoReserve.tick(p, false); // 有限備彈：新槍發一份、收掉創造彈藥箱
         if (!want && free(p)) com.provinggrounds.core.MatchArmor.clear(p, true); // 離開（或團隊死鬥結束）：只收走模式發的護甲；對局中的人不碰
         else if (!p.isCreative() && IMMEDIATE.contains(p.getUUID())) com.provinggrounds.core.MatchArmor.enforce(p, armorLevel());
         if (want && IMMEDIATE.add(p.getUUID())) {

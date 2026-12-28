@@ -81,7 +81,16 @@ public class ArmorEvents {
         ItemStack piece = target.getItemBySlot(slot);
         if (target instanceof net.minecraft.server.level.ServerPlayer) {
             if (source.is(BULLETS)) amount *= (float) EvoShieldSystem.bulletMultiplier(target.getItemBySlot(EquipmentSlot.CHEST)); // 強化護甲修復包
-            event.setAmount(EvoShieldSystem.processHurt(target, source, amount, slot));
+            // 特殊彈匣（第 8 批）：對護盾與對血量各有倍率。先用護盾倍率算進護盾，打穿溢出的血量傷害再換成血量倍率
+            com.provinggrounds.core.SpecialMags.Effect mag = source.is(BULLETS) ? com.provinggrounds.core.SpecialMags.of(source.getDirectEntity(), source.getEntity()) : null;
+            float fs = mag == null ? 1f : (float) mag.shield(), fh = mag == null ? 1f : (float) mag.hp();
+            float out = EvoShieldSystem.processHurt(target, source, amount * fs, slot);
+            if (mag != null && fs != fh) out = out * fh / fs;
+            event.setAmount(out);
+            if (mag != null && mag.burn() && source.getEntity() instanceof net.minecraft.server.level.ServerPlayer shooter
+                    && shooter != target && !com.provinggrounds.special.Engines.ally(shooter, target)) {
+                com.provinggrounds.core.BulletBurn.hit(target, shooter); // 燃燒彈匣：命中開始（或重設）燃燒 5 秒
+            }
             return;
         }
         if (!(piece.getItem() instanceof ArmorItem armor)) return; // 那個部位沒穿：不減傷

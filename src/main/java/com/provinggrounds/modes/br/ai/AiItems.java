@@ -119,16 +119,9 @@ final class AiItems {
         for (int i = 0; i < 36; i++) {
             ItemStack s = inv.getItem(i);
             if (s.isEmpty()) continue;
-            if (isCreativeAmmoBox(s)) return 9999; // 團隊模式給的無限彈藥箱：TACZ 換彈時會自己取用
             if (usable(p, i) && TaczBot.isAmmoFor(gun, s)) n += s.getCount();
         }
         return n;
-    }
-
-    /** 團隊死鬥、佔點發的無限彈藥箱（tacz:ammo_box，AllTypeCreative）。 */
-    static boolean isCreativeAmmoBox(ItemStack s) {
-        return s.hasTag() && s.getTag().getBoolean("AllTypeCreative")
-            && "tacz:ammo_box".equals(String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(s.getItem())));
     }
 
     static boolean hasAmmo(AiPlayer p, ItemStack gun) {

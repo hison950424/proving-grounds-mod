@@ -243,7 +243,7 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 83,
+          "weight": 10,
           "functions": [
             {
               "function": "minecraft:set_nbt",
@@ -254,11 +254,33 @@
         {
           "type": "minecraft:item",
           "name": "tacz:attachment",
-          "weight": 75,
+          "weight": 10,
           "functions": [
             {
               "function": "minecraft:set_nbt",
               "tag": "{AttachmentId:\"tacz:ammo_mod_i\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:attachment",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{AttachmentId:\\\"tacz:ammo_mod_hp\\\"}"
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "tacz:attachment",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{AttachmentId:\\\"tacz:ammo_mod_slug\\\"}"
             }
           ]
         }

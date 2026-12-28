@@ -217,6 +217,7 @@ public abstract class ArenaMode {
             ap.money = startMoney();
             if (p.isPassenger()) p.stopRiding();
             p.getInventory().clearContent();
+            AmmoReserve.reset(p); // 備彈記錄歸零（上一場的槍不算發過）
             com.provinggrounds.special.SpecialSlot.clear(p); // 大廳留下來的特殊物品不帶進比賽
             p.removeAllEffects();
             p.setGameMode(GameType.ADVENTURE);
@@ -310,8 +311,7 @@ public abstract class ArenaMode {
     /** 職業屬性、起始槍（first 或換職業時）、消耗品、彈藥箱、補血。 */
     protected void prepare(ServerPlayer p, ArenaPlayer ap, boolean giveGun) {
         applyHealth(p, usesClasses() ? ap.cls.maxHealth : 100);
-        p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, MobEffectInstance.INFINITE_DURATION, 1, false, false, true));
-        p.addEffect(new MobEffectInstance(MobEffects.SATURATION, MobEffectInstance.INFINITE_DURATION, 0, false, false, true));
+        clearAutoRegen(p); // 第 8 批：所有模式取消自然回血（不再給再生與飽和效果）
         if (usesClasses()) {
             if (giveGun) giveStarterPistol(p, ap);
             refillConsumables(p, ap, false);
@@ -320,7 +320,7 @@ public abstract class ArenaMode {
         if (!equipKit(p, ap)) {
             if (giveGun) ensureOneBattery(p);
         }
-        ensureOne(p, cfg.ammoBox.get());
+        AmmoReserve.tick(p, com.provinggrounds.modes.br.ai.AiManager.get(p.getUUID()) != null); // 有限備彈：新槍發一份（取代無限彈藥箱）
         com.provinggrounds.core.EvoShieldSystem.repairAllFull(p); // 開局、重生、換職業：身上護甲的護盾補滿
         p.setHealth(p.getMaxHealth());
     }
@@ -433,7 +433,10 @@ public abstract class ArenaMode {
             if (aap == null) continue;
             aap.knockAssists++;
             ServerPlayer asst = server.getPlayerList().getPlayer(aid);
-            if (asst != null) com.provinggrounds.core.KillEvents.knockAssist(asst, v.name);
+            if (asst != null) {
+                com.provinggrounds.core.KillEvents.knockAssist(asst, v.name);
+                AmmoReserve.add(asst); // 倒地助攻補一份備彈
+            }
         }
     }
 
@@ -444,6 +447,7 @@ public abstract class ArenaMode {
             if (asst == null || !players.containsKey(aid)) continue;
             PlayerDataManager.get().addAssist(asst);
             com.provinggrounds.core.KillEvents.assist(asst, victimName);
+            AmmoReserve.add(asst); // 擊殺助攻補一份備彈
             ArenaPlayer aap = players.get(aid);
             if (aap != null) {
                 aap.assists++;
@@ -568,10 +572,8 @@ public abstract class ArenaMode {
             if (usesClasses() && p.isAlive() && !p.isSpectator()) refreshClassSpeed(p, ap);
             if (ticks % 5 == 0 && p.isAlive() && !p.isSpectator()) limitHeals(p);
             if (ticks % 20 == 0 && p.isAlive() && !p.isSpectator()) {
-                ensureOne(p, cfg.ammoBox.get());
-                removeLooseAmmo(p);
+                AmmoReserve.tick(p, com.provinggrounds.modes.br.ai.AiManager.get(p.getUUID()) != null);
                 if (usesClasses()) classPassive(p, ap);
-                if (inBase(p, ap) && p.getHealth() < p.getMaxHealth()) p.heal(5f); // 基地內快速回血
             }
         }
         tickRules();
@@ -804,6 +806,7 @@ public abstract class ArenaMode {
         com.provinggrounds.core.KillEvents.arenaKillOffline(this, server, counted ? killer : null, counted ? k : null, v, lostStreak);
         awardAssists(s.owner, v.name, counted ? killer : null);
         if (!counted) return;
+        AmmoReserve.add(killer); // 擊殺補一份備彈
         onKill(killer, k, null, v);
         onClassKill(killer, k);
         if (com.provinggrounds.special.SpecialConfig.enabledSafe()) {
@@ -840,13 +843,16 @@ public abstract class ArenaMode {
     }
 
 
-    private void removeLooseAmmo(ServerPlayer p) {
-        Inventory inv = p.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack s = inv.getItem(i);
-            if (!s.isEmpty() && s.is(GunCompat.AMMO)) inv.setItem(i, ItemStack.EMPTY); // 有無限彈藥箱，不需要散裝子彈
-        }
+    /** 取消自然回血：拿掉再生與飽和效果（含舊存檔留下的無限效果），飽食度固定 17（低於 18 原版不回血、高於 6 仍可衝刺）。 */
+    public static void clearAutoRegen(ServerPlayer p) {
+        p.removeEffect(MobEffects.REGENERATION);
+        p.removeEffect(MobEffects.SATURATION);
+        p.getFoodData().setFoodLevel(17);
+        p.getFoodData().setSaturation(0f);
     }
+
+    /** 整套裝備重生時會把背包清空（團隊死鬥）：重生補的備彈由重發取代，不再另外加。 */
+    protected boolean kitWipesAmmo() { return false; }
 
     // ── 事件（ArenaManager 轉過來）──────────────────────────────────────────
 
@@ -871,6 +877,7 @@ public abstract class ArenaMode {
         com.provinggrounds.core.KillEvents.arenaKill(this, counted ? killer : null, counted ? k : null, victim, v, lostStreak);
         awardAssists(victim.getUUID(), v.name, counted ? killer : null);
         if (!counted) return;
+        AmmoReserve.add(killer); // 擊殺補一份備彈
         onKill(killer, k, victim, v);
         onClassKill(killer, k);
         if (com.provinggrounds.special.SpecialConfig.enabledSafe()) { // 特殊道具模式（大廳開關）
@@ -960,6 +967,7 @@ public abstract class ArenaMode {
         if (aiRollsLoadout() && com.provinggrounds.modes.br.ai.AiManager.get(p.getUUID()) != null) {
             com.provinggrounds.modes.br.ai.AiManager.rollLoadout(p); // AI 沒有選槍畫面：每次重生換一組隨機配槍
         }
+        if (!kitWipesAmmo()) AmmoReserve.add(p); // 死亡重生補一份備彈（整套換新的模式由 prepare 重發）
         prepare(p, ap, false);
         ap.respawnKitTicks = 10;
         // 團隊死鬥：死亡後重生固定給予 1 個特殊道具（身上已有就不給；擊殺進度保留，不歸零）

@@ -162,6 +162,35 @@ public final class AmmoCategories {
         return ammo;
     }
 
+    /** 這把槍吃的子彈 ID（已套用大類對照）；不是槍或查不到回傳 null。有限備彈（modes/arena/AmmoReserve）用。 */
+    @Nullable
+    public static ResourceLocation ammoIdOfGunStack(net.minecraft.world.item.ItemStack gun) {
+        if (gun.isEmpty() || gun.getTag() == null || !gun.getTag().contains("GunId")) return null;
+        ResourceLocation gunId = ResourceLocation.tryParse(gun.getTag().getString("GunId"));
+        return gunId != null ? ammoOfGun(gunId) : null;
+    }
+
+    /** 這個子彈物品的 AmmoId；不是子彈回傳空字串。 */
+    public static String ammoIdOfAmmoStack(net.minecraft.world.item.ItemStack ammo) {
+        return ammo.isEmpty() || ammo.getTag() == null ? "" : ammo.getTag().getString("AmmoId");
+    }
+
+    /** 指定數量的子彈，自動拆成不超過堆疊上限的幾疊；沒裝 TACZ 回傳空清單。 */
+    public static List<net.minecraft.world.item.ItemStack> ammoStacks(ResourceLocation ammoId, int count) {
+        List<net.minecraft.world.item.ItemStack> out = new java.util.ArrayList<>();
+        net.minecraft.world.item.Item ammoItem = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new ResourceLocation("tacz", "ammo"));
+        if (ammoItem == null || ammoItem == net.minecraft.world.item.Items.AIR || count <= 0) return out;
+        int max = Math.max(1, stackSizeOf(ammoId));
+        while (count > 0) {
+            int n = Math.min(max, count);
+            net.minecraft.world.item.ItemStack st = new net.minecraft.world.item.ItemStack(ammoItem, n);
+            st.getOrCreateTag().putString("AmmoId", ammoId.toString());
+            out.add(st);
+            count -= n;
+        }
+        return out;
+    }
+
     /** 這個彈藥物品是不是這把槍吃的（客戶端背包畫面標亮用；查不到回 false）。 */
     public static boolean usesAmmo(net.minecraft.world.item.ItemStack gun, net.minecraft.world.item.ItemStack ammo) {
         if (gun.getTag() == null || ammo.getTag() == null) return false;

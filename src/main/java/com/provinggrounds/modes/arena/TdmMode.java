@@ -146,11 +146,16 @@ public final class TdmMode extends ArenaMode {
     @Override
     protected boolean aiRollsLoadout() { return true; }
 
+    /** 每次重生整套換新（背包清空），備彈也由 prepare 重發一份。 */
+    @Override
+    protected boolean kitWipesAmmo() { return true; }
+
     @Override
     protected boolean equipKit(ServerPlayer p, ArenaPlayer ap) {
         com.provinggrounds.special.KnockbackShield.restore(p); // 擊退盾佔用的那一格先還原，再整個清掉
         Inventory inv = p.getInventory();
         inv.clearContent();
+        AmmoReserve.reset(p); // 整套換新：備彈記錄歸零，prepare 結尾重發
         p.containerMenu.setCarried(ItemStack.EMPTY);
         List<Part> kit = buildKit(p);
         kits.put(p.getUUID(), kit);

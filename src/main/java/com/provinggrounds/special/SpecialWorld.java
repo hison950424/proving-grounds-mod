@@ -334,6 +334,7 @@ public final class SpecialWorld {
 
     public static void cleanup(MinecraftServer server) {
         com.provinggrounds.item.IncendiaryZones.clearAll(); // 燃燒彈火場與餘燃
+        com.provinggrounds.core.BulletBurn.clearAll(); // 燃燒彈匣的子彈燃燒
         BURNS.clear();
         BLIND.clear();
         for (Entity fx : SMOKE_FX) fx.discard();

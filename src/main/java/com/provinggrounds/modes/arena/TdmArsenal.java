@@ -88,7 +88,10 @@ public final class TdmArsenal implements GunLoadout.Arsenal {
         ItemStack stack = bare(gun);
         if (stack.isEmpty() || !GunCompat.allowedAttachmentTypes(stack).contains(type)) return List.of();
         List<String> out = new ArrayList<>();
-        for (String id : GunCompat.attachmentsOfType(type)) if (GunCompat.canAttach(stack, GunCompat.createAttachment(id))) out.add(id);
+        for (String id : GunCompat.attachmentsOfType(type)) {
+            if (com.provinggrounds.core.SpecialMags.isSpecial(id)) continue; // 特殊彈匣只有大逃殺拿得到
+            if (GunCompat.canAttach(stack, GunCompat.createAttachment(id))) out.add(id);
+        }
         return out;
     }
 
@@ -101,8 +104,14 @@ public final class TdmArsenal implements GunLoadout.Arsenal {
         return s;
     }
 
+    /** 玩家第一次拿到的槍是裸槍（第 8 批）：配件自己配，配完由 GunLoadout 記住。 */
     @Override
     public Map<String, String> defaults(String gun) {
+        return new LinkedHashMap<>();
+    }
+
+    /** AI 沒有選槍畫面，仍然用整套預設配件（瞄具、擴容彈匣、握把、槍口）。 */
+    public Map<String, String> aiDefaults(String gun) {
         Map<String, String> out = new LinkedHashMap<>();
         boolean sniper = "sniper".equals(GunCompat.gunType(bare(gun)));
         for (String type : GunLoadout.ATTACH_TYPES) {
