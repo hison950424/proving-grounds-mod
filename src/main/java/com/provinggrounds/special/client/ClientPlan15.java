@@ -142,6 +142,8 @@ public final class ClientPlan15 {
         scaledPose = f != 1f;
         if (!scaledPose) return;
         event.getPoseStack().pushPose();
+        // 蹲下時原版在外面先往下移 0.125 格，沒有跟著體型縮放（縮小化會整個沉進地面），這裡補成同比例
+        if (event.getEntity().isCrouching()) event.getPoseStack().translate(0f, 0.125f * (1f - f), 0f);
         event.getPoseStack().scale(f, f, f);
     }
 

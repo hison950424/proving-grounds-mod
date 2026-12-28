@@ -284,7 +284,7 @@ final class AiSenses {
 
     /** 頭部判定框正中心相對腳底的位移。趴下時子彈判定用貼地小框，改瞄眼睛高度（在框內）。 */
     static Vec3 headCenter(ServerPlayer t) {
-        if (t.getPose() != Pose.SWIMMING && !t.isPassenger() && com.provinggrounds.special.SpecialHooks.scaleOf(t) == 1f) {
+        if (t.getPose() != Pose.SWIMMING && !t.isPassenger()) {
             for (Hitbox.PartBox part : Hitbox.withBigHead(t, Hitbox.computeParts(t, 1f))) {
                 if (part.kind() != 5) continue;
                 double[] w = Hitbox.partToWorld(0, 0, 0, part, (part.minX() + part.maxX()) / 2,

@@ -8,6 +8,7 @@ import com.provinggrounds.special.PrankSpecials;
 import com.provinggrounds.special.SpecialHooks;
 import com.provinggrounds.special.SpecialRegistry;
 import com.provinggrounds.special.entity.BoomMelonEntity;
+import com.provinggrounds.special.entity.DecoyEntity;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -255,10 +256,16 @@ public final class ClientPrank {
 
     /** 模型是大家共用的，每次畫之前都要設定（不能只在大頭時設）。帽子層不是頭的子部位，要一起放大。 */
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onRenderPlayer(RenderPlayerEvent.Pre event) { player(event.getRenderer().getModel(), headScale(event.getEntity())); }
+    public static void onRenderPlayer(RenderPlayerEvent.Pre event) {
+        player(event.getRenderer().getModel(), headScale(event.getEntity()));
+        com.provinggrounds.ui.ClientSlimBody.begin(event.getRenderer().getModel()); // 身體縮細（SlimBody）
+    }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onRenderPlayerPost(RenderPlayerEvent.Post event) { player(event.getRenderer().getModel(), 1f); }
+    public static void onRenderPlayerPost(RenderPlayerEvent.Post event) {
+        player(event.getRenderer().getModel(), 1f);
+        com.provinggrounds.ui.ClientSlimBody.end(event.getRenderer().getModel());
+    }
 
     private static void player(PlayerModel<?> m, float s) {
         scale(m.head, s);
@@ -270,10 +277,18 @@ public final class ClientPrank {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRenderMob(RenderLivingEvent.Pre<?, ?> event) {
         if (mob(event.getEntity()) && event.getRenderer().getModel() instanceof HeadedModel m) scale(m.getHead(), headScale(event.getEntity()));
+        if (event.getEntity() instanceof DecoyEntity && event.getRenderer().getModel() instanceof PlayerModel<?> m) { // 分身要跟真人一樣細，否則一眼就看得出來
+            player(m, EntityScaleManager.HEAD_NORMAL);
+            com.provinggrounds.ui.ClientSlimBody.begin(m);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderMobPost(RenderLivingEvent.Post<?, ?> event) {
         if (mob(event.getEntity()) && event.getRenderer().getModel() instanceof HeadedModel m) scale(m.getHead(), 1f);
+        if (event.getEntity() instanceof DecoyEntity && event.getRenderer().getModel() instanceof PlayerModel<?> m) {
+            player(m, 1f);
+            com.provinggrounds.ui.ClientSlimBody.end(m);
+        }
     }
 }

@@ -124,7 +124,7 @@ public abstract class HumanoidArmsMixin {
         if (core) targetX -= 0.25f * lift; // 核心舉得更高
         for (int i = 0; i < 2; i++) {
             ModelPart arm = i == 0 ? m.rightArm : m.leftArm;
-            float yaw = (i == 0 ? -1f : 1f) * (0.55f + 0.4f * progress);
+            float yaw = (i == 0 ? -1f : 1f) * (0.34f + 0.22f * progress); // 肩膀內收（SlimBody）前是 0.55＋0.4，少轉一點雙手才會剛好合握
             arm.xRot = arm.xRot + (targetX - arm.xRot) * lift;
             arm.yRot = arm.yRot + (yaw - arm.yRot) * lift;
             arm.zRot = arm.zRot * (1f - lift);

@@ -35,7 +35,9 @@
     "TaczBigHeadMixin",
     "TaczBlockShapeMixin",
     "TaczUnloadDropMixin",
-    "EntityMarkHurtMixin"
+    "EntityMarkHurtMixin",
+    "ProjectileUtilMixin",
+    "LrMeleeSlimMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",
@@ -43,6 +45,7 @@
     "ObjectAnimationRunnerMixin",
     "EntityRenderRangeMixin",
     "HumanoidArmsMixin",
+    "PlayerModelMixin",
     "ProneAnimMixin",
     "ItemInHandLayerMixin",
     "EntityTurnMixin",

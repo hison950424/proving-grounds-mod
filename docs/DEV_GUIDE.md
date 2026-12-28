@@ -25,6 +25,7 @@
 - 丟棄：團隊模式規則在 `ArenaMode.allowToss`（各模式覆寫）；特殊道具丟出即銷毀（`ArenaManager.onToss`）；背包畫面丟指定數量走 `DropAmountPacket`（同一套規則）。
 - 開局強制關介面：`core/ScreenCloser.closeAll(p)`（新增遊戲模式的開局流程要對每位真人呼叫一次）。
 - 大量放置／拆除方塊走 `core/BlockBudget` 與 `DeployedStructures`，不自己迴圈 `setBlock`；破壞後呼叫 `NoDropZones.mark`。
+- 身體縮細：「打不打得到人」問 `core/SlimBody.hitBox／pickBox`（子彈走 `Hitbox.hitsModel`），「會不會卡住、走不走得過」才用 `getBoundingBox`；第三人稱模型的粗細只在 `ui/ClientSlimBody` 的 begin／end 之間改，新的手臂姿勢要確認肩膀內收後兩手位置。
 - 計時用 `player.tickCount` 的狀態要在重生／Clone 時重設（見 CLAUDE.md 0.88.12）。
 - AI 規則：AI 不可直接讀敵人座標；新目標先過 `AiBrain.zoneAllows`；移動走 `walkTo／travel`；改 AI 前先看 CLAUDE.md 第 3 節 AI 各條。
 - 設定：伺服器 `config/PGConfig`，客戶端設定 `provinggrounds-client.toml`；新設定要有預設值並寫在對應段落。

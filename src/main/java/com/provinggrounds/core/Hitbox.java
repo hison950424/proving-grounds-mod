@@ -11,6 +11,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -165,7 +166,9 @@ public final class Hitbox {
         double x, double y, double z,
         float bodyYaw,
         Pose pose,
-        PoseInput input
+        PoseInput input,
+        float scale,
+        AABB box
     ) {
         static Snap capture(Player p) {
             float bodyYaw = p.yBodyRot;
@@ -178,8 +181,14 @@ public final class Hitbox {
                 p.getX(), p.getY(), p.getZ(),
                 bodyYaw,
                 p.getPose(),
-                PoseInput.fromPlayer(p, 1.0f, bodyYaw, headYaw, p.getXRot())
+                PoseInput.fromPlayer(p, 1.0f, bodyYaw, headYaw, p.getXRot()),
+                com.provinggrounds.special.SpecialHooks.scaleOf(p),
+                SlimBody.hitBox(p)
             );
+        }
+
+        List<PartBox> parts(Player p) {
+            return withBigHead(p, computeParts(bodyYaw, input, scale));
         }
     }
 
@@ -262,7 +271,7 @@ public final class Hitbox {
             float yOff = Mth.lerp(aim, 0.3f, 0.35f);
             float xOff = Mth.lerp(aim, 1.4f, 1.6f);
             p.rightArm.yRot = -yOff + p.head.yRot;
-            p.leftArm.yRot  =  0.8f + p.head.yRot;
+            p.leftArm.yRot  =  SlimBody.GUN_LEFT_YAW + p.head.yRot; // TaCZ 原本 0.8，身體縮細後肩膀內收要少轉
             p.rightArm.xRot = -xOff + p.head.xRot;
             p.leftArm.xRot  = -xOff + p.head.xRot;
             p.rightArm.zRot = 0.0f;
@@ -330,7 +339,7 @@ public final class Hitbox {
                     p.rightArm.yRot = Mth.lerp(e, p.rightArm.yRot, 0.0f);
                     p.leftArm.yRot  = Mth.lerp(e, p.leftArm.yRot, 0.0f);
                     p.rightArm.zRot = Mth.lerp(e, p.rightArm.zRot,  0.22f);
-                    p.leftArm.zRot  = Mth.lerp(e, p.leftArm.zRot, -0.52f);
+                    p.leftArm.zRot  = Mth.lerp(e, p.leftArm.zRot, -0.15f); // 肩膀內收（SlimBody）前是 -0.52
                 } else {
                     // 趴下未持槍：雙手往前撐地，移動時呈低姿匍匐交替划動
                     float crawlR = Mth.cos(phase + (float) Math.PI) * 0.45f * spd;
@@ -440,7 +449,7 @@ public final class Hitbox {
         p.rightArm.xRot = Mth.lerp(w, -1.40f, armX);
         p.leftArm.xRot  = Mth.lerp(w, -1.40f, armX);
         p.rightArm.yRot = Mth.lerp(w, -0.30f, -armY);
-        p.leftArm.yRot  = Mth.lerp(w,  0.80f,  armY);
+        p.leftArm.yRot  = Mth.lerp(w, SlimBody.GUN_LEFT_YAW, armY);
         p.rightArm.zRot = Mth.lerp(w, 0.0f,  armZ);
         p.leftArm.zRot  = Mth.lerp(w, 0.0f, -armZ);
     }
@@ -537,15 +546,19 @@ public final class Hitbox {
         float headYaw = Mth.rotLerp(pt, p.yHeadRotO, p.yHeadRot);
         float headPitch = Mth.lerp(pt, p.xRotO, p.getXRot());
         PoseInput in = PoseInput.fromPlayer(p, pt, bodyYaw, headYaw, headPitch);
-        return computeParts(bodyYaw, in);
+        return computeParts(bodyYaw, in, com.provinggrounds.special.SpecialHooks.scaleOf(p));
     }
 
-    /** 依指定的 bodyYaw 與 PoseInput 計算 6 個部位的有向包圍盒（伺服器與客戶端共用）。 */
-    public static List<PartBox> computeParts(float bodyYawDeg, PoseInput in) {
+    public static List<PartBox> computeParts(float bodyYawDeg, PoseInput in) { return computeParts(bodyYawDeg, in, 1f); }
+
+    /** 依指定的 bodyYaw、PoseInput 與體型倍率計算 6 個部位的有向包圍盒（伺服器與客戶端共用；粗細見 SlimBody）。 */
+    public static List<PartBox> computeParts(float bodyYawDeg, PoseInput in, float scale) {
         LimbPose pose = computeLimbPose(in);
+        SlimBody.tuck(pose);
 
         // 與 LivingEntityRenderer.render + PlayerRenderer.getRenderOffset / setupRotations / ProneAnimMixin 完全相同的變換矩陣
         Matrix4f root = new Matrix4f();
+        root.scale(scale, scale, scale); // 巨大化／縮小化：以腳底為中心
         if (in.crouching() && in.swimAmount() < 0.01f) {
             root.translate(0.0f, -0.125f, 0.0f); // 原版 PlayerRenderer.getRenderOffset：蹲下時整個人物往下偏移 0.125 格
         }
@@ -569,7 +582,7 @@ public final class Hitbox {
         root.translate(0.0f, -1.501f, 0.0f);
 
         List<PartBox> out = new ArrayList<>(6);
-        // 標準 Minecraft PlayerModel 像素方盒（單位：像素 / 16）
+        // 標準 Minecraft PlayerModel 像素方盒（單位：像素 / 16）；身體與四肢的寬、厚在 buildPart 乘 SlimBody.WIDTH，頭由 withBigHead 縮放
         out.add(buildPart(root, pose.leftLeg,  -2f,  0f, -2f,  2f, 12f, 2f, 0));
         out.add(buildPart(root, pose.rightLeg, -2f,  0f, -2f,  2f, 12f, 2f, 1));
         out.add(buildPart(root, pose.body,     -4f,  0f, -2f,  4f, 12f, 2f, 2));
@@ -587,9 +600,10 @@ public final class Hitbox {
         if (pt.zRot != 0.0f) m.rotateZ(pt.zRot);
         if (pt.yRot != 0.0f) m.rotateY(pt.yRot);
         if (pt.xRot != 0.0f) m.rotateX(pt.xRot);
+        float w = (kind == 5 ? 1.0f : SlimBody.WIDTH) / 16.0f;
         return new PartBox(m,
-            minXpx / 16.0f, minYpx / 16.0f, minZpx / 16.0f,
-            maxXpx / 16.0f, maxYpx / 16.0f, maxZpx / 16.0f,
+            minXpx * w, minYpx / 16.0f, minZpx * w,
+            maxXpx * w, maxYpx / 16.0f, maxZpx * w,
             kind);
     }
 
@@ -615,14 +629,14 @@ public final class Hitbox {
     public static Vec3 bigHeadHit(Entity target, @Nullable Entity shooter, Vec3 from, Vec3 to) {
         if (!com.provinggrounds.special.SpecialHooks.bigHead(target)) return null;
         if (!(target instanceof Player p)) return mobHead(target.position(), target.getBbWidth(), target.getBbHeight()).clip(from, to).orElse(null);
-        if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f || p.isPassenger() || p.isFallFlying() || p.isSleeping()) return null;
+        if (p.isPassenger() || p.isFallFlying() || p.isSleeping()) return null;
         Snap snap = Snap.capture(p);
         Deque<Snap> hist = HISTORY.get(p.getUUID());
         if (hist != null && shooter instanceof net.minecraft.server.level.ServerPlayer sp) {
             int back = Math.min(sp.latency / 50, hist.size()) - 1; // 最新的在最前面
             if (back >= 0) for (Snap s : hist) if (back-- == 0) snap = s;
         }
-        for (PartBox part : withBigHead(p, computeParts(snap.bodyYaw(), snap.input()))) {
+        for (PartBox part : snap.parts(p)) {
             if (part.kind() != 5) continue;
             double[] hit = segmentEntry(from, to, snap.x(), snap.y(), snap.z(), part, 0);
             return hit == null ? null : from.lerp(to, hit[0]);
@@ -636,55 +650,79 @@ public final class Hitbox {
         return new net.minecraft.world.phys.AABB(feet.x - r, y, feet.z - r, feet.x + r, y + height * 0.3 * s, feet.z + r);
     }
 
-    /** 子彈路線（a → b）有沒有打到人物模型。 */
+    /**
+     * 子彈路線（a → b）有沒有打到人物模型。部位框已含縮細與體型倍率；
+     * 部位框對不上模型的情況（趴下、關掉精準命中、縮小化）改用縮窄的碰撞箱，不會退回原本的寬度。
+     */
     public static boolean hitsModel(Entity target, Vec3 a, Vec3 b) {
         if (!(target instanceof Player p)) return true;
-        if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f) return true; // 巨大化／縮小化：精準部位框是正常大小，改用碰撞箱
-        double tol;
-        try {
-            if (!PGConfig.SERVER.preciseHitbox.get()) return true;
-            tol = PGConfig.SERVER.hitboxTolerance.get();
-        } catch (IllegalStateException e) {
-            return true;
-        }
         if (p.isPassenger() || p.isFallFlying() || p.isSleeping()) return true;
-        if (check(p, Snap.capture(p), a, b, tol)) return true;
-        Deque<Snap> hist = HISTORY.get(p.getUUID());
-        if (hist != null) for (Snap s : hist) if (check(p, s, a, b, tol)) return true;
+        double tol = 0.06;
+        boolean precise = true;
+        try {
+            precise = PGConfig.SERVER.preciseHitbox.get();
+            tol = PGConfig.SERVER.hitboxTolerance.get();
+        } catch (IllegalStateException ignored) {
+            // 設定還沒載入：用預設值
+        }
+        List<Snap> snaps = snaps(p);
+        for (int i = 0; i < snaps.size(); i++) {
+            Snap s = snaps.get(i);
+            if (precise && usesParts(s)) {
+                Vec3 end = reach(s, a, b);
+                for (PartBox part : s.parts(p)) if (segmentEntry(a, end, s.x(), s.y(), s.z(), part, tol) != null) return true;
+            } else if (boxHit(s.box(), i + 1 < snaps.size() ? snaps.get(i + 1).box() : null, a, b, tol * Math.min(1f, s.scale()))) {
+                return true;
+            }
+        }
         return false;
     }
 
-    private static boolean check(Player p, Snap s, Vec3 a, Vec3 b, double tol) {
+    /** 目前狀態＋最近幾 tick 的紀錄（新的在前）。 */
+    private static List<Snap> snaps(Player p) {
+        List<Snap> out = new ArrayList<>(HISTORY_TICKS + 1);
+        out.add(Snap.capture(p));
+        Deque<Snap> hist = HISTORY.get(p.getUUID());
+        if (hist != null) out.addAll(hist);
+        return out;
+    }
+
+    /** 這個姿勢可以用精準部位框：趴下過半後碰撞箱是貼地小框、縮小化每 tick 移動的距離遠大於身體，都改用方框。 */
+    private static boolean usesParts(Snap s) {
         Pose pose = s.pose();
-        if (pose != Pose.STANDING && pose != Pose.CROUCHING && pose != Pose.SWIMMING) return true;
-        // 趴下過半後原版碰撞箱已縮成 0.6×0.6 貼地小框，避免誤漏判定
-        if (s.input().swimAmount() > 0.5f) return true;
-        List<PartBox> parts = withBigHead(p, computeParts(s.bodyYaw(), s.input()));
-        for (PartBox part : parts) {
-            if (segmentEntry(a, b, s.x(), s.y(), s.z(), part, tol) != null) return true;
-        }
-        return false;
+        return (pose == Pose.STANDING || pose == Pose.CROUCHING || pose == Pose.SWIMMING) && s.input().swimAmount() <= 0.5f && s.scale() >= 1f;
+    }
+
+    /** 巨大化的碰撞箱很寬，子彈碰到外框的那一 tick 還到不了身體；沿原方向延長到能穿過整個人。 */
+    private static Vec3 reach(Snap s, Vec3 a, Vec3 b) {
+        if (s.scale() <= 1f) return b;
+        Vec3 d = b.subtract(a);
+        return d.lengthSqr() < 1.0e-8 ? b : b.add(d.normalize().scale(3.0 * s.scale()));
+    }
+
+    /** 縮窄的碰撞箱；和前一 tick 的框相連（移動中的人兩個位置之間也算），離太遠（傳送）就不連。 */
+    static boolean boxHit(AABB box, @Nullable AABB before, Vec3 a, Vec3 b, double tol) {
+        AABB area = before != null && before.getCenter().distanceToSqr(box.getCenter()) < 4 ? box.minmax(before) : box;
+        area = area.inflate(tol);
+        return area.contains(a) || area.clip(a, b).isPresent();
     }
 
     /** 子彈打到哪個防具部位（頭盔／胸甲／護腿／靴子）。支援站立、蹲下、趴下與所有過渡狀態。 */
     @Nullable
     public static EquipmentSlot armorSlotHit(Entity target, Vec3 a, Vec3 b) {
         if (!(target instanceof Player p) || p.isPassenger() || p.isFallFlying() || p.isSleeping()) return null;
-        if (com.provinggrounds.special.SpecialHooks.scaleOf(p) != 1f) return null;
         double tol;
         try { tol = PGConfig.SERVER.hitboxTolerance.get(); } catch (IllegalStateException e) { tol = 0.06; }
-        List<Snap> snaps = new ArrayList<>();
-        snaps.add(Snap.capture(p));
-        Deque<Snap> hist = HISTORY.get(p.getUUID());
-        if (hist != null) snaps.addAll(hist);
-        for (Snap s : snaps) {
+        for (Snap s : snaps(p)) {
             Pose pose = s.pose();
             if (pose != Pose.STANDING && pose != Pose.CROUCHING && pose != Pose.SWIMMING) return null;
-            List<PartBox> parts = withBigHead(p, computeParts(s.bodyYaw(), s.input()));
+            if (s.scale() < 1f) return null; // 縮小化：部位太小分不出來
+            List<PartBox> parts = s.parts(p);
+            Vec3 end = reach(s, a, b);
             PartBox best = null;
             double bestT = 2.0, bestLocalY = 0.0;
             for (PartBox part : parts) {
-                double[] hit = segmentEntry(a, b, s.x(), s.y(), s.z(), part, tol);
+                double[] hit = segmentEntry(a, end, s.x(), s.y(), s.z(), part, tol);
                 if (hit != null && hit[0] < bestT) { bestT = hit[0]; bestLocalY = hit[1]; best = part; }
             }
             if (best == null) continue;
@@ -702,7 +740,7 @@ public final class Hitbox {
         Matrix4f inv = new Matrix4f(p.partToEntity()).invert();
         Vector3f la = inv.transformPosition((float) (a.x - ox), (float) (a.y - oy), (float) (a.z - oz), new Vector3f());
         Vector3f lb = inv.transformPosition((float) (b.x - ox), (float) (b.y - oy), (float) (b.z - oz), new Vector3f());
-        float ltol = (float) (tol / 0.9375);
+        float ltol = (float) (tol / p.partToEntity().getScale(new Vector3f()).x); // 放寬量是世界距離，換成部位局部單位
         double[] pa = { la.x, la.y, la.z };
         double[] pb = { lb.x, lb.y, lb.z };
         double[] lo = { p.minX() - ltol, p.minY() - ltol, p.minZ() - ltol };
