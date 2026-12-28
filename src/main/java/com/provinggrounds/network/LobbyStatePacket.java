@@ -28,7 +28,7 @@ public record LobbyStatePacket(
     String arenaMapId, // 團隊模式目前場地 id（ArenaMapRegistry.activeId）
     int rankQueueOrdinal, // 競技模式排位類型（RankSystem.Queue：0 單排、1 雙排、2 三排、3 四排）
     boolean aiEnabled, // AI 敵人總開關
-    int aiSquadSize, // 娛樂模式 AI 每隊人數
+    int aiSquadSize, // 一般模式 AI 每隊人數
     List<AiEntry> ais, // 已加入的 AI
     List<Entry> players,
     int aiTier, // 全場 AI 強度（AiDifficultyResolver.Tier 順序）

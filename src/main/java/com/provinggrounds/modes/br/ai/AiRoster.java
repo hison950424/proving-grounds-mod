@@ -113,7 +113,7 @@ public final class AiRoster {
         return solo + teams.size();
     }
 
-    /** 娛樂模式：加入 count 位 AI，自動編進還沒滿的 AI 隊（squadSize = 1 時為孤狼）。回傳實際加入的人數。 */
+    /** 一般模式：加入 count 位 AI，自動編進還沒滿的 AI 隊（squadSize = 1 時為孤狼）。回傳實際加入的人數。 */
     public static int addCasual(int count, int squadSize) {
         int added = 0;
         while (added < count && ENTRIES.size() < maxAi()) {
@@ -150,7 +150,7 @@ public final class AiRoster {
         return true;
     }
 
-    /** 娛樂模式改了分隊人數：依新人數把現有 AI 重新編隊。 */
+    /** 一般模式改了分隊人數：依新人數把現有 AI 重新編隊。 */
     public static void regroup(int squadSize) {
         List<Entry> old = new ArrayList<>(ENTRIES);
         ENTRIES.clear();

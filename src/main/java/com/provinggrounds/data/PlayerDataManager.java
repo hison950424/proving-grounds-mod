@@ -125,16 +125,41 @@ public class PlayerDataManager {
     public com.provinggrounds.modes.br.RankSystem.MatchDelta applyRankedMatch(
             UUID id, String name, com.provinggrounds.modes.br.RankSystem.Queue queue,
             int place, int totalTeams, int kills, int assists) {
+        return applyRankedMatch(id, name, queue, place, totalTeams, kills, assists, false);
+    }
+
+    /** abandoned＝中途退出：算敗場（名次視為最後、沒有戰鬥分、再扣退出懲罰，不算勝場）。 */
+    public com.provinggrounds.modes.br.RankSystem.MatchDelta applyRankedMatch(
+            UUID id, String name, com.provinggrounds.modes.br.RankSystem.Queue queue,
+            int place, int totalTeams, int kills, int assists, boolean abandoned) {
         PlayerStats s = getStats(id);
         if (s.lastName.isEmpty()) s.lastName = name;
         RankStats rs = s.rank(queue);
         var res = com.provinggrounds.modes.br.RankSystem.calculate(
-            queue, rs.rp, rs.demotionShield, place, totalTeams, kills, assists);
+            queue, rs.rp, rs.demotionShield, place, totalTeams, kills, assists, abandoned);
         rs.rp = res.afterRp();
         rs.peakRp = Math.max(rs.peakRp, rs.rp);
         rs.demotionShield = res.nextShield();
         rs.games++;
-        if (place == 1 && totalTeams > 1) rs.wins++;
+        if (place == 1 && totalTeams > 1 && !abandoned) rs.wins++;
+        markDirty();
+        return res;
+    }
+
+    /** 團隊死鬥／佔點競技結算：各自一條排位（存檔鍵 tdm、dom），勝／平／敗，退出一律敗場。 */
+    public com.provinggrounds.modes.br.RankSystem.MatchDelta applyRankedDuel(
+            UUID id, String name, com.provinggrounds.modes.br.RankSystem.Track track,
+            com.provinggrounds.modes.br.RankSystem.Result result, int kills, int assists, boolean abandoned) {
+        PlayerStats s = getStats(id);
+        if (s.lastName.isEmpty()) s.lastName = name;
+        RankStats rs = s.rank(track);
+        var res = com.provinggrounds.modes.br.RankSystem.calculateDuel(
+            track, rs.rp, rs.demotionShield, result, kills, assists, abandoned);
+        rs.rp = res.afterRp();
+        rs.peakRp = Math.max(rs.peakRp, rs.rp);
+        rs.demotionShield = res.nextShield();
+        rs.games++;
+        if (result == com.provinggrounds.modes.br.RankSystem.Result.WIN && !abandoned) rs.wins++;
         markDirty();
         return res;
     }
@@ -193,6 +218,10 @@ public class PlayerDataManager {
 
         public RankStats rank(com.provinggrounds.modes.br.RankSystem.Queue q) {
             return ranks.computeIfAbsent(q.key, k -> new RankStats());
+        }
+
+        public RankStats rank(com.provinggrounds.modes.br.RankSystem.Track t) {
+            return ranks.computeIfAbsent(t.key, k -> new RankStats());
         }
 
         public int getLevel() { return levelFor(xp); }

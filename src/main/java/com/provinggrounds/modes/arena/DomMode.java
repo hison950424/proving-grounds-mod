@@ -100,6 +100,8 @@ public final class DomMode extends ArenaMode {
     private int phaseSeconds, roundSeconds, round, prepTicks;
     private int redScore, blueScore;
     private boolean secondOpen;
+    /** 競技：已經換過邊／下回合要換邊／目前是加賽回合（兩隊同分都達標）。 */
+    private boolean swapped, swapPending, overtime;
     private final Map<UUID, Integer> pickupWarn = new HashMap<>();
 
     public DomMode(MinecraftServer server, int targetScore) {
@@ -111,7 +113,7 @@ public final class DomMode extends ArenaMode {
     }
 
     @Override public GameManager.GameMode kind() { return GameManager.GameMode.DOM; }
-    @Override public String title() { return "佔點・第 " + Math.max(1, round) + " 回合"; }
+    @Override public String title() { return "佔點・第 " + Math.max(1, round) + " 回合" + (overtime ? "（加賽）" : ""); }
     @Override public boolean usesClasses() { return false; }
     /** 陣亡時自己處理（槍、配件、近戰、彈藥箱留身上，其他進墓碑），不讓原版整包清掉或噴出。 */
     @Override protected boolean keepInventory() { return true; }
@@ -170,6 +172,7 @@ public final class DomMode extends ArenaMode {
 
     /** 準備：清地上與墓碑、預告據點、傳回基地、封出口、發槍、換護甲、發下單的東西、發回合金錢。 */
     private void enterPrep() {
+        if (swapPending) doSwap(); // 競技換邊：先換好，下面傳回基地時就是新的那一邊
         restoreRoundGlass();
         assistLog.clearAll();
         clearFloorItems();
@@ -352,7 +355,7 @@ public final class DomMode extends ArenaMode {
             }
             if (pt.progress > 0) redScore++;
             else if (pt.progress < 0) blueScore++;
-            if (checkMatchWin()) return;
+            if (!competitive && checkMatchWin()) return; // 競技只在回合結束才判定勝負（同回合兩隊都達標要比分數、同分加賽）
             if (pt.progress >= max) { roundWon(RED, "成功佔領 " + pt.name + " 點！", pt.name + " 點已被佔領！"); return; }
             if (pt.progress <= -max) { roundWon(BLUE, "成功佔領 " + pt.name + " 點！", pt.name + " 點已被佔領！"); return; }
         }
@@ -570,7 +573,57 @@ public final class DomMode extends ArenaMode {
         for (Point pt : points) { pt.open = false; setFloor(pt, false); }
         phase = Phase.RESULT;
         phaseSeconds = cfg.domResultSeconds.get();
-        checkMatchWin();
+        if (!competitive) { checkMatchWin(); return; }
+        if (competitiveMatchEnd()) return;
+        if (!swapped && Math.max(redScore, blueScore) >= targetScore / 2) { // 任一隊達目標分數一半：下回合換邊，只換一次
+            swapped = true;
+            swapPending = true;
+            broadcast(Component.literal("[競技] 已有隊伍達到目標分數的一半，下回合兩隊換邊（分數、金錢、護甲都保留）").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+        }
+    }
+
+    /**
+     * 競技的勝負判定（每回合結束）：兩隊都達標且同分＝加賽一回合（再判一次）；否則有隊伍達標就由分數高的獲勝。
+     * 回傳 true＝比賽結束。
+     */
+    private boolean competitiveMatchEnd() {
+        boolean red = redScore >= targetScore, blue = blueScore >= targetScore;
+        if (!red && !blue) { overtime = false; return false; }
+        if (redScore == blueScore) {
+            overtime = true;
+            broadcast(Component.literal("[競技] 兩隊同分且都達到目標分數，加賽一回合！").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+            return false;
+        }
+        overtime = false;
+        int team = redScore > blueScore ? RED : BLUE;
+        Set<UUID> winners = new HashSet<>();
+        for (ArenaPlayer ap : players.values()) if (ap.team == team) winners.add(ap.id);
+        endMatch(Component.literal(teamName(team) + "獲勝！").withStyle(teamColor(team), ChatFormatting.BOLD), winners);
+        return true;
+    }
+
+    /** 競技換邊：每個人紅藍對調（含離線的人、AI），分數跟著隊伍走，金錢與護甲不動；AI 的小隊情報一併作廢。 */
+    private void doSwap() {
+        swapPending = false;
+        com.provinggrounds.core.TeamManager tm = com.provinggrounds.core.TeamManager.get();
+        for (ArenaPlayer ap : players.values()) {
+            int nt = ap.team == RED ? BLUE : ap.team == BLUE ? RED : ap.team;
+            ap.team = nt;
+            ap.teamKey = "team:" + nt;
+            tm.assignTeam(ap.id, com.provinggrounds.core.TeamManager.Team.of(nt));
+        }
+        int t = redScore; redScore = blueScore; blueScore = t;
+        tm.syncVanillaTeams(server, online());
+        newMatchEpoch();
+        broadcastTitle(Component.literal("兩隊換邊").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+            Component.literal("分數、金錢、護甲保留").withStyle(ChatFormatting.YELLOW), 60);
+    }
+
+    @Override protected boolean watchingDead(ArenaPlayer ap) { return phase == Phase.ROUND && !ap.alive; }
+
+    @Override
+    protected boolean mateWatchable(ArenaPlayer mateAp, ServerPlayer mate) {
+        return mateAp.alive && mate.isAlive() && !mate.isSpectator();
     }
 
     private boolean checkMatchWin() {

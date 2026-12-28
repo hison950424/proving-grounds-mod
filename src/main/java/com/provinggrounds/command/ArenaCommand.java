@@ -244,7 +244,8 @@ public final class ArenaCommand {
 
     private static int start(CommandSourceStack src, GameManager.GameMode mode) {
         var server = src.getServer();
-        String error = ArenaManager.start(server, mode, LobbyManager.participants(server), LobbyManager.get().arenaSettings());
+        String error = ArenaManager.start(server, mode, LobbyManager.participants(server), LobbyManager.get().arenaSettings(),
+            LobbyManager.get().arenaCompetitive(mode));
         if (error != null) { src.sendFailure(Component.literal(error)); return 0; }
         LobbyManager.get().broadcast();
         src.sendSuccess(() -> Component.literal("已開始 " + ArenaManager.current().title()), true);

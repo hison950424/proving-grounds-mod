@@ -88,7 +88,13 @@ public final class AiDifficultyResolver {
 
     public static void clearOverrides() { OVERRIDES.clear(); }
 
+    /** 競技對局進行中（由 CompetitiveRules.install 接上；單元測試沒接＝永遠 false）。 */
+    private static java.util.function.BooleanSupplier competitiveCheck = () -> false;
+
+    public static void setCompetitiveCheck(java.util.function.BooleanSupplier check) { competitiveCheck = check; }
+
     public static Tier getEffectiveTier(UUID id) {
+        if (competitiveCheck.getAsBoolean()) return Tier.NIGHTMARE; // 競技模式的 AI 一律惡夢，不看單獨或全場設定
         Tier t = OVERRIDES.get(id);
         return t != null ? t : global;
     }

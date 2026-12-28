@@ -80,7 +80,7 @@ import java.util.*;
  *   復活同隊所有「牌已被撿起」的死者；他們傳到祭壇上空重新跳傘。祭壇進入冷卻。
  *   競技模式每人一場只能被祭壇復活一次。
  *
- * 娛樂模式：死亡直接變成自由觀察者。
+ * 一般模式：死亡直接變成自由觀察者。
  * 競技模式：死亡後只能觀看同隊存活隊友的視角，整隊淘汰後才變成自由觀察者。
  * 空投（Phase 1c）由 AirdropManager 處理：第 2 階段縮圈結束時開窗。
  *
@@ -90,7 +90,7 @@ public class BattleRoyaleMode {
 
     public enum Phase { IDLE, PREPARING, PLANE, ACTIVE, ENDING }
     public enum Variant {
-        NORMAL("娛樂"), COMPETITIVE("競技");
+        NORMAL("一般"), COMPETITIVE("競技");
         public final String displayName;
         Variant(String displayName) { this.displayName = displayName; }
     }
@@ -134,6 +134,7 @@ public class BattleRoyaleMode {
         boolean usedAltar = false;   // 競技模式：已用掉祭壇復活機會
         int altarRevived;            // 被復活祭壇救回來幾次（戰績面板顯示，計畫書 6 B1）
         boolean offline;             // 掉線中，原地留著掉線分身（計畫書 7 D）
+        boolean abandoned;           // 競技：比賽中（活著時）離線且到結算還沒回來＝中途退出，算敗場並加扣分
         final List<UUID> heldCards = new ArrayList<>(); // 身上持有的隊友復活牌（死者 UUID）
 
         // 祭壇
@@ -451,7 +452,7 @@ public class BattleRoyaleMode {
         }
         com.provinggrounds.modes.br.RankSystem.Queue resolvedQueue = queue != null ? queue : com.provinggrounds.modes.br.RankSystem.Queue.SOLO;
         List<AiRoster.Entry> ais = com.provinggrounds.core.LobbyManager.get().aiEnabled() ? AiRoster.entries() : List.of();
-        // 沒有真人參賽：只有娛樂模式的純 AI 對局（管理員強制開始）可以；競技需要真人（排位資料）
+        // 沒有真人參賽：只有一般模式的純 AI 對局（管理員強制開始）可以；競技需要真人（排位資料）
         if (!ais.isEmpty() && players.isEmpty() && variant == Variant.COMPETITIVE) return "競技模式至少要有 1 位真人參賽。";
         int min = PGConfig.SERVER.minPlayersToStart.get();
         if (players.size() + ais.size() < min) return "人數不足：需要至少 " + min + " 人，目前 " + (players.size() + ais.size()) + " 人。";
@@ -1707,6 +1708,7 @@ public class BattleRoyaleMode {
             return;
         }
         if (inPlay()) {
+            if (part.alive) part.abandoned = true; // 活著時離開；回來（returnFromOffline）會取消
             if (part.alive && part.state != PlayerState.PLANE) {
                 // 計畫書 7 D：掉線分身。在超時（disconnect_timeout）前都算隊伍人數，分身被殺才淘汰
                 goOffline(p, part);
@@ -1735,6 +1737,7 @@ public class BattleRoyaleMode {
         com.provinggrounds.core.DisconnectBodies.setSimulated(p.getUUID(), false);
         if (part == null || !inPlay()) { com.provinggrounds.core.DisconnectBodies.remove(server, p.getUUID()); return false; }
         part.offline = false;
+        part.abandoned = false;
         if (s.dead || !part.alive) {
             // 分身已被殺：物品已經進了墓碑，背包清空、變旁觀
             com.provinggrounds.core.DisconnectBodies.remove(server, p.getUUID());
@@ -2448,12 +2451,13 @@ public class BattleRoyaleMode {
             TeamManager.Team team = tm.getTeamOrSolo(part.id);
             var s = part.stats;
             Integer rpDelta = null; // 競技才有
-            data.addMatch(part.id, part.name, PlayerDataManager.MODE_BR, winner, s.kills, s.deaths, s.assists, s.knockAssists, s.damage, s.aliveTicks);
-            // 另外分開記：娛樂、競技各排位（伺服器數據介面用）
+            boolean quit = variant == Variant.COMPETITIVE && part.abandoned; // 競技中途退出：敗場
+            data.addMatch(part.id, part.name, PlayerDataManager.MODE_BR, winner && !quit, s.kills, s.deaths, s.assists, s.knockAssists, s.damage, s.aliveTicks);
+            // 另外分開記：一般、競技各排位（伺服器數據介面用）
             data.addMatch(part.id, part.name, variant == Variant.COMPETITIVE ? "br_ranked_" + rankQueue.key : "br_casual",
-                winner, s.kills, s.deaths, s.assists, s.knockAssists, s.damage, s.aliveTicks);
+                winner && !quit, s.kills, s.deaths, s.assists, s.knockAssists, s.damage, s.aliveTicks);
             if (variant == Variant.COMPETITIVE) {
-                var rd = data.applyRankedMatch(part.id, part.name, rankQueue, place, startTeamCount, s.kills, s.assists);
+                var rd = data.applyRankedMatch(part.id, part.name, rankQueue, place, startTeamCount, s.kills, s.assists, quit);
                 rpDelta = rd.delta();
                 ServerPlayer sp = player(part.id);
                 if (sp != null) {
@@ -2466,8 +2470,9 @@ public class BattleRoyaleMode {
                         ? " ▼ 降段至 " + rd.afterTier().displayName
                         : rd.shieldUsed() ? "（降段保護生效）" : "";
                     sp.sendSystemMessage(Component.literal(String.format(
-                        "[競技排位・%s]%s 名次 +%d｜戰鬥 +%d｜門票 -%d → %s%d RP｜%s（%d RP）%s",
-                        rd.queue().displayName, scaleNote, rd.placementScore(), rd.combatScore(), rd.entryFee(),
+                        "[競技排位・%s]%s 名次 +%d｜戰鬥 +%d｜門票 -%d%s → %s%d RP｜%s（%d RP）%s",
+                        rd.label(), scaleNote, rd.placementScore(), rd.combatScore(), rd.entryFee(),
+                        rd.abandonPenalty() > 0 ? "｜中途退出 -" + rd.abandonPenalty() : "",
                         sign, rd.delta(), rd.afterTier().displayName, rd.afterRp(), tierChange))
                         .withStyle(rd.delta() >= 0 ? ChatFormatting.GOLD : ChatFormatting.RED));
                 }

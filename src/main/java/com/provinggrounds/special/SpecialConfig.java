@@ -143,6 +143,7 @@ public final class SpecialConfig {
 
     /** 特殊物品模式是否開啟（設定還沒載入時當作開啟）。 */
     public static boolean enabledSafe() {
+        if (com.provinggrounds.core.CompetitiveRules.active()) return false; // 競技對局進行中：特殊道具一律關閉
         try { return get().enabled.get(); } catch (IllegalStateException e) { return true; }
     }
 

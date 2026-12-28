@@ -64,7 +64,7 @@ public class MainMenuScreen extends Screen {
     private static int leftScroll;
     private int leftW = 170, leftTop, leftBottom, leftContentH;
     private final List<Row> rows = new ArrayList<>();
-    /** 右側 AI 分隊欄（娛樂大逃殺且 AI 開啟時，名單分成左玩家、右 AI 兩欄）。 */
+    /** 右側 AI 分隊欄（一般大逃殺且 AI 開啟時，名單分成左玩家、右 AI 兩欄）。 */
     private final List<Row> aiList = new ArrayList<>();
     private int aiScroll;
     /** 管理員點選的 AI 隊。 */
@@ -231,19 +231,19 @@ public class MainMenuScreen extends Screen {
         section(sx, y, "比賽");
         y += 12;
         if (gm != GameManager.GameMode.BATTLE_ROYALE) {
-            y = arenaRows(sx, y, sw, gm, lobby, canEdit, teamMode);
+            y = arenaRows(sx, y, sw, gm, lobby, canEdit, teamMode, variant == BattleRoyaleMode.Variant.COMPETITIVE && gm != GameManager.GameMode.GK);
         } else {
-        y = choice(sx, y, sw, "地圖", map == null ? "（無）" : map.name(), maps.stream().map(MenuDataPacket.MapEntry::name).toList(),
+        boolean comp = variant == BattleRoyaleMode.Variant.COMPETITIVE;
+        y = choice(sx, y, sw, "地圖", comp ? "隨機（競技）" : map == null ? "（無）" : map.name(), maps.stream().map(MenuDataPacket.MapEntry::name).toList(),
             // 地圖清單還沒同步到（剛加入）時 map 是 null；不可變清單的 indexOf(null) 會丟例外讓客戶端當掉
-            map == null ? -1 : maps.indexOf(map), canEdit && maps.size() > 1, i -> {
+            map == null ? -1 : maps.indexOf(map), canEdit && maps.size() > 1 && !comp, i -> {
                 if (i >= 0 && i < maps.size()) send(LobbyManager.Action.SET_MAP, maps.get(i).id());
             });
-        setting(sx, y, sw, "預覽大逃殺地圖", map != null, () -> {
+        setting(sx, y, sw, "預覽大逃殺地圖", map != null && !comp, () -> {
             PGNetwork.sendToServer(new MenuRequestPacket());
             if (minecraft != null) minecraft.setScreen(new BigMapScreen());
         });
         y += PITCH;
-        boolean comp = variant == BattleRoyaleMode.Variant.COMPETITIVE;
         com.provinggrounds.modes.br.RankSystem.Queue rq = com.provinggrounds.modes.br.RankSystem.Queue.byOrdinal(lobby != null ? lobby.rankQueueOrdinal() : 0);
         y = choice(sx, y, sw, "縮圈", (comp ? "慢速（競技鎖定）" : preset.displayName + "・約 " + estimateText(preset, lobby)),
             java.util.Arrays.stream(CirclePreset.values()).map(p -> p.displayName).toList(), preset.ordinal(), canEdit && !comp,
@@ -268,7 +268,7 @@ public class MainMenuScreen extends Screen {
         }
         y = choice(sx, y, sw, "槍械", weapon.displayName, java.util.Arrays.stream(com.provinggrounds.core.WeaponMode.values()).map(m -> m.displayName).toList(),
             weapon.ordinal(), canEdit, i -> send(LobbyManager.Action.SET_WEAPON_MODE, i));
-        y = choice(sx, y, sw, "特殊道具", comp ? "戰術池（鎖定）" : (special ? "開" : "關"), OFF_ON, special ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_SPECIAL, i));
+        y = choice(sx, y, sw, "特殊道具", comp ? "關（競技鎖定）" : (special ? "開" : "關"), OFF_ON, special ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_SPECIAL, i));
         if (menu != null && menu.isOp()) { // 只有管理員看得到
             y = miniDmRows(sx, y, sw, lobby);
         }
@@ -376,7 +376,7 @@ public class MainMenuScreen extends Screen {
     }
 
     // ── AI 敵人（大逃殺）─────────────────────────────────────────────────────
-    /** 娛樂模式：準備加入幾位 AI（只存在自己的畫面上）。 */
+    /** 一般模式：準備加入幾位 AI（只存在自己的畫面上）。 */
     private static int aiCountDraft = 4;
     /** 競技模式：準備加入幾隊。 */
     private static int aiTeamDraft = 1;
@@ -420,7 +420,7 @@ public class MainMenuScreen extends Screen {
                 y += PITCH;
             }
         }
-        y = choice(sx, y, sw, "AI 強度", TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit,
+        y = choice(sx, y, sw, "AI 強度", comp ? "惡夢（競技鎖定）" : TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit && !comp,
             i -> send(LobbyManager.Action.SET_AI_TIER, i));
         if (selected != null && lobby.ais().stream().anyMatch(a -> a.id().equals(selected))) {
             UUID id = selected;
@@ -464,7 +464,7 @@ public class MainMenuScreen extends Screen {
     }
 
     /** 團隊死鬥／佔點／槍王之王的設定列（值左右各一個 －／＋）。 */
-    private int arenaRows(int sx, int y, int sw, GameManager.GameMode gm, @Nullable LobbyStatePacket lobby, boolean canEdit, LobbyManager.TeamMode teamMode) {
+    private int arenaRows(int sx, int y, int sw, GameManager.GameMode gm, @Nullable LobbyStatePacket lobby, boolean canEdit, LobbyManager.TeamMode teamMode, boolean comp) {
         var a = lobby != null ? lobby.arena() : new com.provinggrounds.modes.arena.ArenaManager.Settings(100, 10, 1000, 1, false, 2);
         y = row(sx, y, sw, "模式", Tr.t(gm == GameManager.GameMode.TDM ? "mode.tdm" : gm == GameManager.GameMode.DOM ? "mode.dom" : "mode.gk"), false, () -> {});
         {
@@ -482,6 +482,11 @@ public class MainMenuScreen extends Screen {
                     i -> send(LobbyManager.Action.SET_ARENA_MAP, i));
             }
         }
+        if (gm != GameManager.GameMode.GK) { // 槍王之王沒有競技
+            y = choice(sx, y, sw, "玩法", comp ? "競技" : "一般", java.util.List.of("一般", "競技"), comp ? 1 : 0, canEdit,
+                i -> send(LobbyManager.Action.SET_VARIANT, i));
+            if (comp) y = row(sx, y, sw, "競技規則", "兩隊人數必須相同", false, () -> {});
+        }
         switch (gm) {
             case TDM -> {
                 y = stepper(sx, y, sw, "目標擊殺", String.valueOf(a.tdmKills()), canEdit, 10, a.tdmKills(), LobbyManager.Action.SET_TDM_KILLS, false);
@@ -493,14 +498,14 @@ public class MainMenuScreen extends Screen {
             default -> {}
         }
         boolean downedOn = a.downed(); // 計畫書 7 E：團隊模式倒地（只有管理員能改，預設關）
-        y = choice(sx, y, sw, "倒地", downedOn ? "開" : "關", OFF_ON, downedOn ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_ARENA_DOWNED, i));
+        y = choice(sx, y, sw, "倒地", comp ? "開（競技鎖定）" : downedOn ? "開" : "關", OFF_ON, (downedOn || comp) ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_ARENA_DOWNED, i));
         boolean ff = lobby != null && lobby.friendlyFire(); // 計畫書 9：所有模式皆可設定友軍誤傷（只影響槍械子彈）
         y = choice(sx, y, sw, "友軍誤傷", ff ? "開" : "關", OFF_ON, ff ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_FRIENDLY_FIRE, i));
         if (ClientMenuData.get() != null && ClientMenuData.get().isOp()) { // 迷你死鬥特殊道具：只有管理員看得到
             y = miniDmRows(sx, y, sw, lobby);
         }
         boolean special = lobby == null || lobby.special(); // 特殊道具模式
-        y = choice(sx, y, sw, "特殊道具", special ? "開" : "關", OFF_ON, special ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_SPECIAL, i));
+        y = choice(sx, y, sw, "特殊道具", comp ? "關（競技鎖定）" : special ? "開" : "關", OFF_ON, special && !comp ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_SPECIAL, i));
         // 計畫書 10：移除「我的職業」「我的特殊道具」下拉選單，改為「更改職業」「更改特殊道具」按鈕（點開專用視覺化 UI）
         if (gm == GameManager.GameMode.TDM || gm == GameManager.GameMode.DOM) { // 佔點也是自選槍（沒有職業）
             LobbyStatePacket.Entry me = self(lobby);
@@ -509,13 +514,13 @@ public class MainMenuScreen extends Screen {
             });
             y += PITCH;
         }
-        if (gm == GameManager.GameMode.TDM || gm == GameManager.GameMode.DOM) y = arenaAiRows(sx, y + 6, sw, lobby, canEdit);
+        if (gm == GameManager.GameMode.TDM || gm == GameManager.GameMode.DOM) y = arenaAiRows(sx, y + 6, sw, lobby, canEdit, comp);
         return y;
 
     }
 
     /** 團隊死鬥／佔點的 AI 設定：AI 不分小隊，開局時跟真人一起平均分到紅藍；強度沿用大逃殺的設定。 */
-    private int arenaAiRows(int sx, int y, int sw, @Nullable LobbyStatePacket lobby, boolean canEdit) {
+    private int arenaAiRows(int sx, int y, int sw, @Nullable LobbyStatePacket lobby, boolean canEdit, boolean comp) {
         boolean on = lobby != null && lobby.aiEnabled();
         int count = lobby != null ? lobby.ais().size() : 0;
         section(sx, y, "AI 隊友與敵人");
@@ -528,7 +533,7 @@ public class MainMenuScreen extends Screen {
             () -> aiCountDraft = Math.min(com.provinggrounds.modes.br.ai.AiRoster.maxAi(), aiCountDraft + 1));
         setting(sx, y, sw, "加入 AI", true, () -> send(LobbyManager.Action.ADD_AI, aiCountDraft));
         y += PITCH;
-        y = choice(sx, y, sw, "AI 強度", TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit,
+        y = choice(sx, y, sw, "AI 強度", comp ? "惡夢（競技鎖定）" : TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit && !comp,
             i -> send(LobbyManager.Action.SET_AI_TIER, i));
         if (count > 0) {
             setting(sx, y, sw, "移除全部 AI", true, () -> send(LobbyManager.Action.CLEAR_AI, 0));

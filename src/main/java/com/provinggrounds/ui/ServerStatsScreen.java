@@ -28,14 +28,15 @@ public final class ServerStatsScreen extends Screen {
     private static final int BG = 0xEB0F141E, BORDER = 0xFF2A3344, ACCENT = 0xFFE8D060, TEXT = 0xFFFFFFFF,
         DIM = 0xFFA0A8B8, HEAD = 0xFF80D0FF;
 
-    /** 模式：資料鍵、名稱、類型（0 一般、1 排位、2 迷你死鬥、3 跑庫塔）。 */
+    /** 模式：資料鍵、名稱、類型（0 一般、1 大逃殺排位、2 迷你死鬥、3 跑庫塔、4 團隊競技排位）。 */
     private record Mode(String key, String name, int type) {}
 
     private static final List<Mode> MODES = List.of(
-        new Mode("br", "大逃殺（合計）", 0), new Mode("br_casual", "大逃殺娛樂", 0),
+        new Mode("br", "大逃殺（合計）", 0), new Mode("br_casual", "大逃殺一般", 0),
         new Mode("solo", "大逃殺競技・單排", 1), new Mode("duo", "大逃殺競技・雙排", 1),
         new Mode("trio", "大逃殺競技・三排", 1), new Mode("squad", "大逃殺競技・四排", 1),
-        new Mode("tdm", "團隊死鬥", 0), new Mode("dom", "據點爭奪", 0), new Mode("gk", "槍王之王", 0),
+        new Mode("tdm", "團隊死鬥（合計）", 0), new Mode("dom", "佔點（合計）", 0),
+        new Mode("tdm", "團隊死鬥競技", 4), new Mode("dom", "佔點競技", 4), new Mode("gk", "槍王之王", 0),
         new Mode("minidm", "迷你死鬥", 2), new Mode("parkour", "跑庫塔", 3));
 
     /** 排行表的一欄：標題、取值（也用來排序）、顯示文字、是否越小越好。 */
@@ -95,12 +96,12 @@ public final class ServerStatsScreen extends Screen {
     // ── 資料 ────────────────────────────────────────────────────────────────
 
     private static CompoundTag stats(CompoundTag p, Mode m) {
-        return m.type() == 1 ? p.getCompound("ranks").getCompound(m.key()) : p.getCompound("modes").getCompound(m.key());
+        return m.type() == 1 || m.type() == 4 ? p.getCompound("ranks").getCompound(m.key()) : p.getCompound("modes").getCompound(m.key());
     }
 
     /** 競技排位的擊殺等數據存在 modes 的 br_ranked_<鍵>。 */
     private static CompoundTag combat(CompoundTag p, Mode m) {
-        return p.getCompound("modes").getCompound(m.type() == 1 ? "br_ranked_" + m.key() : m.key());
+        return p.getCompound("modes").getCompound(m.type() == 1 ? "br_ranked_" + m.key() : m.type() == 4 ? m.key() + "_ranked" : m.key());
     }
 
     private static double kd(CompoundTag s) {
@@ -125,7 +126,7 @@ public final class ServerStatsScreen extends Screen {
             out.add(num("完成次數", p -> stats(p, m), "games"));
             return out;
         }
-        if (m.type() == 1) {
+        if (m.type() == 1 || m.type() == 4) {
             out.add(num("積分", p -> stats(p, m), "rp"));
             out.add(new Col("段位", p -> stats(p, m).getInt("rp"), p -> RankSystem.Tier.forRp(stats(p, m).getInt("rp")).displayName, false));
             out.add(num("最高分", p -> stats(p, m), "peak_rp"));

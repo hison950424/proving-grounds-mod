@@ -91,6 +91,11 @@ public class TeamManager {
         ProvingGroundsMod.LOGGER.info("Player {} assigned to team {}", player.getName().getString(), team);
     }
 
+    /** 離線玩家也能換隊（佔點競技中途換邊用）。 */
+    public void assignTeam(UUID id, Team team) {
+        playerTeams.put(id, team);
+    }
+
     public void unassign(ServerPlayer player) {
         playerTeams.remove(player.getUUID());
     }

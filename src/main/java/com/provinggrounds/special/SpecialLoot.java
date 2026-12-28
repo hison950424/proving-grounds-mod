@@ -19,22 +19,22 @@ import java.util.List;
 public final class SpecialLoot {
 
     public static final ResourceLocation TABLE = new ResourceLocation("br", "special");
-    /** 競技模式專用戰術道具池（過濾整人與過度誇張的特殊道具）。 */
+    /** 競技模式專用戰術道具池（已停用：競技模式現在關閉特殊道具，保留資料檔不刪）。 */
     public static final ResourceLocation COMPETITIVE_TABLE = new ResourceLocation("br", "special_competitive");
 
     private SpecialLoot() {}
 
-    /** 箱子生成內容後呼叫：依機率放 1 件特殊物品到空格。競技模式強制開啟且僅抽戰術型道具池。 */
+    /** 箱子生成內容後呼叫：依機率放 1 件特殊物品到空格。競技模式（大逃殺、團隊死鬥、佔點）一律關閉特殊道具。 */
     public static void maybeAdd(Container crate, Level level) {
         if (!(level instanceof ServerLevel sl)) return;
         SpecialConfig s;
         try { s = SpecialConfig.get(); } catch (IllegalStateException e) { return; }
-        boolean competitive = com.provinggrounds.modes.BattleRoyaleMode.get().isCompetitiveActive();
+        if (com.provinggrounds.core.CompetitiveRules.active()) return; // 競技模式一律沒有特殊道具
         boolean airdrop = crate instanceof net.minecraft.world.level.block.entity.BlockEntity be
             && be.getBlockState().is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get());
         double chance = airdrop ? s.airdropChance.get() : s.chance.get(); // 空投：高風險高回報，預設一定有
-        if ((!competitive && !s.enabled.get()) || sl.getRandom().nextDouble() >= chance) return;
-        ItemStack pick = roll(sl, competitive ? COMPETITIVE_TABLE : TABLE);
+        if (!s.enabled.get() || sl.getRandom().nextDouble() >= chance) return;
+        ItemStack pick = roll(sl, TABLE);
         if (pick.isEmpty()) return;
         for (int i = 0; i < crate.getContainerSize(); i++) {
             if (crate.getItem(i).isEmpty()) {
@@ -46,8 +46,9 @@ public final class SpecialLoot {
 
     /** 從權重表抽一件。 */
     public static ItemStack roll(ServerLevel level) {
-        // 競技模式：任何途徑（賭徒釣竿等）抽特殊道具都只從競技池抽
-        return roll(level, com.provinggrounds.modes.BattleRoyaleMode.get().isCompetitiveActive() ? COMPETITIVE_TABLE : TABLE);
+        // 競技模式：關閉特殊道具，任何途徑都抽不到
+        if (com.provinggrounds.core.CompetitiveRules.active()) return ItemStack.EMPTY;
+        return roll(level, TABLE);
     }
 
     /** 從指定權重表抽一件。 */

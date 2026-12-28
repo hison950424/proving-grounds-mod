@@ -42,4 +42,46 @@ class RankSystemTest {
         assertTrue(demoted.nextShield());
         assertEquals(RankSystem.Tier.SILVER, demoted.afterTier());
     }
+
+    @Test
+    void duelWinGivesPlacementAndMultipliedCombat() {
+        // 青銅 0 RP、門票 0：勝 +60，戰鬥 (5*2+3)=13 ×1.25=16
+        var d = RankSystem.calculateDuel(RankSystem.Track.TDM, 0, false, RankSystem.Result.WIN, 5, 3, false);
+        assertEquals(60, d.placementScore());
+        assertEquals(16, d.combatScore());
+        assertEquals(76, d.delta());
+    }
+
+    @Test
+    void duelDrawAndLossAndCombatCap() {
+        var draw = RankSystem.calculateDuel(RankSystem.Track.DOM, 100, false, RankSystem.Result.DRAW, 0, 0, false);
+        assertEquals(25, draw.delta());
+        var loss = RankSystem.calculateDuel(RankSystem.Track.DOM, 100, false, RankSystem.Result.LOSS, 100, 0, false);
+        assertEquals(RankSystem.DUEL_COMBAT_CAP, loss.combatScore()); // 戰鬥分上限
+        assertEquals(0, loss.placementScore());
+    }
+
+    @Test
+    void duelAbandonIsLossWithPenaltyAndNoCombat() {
+        var d = RankSystem.calculateDuel(RankSystem.Track.TDM, 300, false, RankSystem.Result.WIN, 20, 5, true);
+        assertEquals(0, d.placementScore());
+        assertEquals(0, d.combatScore());
+        assertEquals(RankSystem.ABANDON_PENALTY, d.abandonPenalty());
+        assertEquals(280, d.afterRp());
+    }
+
+    @Test
+    void duelDemotionShieldWorks() {
+        var d = RankSystem.calculateDuel(RankSystem.Track.TDM, 1005, true, RankSystem.Result.LOSS, 0, 0, false);
+        assertTrue(d.shieldUsed());
+        assertEquals(1000, d.afterRp());
+    }
+
+    @Test
+    void brAbandonIsLastPlaceNoCombat() {
+        var d = RankSystem.calculate(RankSystem.Queue.SOLO, 100, false, 1, 8, 9, 9, true);
+        assertEquals(0, d.placementScore());
+        assertEquals(0, d.combatScore());
+        assertEquals(RankSystem.ABANDON_PENALTY, d.abandonPenalty());
+    }
 }

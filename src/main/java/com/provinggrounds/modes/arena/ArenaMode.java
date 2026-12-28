@@ -84,6 +84,8 @@ public abstract class ArenaMode {
         public float damage;                // 本場對敵方造成的傷害
         // 計畫書 9：九大職業計時與團隊死鬥特殊道具累計
         public int reconSec, supportSec;    // 偵察兵 20 秒掃描、支援兵 30 秒補投擲物
+        @Nullable public UUID watchId;      // 競技：陣亡等待重生時正在看的隊友
+        @Nullable public Vec3 lockPos;      // 競技：沒有隊友可看時，釘在這個位置
         public int tdmSpecialHalfCharges;   // 團隊死鬥特殊道具充能（半格為單位：擊殺 +2、助攻 +1，滿 4 = 2 格給予 1 個並歸零）
 
         ArenaPlayer(UUID id, String name) { this.id = id; this.name = name; }
@@ -103,6 +105,10 @@ public abstract class ArenaMode {
     private int endTicks = -1;
     /** 團隊模式倒地（計畫書 7 E）：開關在大廳設定，開局時設好。 */
     public boolean downedEnabled;
+    /** 競技對局（ArenaManager.start 在開局前設好）：人數必須相同、關特殊道具、強制倒地、等待重生只能看隊友、結算更新排位。 */
+    public boolean competitive;
+    /** 競技：因掉線過久被移出比賽的人（結算時一樣記敗場）。 */
+    private final List<ArenaPlayer> removedPlayers = new ArrayList<>();
     public final ArenaDowned downed = new ArenaDowned(this);
     private boolean savedKeepInventory, savedImmediateRespawn;
 
@@ -188,6 +194,10 @@ public abstract class ArenaMode {
     @Nullable
     public final String start(List<ServerPlayer> participants) {
         if (participants.isEmpty()) return "沒有參賽者。";
+        if (competitive) {
+            String err = balanceError(participants);
+            if (err != null) return err;
+        }
         assignTeams(participants);
         GameRules rules = server.getGameRules();
         savedKeepInventory = rules.getBoolean(GameRules.RULE_KEEPINVENTORY);
@@ -222,12 +232,52 @@ public abstract class ArenaMode {
             giveStartSpecial(p);
         }
         syncHud(); // 立即同步一次，讓開局 10 秒選角介面馬上彈出
-        broadcastTitle(Component.literal(title()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+        if (competitive) announceRank(participants);
+        broadcastTitle(Component.literal(displayTitle()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
             Component.literal(loadoutOpen() ? "準備期間 10 秒：請選擇職業" + (com.provinggrounds.special.SpecialConfig.enabledSafe() ? "與特殊道具" : "")
                 : startHint()).withStyle(ChatFormatting.YELLOW), 60);
         playAll(SoundEvents.WITHER_SPAWN, 0.5f, 0.5f);
         ProvingGroundsMod.LOGGER.info("Arena {} started with {} players", kind(), participants.size());
         return null;
+    }
+
+    /** 競技開局前的人數檢查：已選紅藍隊的真人各自計算，沒選隊的真人與 AI 開局時會補到人少的那隊。 */
+    @Nullable
+    private String balanceError(List<ServerPlayer> participants) {
+        TeamManager tm = TeamManager.get();
+        int red = 0, blue = 0, free = 0;
+        for (ServerPlayer p : participants) {
+            int t = com.provinggrounds.modes.br.ai.AiIds.isAi(p.getUUID()) ? -1 : tm.getTeam(p).map(x -> x.id).orElse(-1);
+            if (t == RED) red++; else if (t == BLUE) blue++; else free++;
+        }
+        return com.provinggrounds.core.CompetitiveRules.teamBalanceError(red, blue, free);
+    }
+
+    /** 這個模式的排位（沒有排位的模式回傳 null）。 */
+    @Nullable
+    protected com.provinggrounds.modes.br.RankSystem.Track rankTrack() {
+        return switch (kind()) {
+            case TDM -> com.provinggrounds.modes.br.RankSystem.Track.TDM;
+            case DOM -> com.provinggrounds.modes.br.RankSystem.Track.DOM;
+            default -> null;
+        };
+    }
+
+    public boolean isCompetitive() { return competitive; }
+
+    /** HUD 與開局標題用的名稱（競技加標記）。 */
+    protected String displayTitle() { return competitive ? "【競技】" + title() : title(); }
+
+    /** 競技開局：告訴每位真人目前的段位。 */
+    private void announceRank(List<ServerPlayer> participants) {
+        var track = rankTrack();
+        if (track == null) return;
+        for (ServerPlayer p : participants) {
+            if (com.provinggrounds.modes.br.ai.AiIds.isAi(p.getUUID())) continue;
+            var rs = PlayerDataManager.get().getStats(p).rank(track);
+            p.sendSystemMessage(Component.literal("[競技排位・" + track.displayName + "] 你的段位：" + rs.tier().displayName + "（" + rs.rp + " RP）")
+                .withStyle(rs.tier().color));
+        }
     }
 
     /** 分隊：預設紅藍兩隊（已在紅藍隊的人不動，其他人補到人少的那隊）。槍王之王覆寫。 */
@@ -500,6 +550,7 @@ public abstract class ArenaMode {
             return;
         }
         if (ticks % 20 == 0) removeTimedOut();
+        if (competitive && ticks % 5 == 0) lockSpectators();
         if (downedEnabled) downed.tick();
         for (ServerPlayer p : online()) {
             ArenaPlayer ap = players.get(p.getUUID());
@@ -770,6 +821,7 @@ public abstract class ArenaMode {
             if (ap.offlineSince < 0 || ticks - ap.offlineSince < limit) continue;
             players.remove(ap.id);
             removed.add(ap.id);
+            if (competitive) removedPlayers.add(ap);
             com.provinggrounds.core.DisconnectBodies.remove(server, ap.id); // 掉線分身也消失（計畫書 7 D）
             for (ServerPlayer mate : online()) {
                 ArenaPlayer m = players.get(mate.getUUID());
@@ -927,6 +979,9 @@ public abstract class ArenaMode {
         if (ap == null) { if (body != null) com.provinggrounds.core.DisconnectBodies.remove(server, p.getUUID()); return; }
         ap.offlineSince = -1;
         ap.respawnAt = -1;
+        if (kind() != GameManager.GameMode.GK && (ap.team == RED || ap.team == BLUE)) {
+            TeamManager.get().assignTeam(p, TeamManager.Team.of(ap.team)); // 掉線期間可能換過邊（佔點競技）
+        }
         GameManager.get().addPlayer(p);
         TeamManager.get().syncVanillaTeams(server, online());
         if (body != null && "arena".equals(body.mode) && !body.dead) {
@@ -985,7 +1040,10 @@ public abstract class ArenaMode {
 
     private static long matchCounter;
     /** 本場識別碼（負數，和大逃殺的場次編號不會撞；AI 小隊黑板換場時用它清空）。 */
-    private final long matchId = -(++matchCounter);
+    private long matchId = -(++matchCounter);
+
+    /** 換新的場次編號：AI 小隊黑板、箱子佔用等依場次編號保存的狀態一律作廢（佔點競技換邊時用）。 */
+    protected void newMatchEpoch() { matchId = -(++matchCounter); }
 
     public long matchId() { return matchId; }
 
@@ -1251,12 +1309,23 @@ public abstract class ArenaMode {
         }
         for (UUID id : winners) {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
-            if (p != null) PlayerDataManager.get().addWin(p);
+            ArenaPlayer wp = players.get(id);
+            if (p != null && !(wp != null && quit(wp))) PlayerDataManager.get().addWin(p); // 競技中途退出的人不算勝場
         }
         // 各團隊模式分開累計（伺服器數據介面）
         String statKey = kind().name().toLowerCase(java.util.Locale.ROOT);
         for (ArenaPlayer ap : players.values()) {
-            PlayerDataManager.get().addMatch(ap.id, ap.name, statKey, winners.contains(ap.id), ap.kills, ap.deaths, ap.assists, ap.knockAssists, ap.damage, ticks);
+            boolean won = winners.contains(ap.id) && !quit(ap);
+            PlayerDataManager.get().addMatch(ap.id, ap.name, statKey, won, ap.kills, ap.deaths, ap.assists, ap.knockAssists, ap.damage, ticks);
+            // 競技另外分開記（鍵 tdm_ranked／dom_ranked），之後的競技成就、經驗值也從這裡判斷「這局是競技」
+            if (competitive) PlayerDataManager.get().addMatch(ap.id, ap.name, statKey + "_ranked", won, ap.kills, ap.deaths, ap.assists, ap.knockAssists, ap.damage, ticks);
+        }
+        if (competitive) {
+            for (ArenaPlayer ap : removedPlayers) { // 掉線過久被移出的人：一樣記一場敗場
+                PlayerDataManager.get().addMatch(ap.id, ap.name, statKey, false, ap.kills, ap.deaths, ap.assists, ap.knockAssists, ap.damage, ticks);
+                PlayerDataManager.get().addMatch(ap.id, ap.name, statKey + "_ranked", false, ap.kills, ap.deaths, ap.assists, ap.knockAssists, ap.damage, ticks);
+            }
+            settleRanked(winners);
         }
         com.provinggrounds.modes.br.StatsBoard.onStatsChanged();
         for (ServerPlayer p : online()) {
@@ -1269,6 +1338,80 @@ public abstract class ArenaMode {
 
     /** 結算用的一行分數（例如「紅隊 100 : 87 藍隊」）。 */
     protected abstract String scoreSummary();
+
+    /** 競技：結算時還離線（含被移出）的人＝中途退出，算敗場。 */
+    private boolean quit(ArenaPlayer ap) {
+        return competitive && (ap.offlineSince >= 0 || removedPlayers.contains(ap));
+    }
+
+    /** 競技結算：更新排位積分並告訴本人。勝＝自己隊伍獲勝，winners 為空＝平手，其餘敗；中途退出一律敗場。AI 不留紀錄。 */
+    private void settleRanked(Set<UUID> winners) {
+        var track = rankTrack();
+        if (track == null) return;
+        boolean draw = winners.isEmpty();
+        List<ArenaPlayer> all = new ArrayList<>(players.values());
+        all.addAll(removedPlayers);
+        for (ArenaPlayer ap : all) {
+            if (com.provinggrounds.modes.br.ai.AiIds.isAi(ap.id)) continue;
+            boolean quit = quit(ap);
+            var result = winners.contains(ap.id) ? com.provinggrounds.modes.br.RankSystem.Result.WIN
+                : draw ? com.provinggrounds.modes.br.RankSystem.Result.DRAW : com.provinggrounds.modes.br.RankSystem.Result.LOSS;
+            var rd = PlayerDataManager.get().applyRankedDuel(ap.id, ap.name, track, result, ap.kills, ap.assists, quit);
+            ServerPlayer sp = server.getPlayerList().getPlayer(ap.id);
+            if (sp == null) continue;
+            String outcome = quit ? "中途退出" : result == com.provinggrounds.modes.br.RankSystem.Result.WIN ? "勝利"
+                : result == com.provinggrounds.modes.br.RankSystem.Result.DRAW ? "平手" : "落敗";
+            String tierChange = rd.afterTier().ordinal() > rd.beforeTier().ordinal() ? " ▲ 升段至 " + rd.afterTier().displayName + "！"
+                : rd.afterTier().ordinal() < rd.beforeTier().ordinal() ? " ▼ 降段至 " + rd.afterTier().displayName
+                : rd.shieldUsed() ? "（降段保護生效）" : "";
+            sp.sendSystemMessage(Component.literal(String.format("[競技排位・%s] %s｜勝負 +%d｜戰鬥 +%d｜門票 -%d%s → %s%d RP｜%s（%d RP）%s",
+                rd.label(), outcome, rd.placementScore(), rd.combatScore(), rd.entryFee(),
+                rd.abandonPenalty() > 0 ? "｜中途退出 -" + rd.abandonPenalty() : "",
+                rd.delta() >= 0 ? "+" : "", rd.delta(), rd.afterTier().displayName, rd.afterRp(), tierChange))
+                .withStyle(rd.delta() >= 0 ? ChatFormatting.GOLD : ChatFormatting.RED));
+        }
+    }
+
+    // ── 競技：陣亡等待時只能看隊友（不能自由飛、不能用旁觀選單傳到敵人身邊）──
+
+    /** 這位玩家現在是不是「陣亡旁觀中」（競技要鎖在隊友視角）。預設＝重生倒數中；佔點＝本回合陣亡。 */
+    protected boolean watchingDead(ArenaPlayer ap) { return ap.respawnAt > 0; }
+
+    /** 這位隊友現在能不能被看（活著、沒旁觀；佔點另外要求本回合沒陣亡）。 */
+    protected boolean mateWatchable(ArenaPlayer mateAp, ServerPlayer mate) {
+        return mateAp.respawnAt < 0 && mate.isAlive() && !mate.isSpectator();
+    }
+
+    /** 每 5 tick：陣亡旁觀的真人把視角鎖在同隊活著的隊友身上；按 Shift 離開視角會立刻補回並換下一位隊友。沒隊友可看就釘在原地。 */
+    private void lockSpectators() {
+        for (ServerPlayer p : online()) {
+            if (com.provinggrounds.modes.br.ai.AiIds.isAi(p.getUUID())) continue; // AI 沒有客戶端
+            ArenaPlayer ap = players.get(p.getUUID());
+            if (ap == null || !p.isSpectator() || !watchingDead(ap)) { if (ap != null) { ap.lockPos = null; } continue; }
+            List<ServerPlayer> mates = new ArrayList<>();
+            for (ServerPlayer o : online(ap.team)) {
+                ArenaPlayer oa = players.get(o.getUUID());
+                if (oa != null && oa != ap && mateWatchable(oa, o)) mates.add(o);
+            }
+            if (mates.isEmpty()) {
+                if (p.getCamera() != p) p.setCamera(p);
+                if (ap.lockPos == null) ap.lockPos = p.position();
+                else if (p.position().distanceToSqr(ap.lockPos) > 4.0) teleport(p, ap.lockPos);
+                continue;
+            }
+            ap.lockPos = null;
+            net.minecraft.world.entity.Entity cam = p.getCamera();
+            if (cam instanceof ServerPlayer t && t != p && mates.contains(t)) {
+                ap.watchId = t.getUUID();
+                continue;
+            }
+            int i = -1;
+            for (int k = 0; k < mates.size(); k++) if (mates.get(k).getUUID().equals(ap.watchId)) i = k;
+            ServerPlayer next = mates.get((i + 1) % mates.size()); // 沒看過任何人時 i = -1 → 第一位
+            ap.watchId = next.getUUID();
+            p.setCamera(next);
+        }
+    }
 
     /** 還原所有參賽者、回大廳。 */
     /**
@@ -1372,7 +1515,7 @@ public abstract class ArenaMode {
                 if (o != ap && sameSide(o, ap)) mates.add(new ArenaStatePacket.Mate(o.id, o.name, o.money));
             }
             long wait = Math.max(0, ap.lastTransferTick + cfg.transferCooldown.get() * 20L - ticks);
-            PGNetwork.sendTo(p, new ArenaStatePacket(kindByte(), title(), timerSeconds(), timerLabel(), statusLine(ap),
+            PGNetwork.sendTo(p, new ArenaStatePacket(kindByte(), displayTitle(), timerSeconds(), timerLabel(), statusLine(ap),
                 scoreLines(ap), ap.money, ap.cls.ordinal(), usesShop(), usesClasses(), canShop(p, ap), loadoutOpen(), ap.team,
                 (int) ((wait + 19) / 20), ap.kills, ap.deaths, mates, markers(ap), board));
 

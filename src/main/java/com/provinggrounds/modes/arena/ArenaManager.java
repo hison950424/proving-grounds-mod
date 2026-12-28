@@ -91,9 +91,24 @@ public final class ArenaManager {
         return current != null && current.isParticipant(id);
     }
 
-    /** 開局。成功回傳 null。 */
+    /** 團隊模式現在是不是競技對局（團隊死鬥、佔點競技）。 */
+    public static boolean isCompetitiveActive() {
+        ArenaMode m = current;
+        return m != null && m.isCompetitive();
+    }
+
+    /** 開局（一般模式）。成功回傳 null。 */
     @Nullable
     public static String start(MinecraftServer server, GameManager.GameMode mode, List<ServerPlayer> participants, Settings s) {
+        return start(server, mode, participants, s, false);
+    }
+
+    /**
+     * 開局。成功回傳 null。competitive＝競技：兩隊人數必須相同、關閉特殊道具、強制倒地、AI 惡夢、
+     * 結算更新排位（槍王之王沒有競技，會被忽略）。
+     */
+    @Nullable
+    public static String start(MinecraftServer server, GameManager.GameMode mode, List<ServerPlayer> participants, Settings s, boolean competitive) {
         if (current != null || BattleRoyaleMode.get().isRunning() || !GameManager.get().isInLobby()) return "已經有遊戲在進行中。";
         ArenaMode m = switch (mode) {
             case TDM -> new TdmMode(server, s.tdmKills(), s.tdmMinutes(), s.tdmArmor());
@@ -101,7 +116,10 @@ public final class ArenaManager {
             case GK -> new GkMode(server, s.gkMultiplier());
             default -> null;
         };
-        if (m != null) m.downedEnabled = s.downed(); // 計畫書 7 E：團隊模式倒地開關
+        if (m != null) {
+            m.competitive = competitive && mode != GameManager.GameMode.GK; // 先設好，開局流程（特殊道具、AI 強度）就會照競技規則走
+            m.downedEnabled = s.downed() || m.competitive; // 計畫書 7 E：團隊模式倒地開關；競技固定開啟
+        }
         if (m == null) return "不支援的模式：" + mode;
         // 任何模式 1 個人就能開始（方便測試）
         current = m;
