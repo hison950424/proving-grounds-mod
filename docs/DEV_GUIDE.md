@@ -20,7 +20,7 @@
 
 ## 3. 常用寫法
 - 規則判斷入口：`HotbarRules.active(p)`＝大逃殺或團隊模式參賽中（槍械放置規則）；`HotbarRules.activeBr(p)`＝只有大逃殺。物品分類 `HotbarRules.kind(stack)`。
-- 背包畫面（PUBG 式，三欄）：伺服器 `events/NearbyOpen`→`block/PackMenu`，客戶端 `ui/PackScreen`、`ui/ClientNearbyOpen`；容量 `modes/br/Capacity`（大逃殺依背包等級，團隊模式固定 `Capacity.BASE`，客戶端旗標 `Capacity.clientFixed`）。
+- 背包畫面（PUBG 式，三欄）：伺服器 `events/NearbyOpen`→`block/PackMenu`，客戶端 `ui/PackScreen`、`ui/ClientNearbyOpen`；容量 `modes/br/Capacity`（只有大逃殺有容量限制；其他模式與創造模式容量無限，只靠各模式另外的物品數量限制；創造模式背包有按鈕切到原版創造清單）。
 - 撿取：任何真人不自動吸取，一律對準心按使用鍵／F（`events/ManualPickup`＋`PickupItemPacket`）；AI 照舊（`AiLoot`）；「只有某人能撿」用 `ManualPickup.ONLY_OWNER_TAG`＋`lockedToOther`。
 - 丟棄：團隊模式規則在 `ArenaMode.allowToss`（各模式覆寫）；特殊道具丟出即銷毀（`ArenaManager.onToss`）；背包畫面丟指定數量走 `DropAmountPacket`（同一套規則）。
 - 開局強制關介面：`core/ScreenCloser.closeAll(p)`（新增遊戲模式的開局流程要對每位真人呼叫一次）。

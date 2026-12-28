@@ -299,7 +299,7 @@ public class PackMenu extends AbstractContainerMenu {
             ItemEntity e = at(i);
             if (e == null) return ItemStack.EMPTY;
             ItemStack st = e.getItem();
-            ItemStack out = st.split(n);
+            ItemStack out = com.provinggrounds.events.ManualPickup.strip(st.split(n));
             if (st.isEmpty()) e.discard(); else e.setItem(st);
             return out;
         }
@@ -308,7 +308,7 @@ public class PackMenu extends AbstractContainerMenu {
         public ItemStack removeItemNoUpdate(int i) {
             ItemEntity e = at(i);
             if (e == null) return ItemStack.EMPTY;
-            ItemStack st = e.getItem().copy();
+            ItemStack st = com.provinggrounds.events.ManualPickup.strip(e.getItem().copy());
             e.discard();
             return st;
         }

@@ -6,6 +6,7 @@ import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -46,6 +47,20 @@ public final class ManualPickup {
         if (com.provinggrounds.modes.BattleRoyaleMode.get().isRunning() && e.lifespan < BR_LIFESPAN) e.lifespan = BR_LIFESPAN;
     }
 
+    /** 被迫丟出的物品堆疊上帶的限定撿取者標記（客戶端靠它不對別人顯示撿取提示）；撿起時一律拿掉。 */
+    public static ItemStack strip(ItemStack s) {
+        if (s.hasTag() && s.getTag().contains(ONLY_OWNER_TAG)) {
+            s.getTag().remove(ONLY_OWNER_TAG);
+            if (s.getTag().isEmpty()) s.setTag(null);
+        }
+        return s;
+    }
+
+    /** 堆疊上的限定撿取者標記不是 me（客戶端與伺服器共用）。 */
+    public static boolean lockedStack(ItemStack s, java.util.UUID me) {
+        return s.hasTag() && s.getTag().contains(ONLY_OWNER_TAG) && !s.getTag().getString(ONLY_OWNER_TAG).equals(me.toString());
+    }
+
     /** 這個掉落物是被迫丟出、只有別人能撿（對 who 來說撿不了）。 */
     public static boolean lockedToOther(ItemEntity e, net.minecraft.world.entity.player.Player who) {
         var d = e.getPersistentData();
@@ -60,12 +75,14 @@ public final class ManualPickup {
         Entity ent = p.level().getEntity(entityId);
         if (!(ent instanceof ItemEntity item) || !item.isAlive()) return;
         if (item.getItem().hasTag() && item.getItem().getTag().getBoolean("pg_healpack")) return; // 迷你死鬥補血包（碰到才吃，不能撿）
-        if (lockedToOther(item, p)) return; // 別人被迫丟出的東西：看得到、撿不了
+        if (lockedToOther(item, p) || lockedStack(item.getItem(), p.getUUID())) return; // 別人被迫丟出的東西：看得到、撿不了
         double reach = p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.75; // 比客戶端略寬，吸收延遲
         if (p.getEyePosition().distanceToSqr(item.position().add(0, 0.15, 0)) > reach * reach) return;
         if (com.provinggrounds.modes.BattleRoyaleMode.isForeignCard(item.getItem(), p)) return;
         Vec3 from = p.getEyePosition(), to = item.position().add(0, 0.15, 0);
         if (p.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() != HitResult.Type.MISS) return;
+        ItemStack clean = item.getItem().copy();
+        if (clean.hasTag() && clean.getTag().contains(ONLY_OWNER_TAG)) item.setItem(strip(clean)); // 本人撿起：拿掉標記
         manual = true;
         boolean wasSilent = item.isSilent();
         int before = item.getItem().getCount();

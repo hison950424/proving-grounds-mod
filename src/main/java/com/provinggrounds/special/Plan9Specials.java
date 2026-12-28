@@ -214,6 +214,7 @@ public final class Plan9Specials {
             ItemStack copy = target.getMainHandItem().copy();
             target.getInventory().setItem(target.getInventory().selected, ItemStack.EMPTY);
             FORCED_DROP.add(target.getUUID());
+            copy.getOrCreateTag().putString(com.provinggrounds.events.ManualPickup.ONLY_OWNER_TAG, target.getUUID().toString()); // 物品上也記一份，客戶端才知道別人撿不了
             try {
                 ItemEntity dropped = target.drop(copy, true, false);
                 if (dropped != null) { // 只有本人撿得起來（別人看得到、撿不了）；沒有撿取冷卻，本人按撿取鍵就能撿回（不會自動回身上）

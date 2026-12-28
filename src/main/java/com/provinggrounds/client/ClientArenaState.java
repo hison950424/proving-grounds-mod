@@ -18,7 +18,6 @@ public final class ClientArenaState {
     public static void set(ArenaStatePacket p) {
         boolean wasOpen = state.loadoutOpen();
         state = p;
-        com.provinggrounds.modes.br.Capacity.clientFixed = p.kind() != 0; // 團隊模式沒有搜刮：背包容量固定
         version++;
         if (p.kind() != 0 && p.classes() && p.loadoutOpen() && !wasOpen) {
             pendingOpenLoadout = true;

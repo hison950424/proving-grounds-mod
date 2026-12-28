@@ -1,7 +1,7 @@
 # 交接文件（精簡版，上限 150 行）
 > 最後更新：2026-12-26　目前版本：**0.56.0**（1.20.1 Forge 47.3.0＋TaCZ 1.1.8＋LR Tactical 0.4.3）
 迷你死鬥擊殺一人（玩家或 AI）時，擊殺者身上所有槍的彈匣補滿（VenueCombat.onDeath）（未升版，本機提交，待實測）
-2026-12-28 第 1 批（本機提交，未推送，待實測）：①開局強制關閉所有人介面（core/ScreenCloser＋CloseScreenPacket，連線版本 m22）②蟑螂丟出物只有本人能撿、無冷卻（ManualPickup.ONLY_OWNER_TAG／lockedToOther；其餘撿取本來就全遊戲手動）③團隊死鬥／佔點／槍王之王改用 PUBG 式背包：NearbyOpen／ClientNearbyOpen 放寬、Capacity 固定 250（clientFixed）、附近欄沒掉落物隱藏、裝備欄顯示四件護甲、丟棄規則 ArenaMode.allowToss（TDM 槍刀投擲物補品護甲盾彈藥箱不能丟；DOM 加可丟槍；GK 只能丟槍；特殊道具丟出即銷毀）。慣例見 docs/DEV_GUIDE.md。
+2026-12-28 第 1 批（本機提交，未推送，待實測）：①開局強制關閉所有人介面（core/ScreenCloser＋CloseScreenPacket，連線版本 m22）②蟑螂丟出物只有本人能撿、無冷卻（ManualPickup.ONLY_OWNER_TAG／lockedToOther；物品上也帶同名 NBT 讓客戶端不對別人顯示撿取提示，撿起時 strip 掉）③團隊死鬥／佔點／槍王之王與創造模式改用 PUBG 式背包（NearbyOpen／ClientNearbyOpen；大逃殺以外容量無限、不顯示容量與重量；附近欄沒掉落物隱藏；裝備欄四件護甲；創造模式背包右上有「創造物品」按鈕切到原版創造清單 ClientNearbyOpen.openCreative）；丟棄規則 ArenaMode.allowToss（TDM 槍刀投擲物補品護甲盾彈藥箱不能丟；DOM 加可丟槍；GK 只能丟槍；特殊道具丟出即銷毀）。佔點可丟範圍與護甲欄之後佔點／TDM 改版批次重做。慣例見 docs/DEV_GUIDE.md。
 主選單加「迷你死鬥道具」開關：只有管理員看得到（客戶端 menu.isOp），伺服器端 Action.SET_MINIDM_SPECIAL 驗 op 並與 /pg minidm_special 共用設定 venueSpecialDrops；LobbyStatePacket 加 minidmSpecial 欄位、連線版本 m20→m21（伺服器客戶端要一起更新）（未升版，本機提交，待實測）
 迷你死鬥特殊道具掉落：設定 minidm_special_drops（預設關）＋指令 /pg minidm_special true|false；死亡除補血包再掉一個隨機特殊道具（28 種安全池 MDM_POOL，10 秒消失）；離開／關閉／正式遊戲開始或無人在區域時收掉身上與地上並 SpecialWorld.cleanup（未升版，本機提交，待實測）
 迷你死鬥：最多兩把槍（快捷欄由左往右前兩把保留、其餘含背包副手刪除，每 0.5 秒檢查，場內撿到第三把也刪）；進場沒槍時隨機給兩把不同長槍滿彈放第 1、2 格（未升版，本機提交，待實測）

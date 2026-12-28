@@ -238,7 +238,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
 
     /** 團隊模式沒有搜刮：附近沒有任何掉落物時整個「附近」欄不顯示（大逃殺照舊一直顯示）。 */
     private boolean nearHidden() {
-        if (!com.provinggrounds.client.ClientArenaState.active()) return false;
+        if (com.provinggrounds.modes.br.Backpack.clientRulesActive) return false; // 大逃殺：附近欄一直顯示（創造模式與團隊模式才依有無掉落物）
         PackMenu m = menu;
         for (int g = 0; g < m.groups.size(); g++) {
             if (!m.groups.get(g).ground() && m.kind(g) != 0) return false;
@@ -246,6 +246,15 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             for (int i = 0; i < m.groups.get(g).size(); i++) if (m.groups.get(g).ground() && m.slots.get(start + i).hasItem()) return false;
         }
         return true;
+    }
+
+    /** 有容量限制：只有大逃殺（非創造）。其他模式、創造模式容量無限。 */
+    private boolean limited() {
+        return com.provinggrounds.modes.br.Backpack.clientRulesActive && minecraft.player != null && !minecraft.player.isCreative();
+    }
+
+    private boolean creativeBtnHas(double mx, double my) {
+        return mx >= leftPos + CX + CW - 66 && mx < leftPos + CX + CW - 4 && my >= topPos + 4 && my < topPos + 18;
     }
 
     private int filterAt(double mx, double my) {
@@ -377,8 +386,8 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         // 中：角色預覽左側由上到下＝頭盔、背包、防彈背心；右側＝特殊道具在上、護腿與靴子在下（仿 PUBG 截圖）
         int cy = topPos + TOP + 4, lx = leftPos + CX + 3, rx = leftPos + CX + CW - 25;
         // 護甲只留胸甲一格（換一格＝全身替換，頭盔／護腿／靴子由伺服器跟著胸甲同階）
-        if (com.provinggrounds.client.ClientArenaState.active()) {
-            // 團隊模式：沒有背包等級（容量固定），改列出頭盔、胸甲、護腿、靴子四格（商店是單件購買）
+        if (!com.provinggrounds.modes.br.Backpack.clientRulesActive) {
+            // 團隊模式與創造模式：沒有背包等級（容量固定），改列出頭盔、胸甲、護腿、靴子四格（商店是單件購買）
             String[] an = { "盔", "甲", "腿", "靴" };
             for (int i = 0; i < 4; i++) out.add(new Cell(m.slots.get(PackMenu.ARMOR + i), lx, cy + 26 + i * 26, 22, 22, PANEL_EQUIP, an[i]));
         } else {
@@ -549,7 +558,7 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
                 int tot = Math.max(st.getCount(), c.total());
                 String cnt = tot > 1 ? "×" + tot : "";
                 double w = Capacity.weightOf(st) * tot;
-                String wt = usingRow ? String.format("%.1fs", Math.max(0f, minecraft.player.getUseItemRemainingTicks() / 20f)) : (int) Math.ceil(w) + "";
+                String wt = usingRow ? String.format("%.1fs", Math.max(0f, minecraft.player.getUseItemRemainingTicks() / 20f)) : limited() ? (int) Math.ceil(w) + "" : "";
                 int right = c.x + c.w - 3;
                 g.drawString(font, wt, right - font.width(wt), c.y + 5, DIM, false);
                 if (!cnt.isEmpty()) g.drawString(font, cnt, right - font.width(wt) - 4 - font.width(cnt), c.y + 5, 0xFFFFFFFF, false);
@@ -563,13 +572,20 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             }
         }
         drawHints(g, mx, my);
-        // 容量條
-        double used = Capacity.used(minecraft.player);
-        int cap = Capacity.capacity(minecraft.player);
-        int by = topPos + H - 14;
-        g.fill(leftPos + CX + 4, by, leftPos + CX + CW - 4, by + 5, 0xFF303844);
-        g.fill(leftPos + CX + 4, by, leftPos + CX + 4 + (int) ((CW - 8) * Math.min(1.0, used / cap)), by + 5, used > cap ? 0xFFE04040 : 0xFF4CC864);
-        g.drawString(font, String.format("容量 %d／%d", (int) Math.ceil(used), cap), leftPos + CX + 4, by - 10, used > cap ? 0xFFFF5555 : 0xFFFFFFFF, false);
+        if (minecraft.player.isCreative()) { // 創造模式：切換到原版創造物品清單
+            boolean over = creativeBtnHas(mx, my);
+            g.fill(leftPos + CX + CW - 66, topPos + 4, leftPos + CX + CW - 4, topPos + 18, over ? 0xB0E8D060 : 0x60FFFFFF);
+            g.drawCenteredString(font, "創造物品", leftPos + CX + CW - 35, topPos + 7, over ? 0xFF101010 : 0xFFFFFFFF);
+        }
+        // 容量條（只有大逃殺有容量限制；其他模式與創造模式容量無限，不顯示）
+        if (limited()) {
+            double used = Capacity.used(minecraft.player);
+            int cap = Capacity.capacity(minecraft.player);
+            int by = topPos + H - 14;
+            g.fill(leftPos + CX + 4, by, leftPos + CX + CW - 4, by + 5, 0xFF303844);
+            g.fill(leftPos + CX + 4, by, leftPos + CX + 4 + (int) ((CW - 8) * Math.min(1.0, used / cap)), by + 5, used > cap ? 0xFFE04040 : 0xFF4CC864);
+            g.drawString(font, String.format("容量 %d／%d", (int) Math.ceil(used), cap), leftPos + CX + 4, by - 10, used > cap ? 0xFFFF5555 : 0xFFFFFFFF, false);
+        }
         g.drawString(font, "拖曳或雙擊移動　左鍵點補品／投擲物直接使用　右鍵丟棄　滾輪捲動清單　停在物品上按 6～9 放入快捷欄　背包鍵關閉", leftPos + AX, topPos + H, DIM, false);
     }
 
@@ -745,6 +761,10 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         mx = (mx - ox) / sc;
         my = (my - oy) / sc;
         if (dialogCell != null) return dialogClick(mx, my);
+        if (button == 0 && minecraft.player != null && minecraft.player.isCreative() && creativeBtnHas(mx, my)) {
+            ClientNearbyOpen.openCreative();
+            return true;
+        }
         int fi = button == 0 ? filterAt(mx, my) : -1;
         if (fi >= 0) { setFilter(fi); return true; }
         Box bx = boxAt(mx, my);

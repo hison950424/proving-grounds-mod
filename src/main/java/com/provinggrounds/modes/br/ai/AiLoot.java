@@ -686,7 +686,7 @@ final class AiLoot {
         }
         brain.lookAt(e.position().add(0, 0.2, 0));
         if (e.hasPickUpDelay()) return true;
-        SimpleContainer box = new SimpleContainer(e.getItem().copy());
+        SimpleContainer box = new SimpleContainer(com.provinggrounds.events.ManualPickup.strip(e.getItem().copy()));
         if (takeOne(box)) {
             ItemStack rest = box.getItem(0);
             self.take(e, 1);

@@ -26,22 +26,13 @@ public final class Capacity {
         return BASE + PER_LEVEL * Math.max(0, Math.min(3, backpackLevel));
     }
 
-    /** 客戶端：自己正在沒有搜刮的模式（團隊死鬥、佔點、槍王之王）。由 ClientArenaState 更新。 */
-    public static volatile boolean clientFixed;
-
-    /** 沒有搜刮的模式（團隊死鬥等）容量固定、不分背包等級；大逃殺才依背包等級。 */
-    public static boolean fixedCapacity(Player p) {
-        if (p.level().isClientSide) return clientFixed;
-        return p instanceof ServerPlayer sp && !HotbarRules.activeBr(sp);
-    }
-
     public static int capacity(Player p) {
-        return fixedCapacity(p) ? BASE : capacityFor(Backpack.level(p));
+        return capacityFor(Backpack.level(p));
     }
 
-    /** 容量規則對這個玩家生效：大逃殺與團隊模式的參賽者（HotbarRules.active）。 */
+    /** 規則對這個玩家生效（只有大逃殺參賽者）。 */
     public static boolean active(Player p) {
-        return p instanceof ServerPlayer sp && HotbarRules.active(sp);
+        return p instanceof ServerPlayer sp && HotbarRules.activeBr(sp);
     }
 
     /** 單個物品的重量。 */

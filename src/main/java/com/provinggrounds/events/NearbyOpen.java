@@ -40,7 +40,7 @@ public final class NearbyOpen {
 
     /** 回傳 true＝已處理（開畫面、觸發或提示）；false＝附近什麼都沒有，客戶端要開物品欄。 */
     public static boolean tryOpen(ServerPlayer p) {
-        if (!HotbarRules.active(p) || !(p.level() instanceof ServerLevel level)) return false; // 大逃殺與團隊模式共用同一個背包畫面
+        if (!(HotbarRules.active(p) || (p.isCreative() && !p.isSpectator())) || !(p.level() instanceof ServerLevel level)) return false; // 大逃殺、團隊模式與創造模式共用同一個背包畫面
         double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
         Vec3 eye = p.getEyePosition();
         // 準心指著的是墓碑或假箱：照舊

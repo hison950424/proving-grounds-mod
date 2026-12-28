@@ -51,7 +51,7 @@ public final class ClientGroundItems {
         Vec3 eye = p.getEyePosition(), look = p.getViewVector(1.0f), end = eye.add(look.scale(reach));
         ItemEntity best = null;
         double bestD = Double.MAX_VALUE;
-        for (ItemEntity e : mc.level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, end).inflate(1.0), e0 -> e0.isAlive() && !foreignCard(e0.getItem()))) {
+        for (ItemEntity e : mc.level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, end).inflate(1.0), e0 -> e0.isAlive() && !foreignCard(e0.getItem()) && !com.provinggrounds.events.ManualPickup.lockedStack(e0.getItem(), p.getUUID()))) {
             AABB box = e.getBoundingBox().inflate(0.45, 0.35, 0.45); // 準心看到物品任何地方都算（0.70.10）
             Optional<Vec3> hit = box.contains(eye) ? Optional.of(eye) : box.clip(eye, end);
             if (hit.isEmpty()) continue;

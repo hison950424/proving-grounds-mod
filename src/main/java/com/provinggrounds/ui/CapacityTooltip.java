@@ -19,7 +19,7 @@ public final class CapacityTooltip {
 
     @SubscribeEvent
     public static void onTooltip(ItemTooltipEvent event) {
-        if (!Backpack.clientRulesActive && !com.provinggrounds.modes.br.Capacity.clientFixed) return;
+        if (!Backpack.clientRulesActive) return;
         ItemStack s = event.getItemStack();
         if (s.isEmpty() || com.provinggrounds.modes.br.HotbarRules.isGun(s)) return;
         double w = Capacity.weightOf(s);
