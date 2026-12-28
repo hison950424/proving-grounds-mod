@@ -361,7 +361,7 @@ final class AiCombat {
             brain.select(close >= 0 ? close : bestGunSlot(dist), AiBrain.Prio.COMBAT);
         }
         ItemStack gun = self.getMainHandItem();
-        if (AiItems.isGun(gun) && AiItems.needsReload(gun) && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
+        if (AiItems.isGun(gun) && AiItems.needsReload(gun) && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self) && !swapInsteadOfReload(dist)) {
             TaczBot.reload(self);
         }
         boolean hiding = TaczBot.isReloading(self);
@@ -402,9 +402,11 @@ final class AiCombat {
      * 回傳另一把有子彈的手槍／衝鋒槍等的欄位；不需要換回傳 -1。
      */
     private int closeSidearm(AiSenses.Contact c, double dist) {
-        if (dist > swapRange(c)) return -1;
+        boolean crit = critical();
+        if (!crit && dist > swapRange(c)) return -1; // 非常危險時不看距離：換彈要好幾秒，先切到另一把有子彈的
         ItemStack held = self.getMainHandItem();
         if (AiItems.isGun(held) && TaczBot.loaded(held) > 0 && !TaczBot.isReloading(self)) return -1;
+        if (crit) return alternativeLoaded(dist);
         int best = -1;
         int bestRank = Integer.MAX_VALUE;
         for (int slot : new int[] { HotbarRules.PISTOL, HotbarRules.LARGE_A, HotbarRules.LARGE_B }) {
@@ -419,6 +421,45 @@ final class AiCombat {
             }
         }
         return best;
+    }
+
+    /**
+     * 非常危險（第 11 批）：血量低於撤退線，或最近被打中而且血量低於進攻線。
+     * 這時手上的槍打空，切到另一把有子彈的槍的優先序高於換彈（換彈要好幾秒，等於當靶）。
+     */
+    boolean critical() {
+        float ratio = self.getHealth() / self.getMaxHealth();
+        return ratio < AiConfig.retreatRatio() || (brain.lastEnemyHit >= 0 && brain.now - brain.lastEnemyHit < 60 && ratio < AiConfig.pushRatio());
+    }
+
+    /** 除了手上這把，第 1、2 格與手槍格裡有子彈的槍（爆破武器不算）；依距離挑最合用的，沒有回傳 -1。 */
+    private int alternativeLoaded(double dist) {
+        int best = -1;
+        double bestScore = Double.MAX_VALUE;
+        for (int slot : new int[] { HotbarRules.PISTOL, HotbarRules.LARGE_A, HotbarRules.LARGE_B }) {
+            ItemStack gun = self.getInventory().getItem(slot);
+            if (slot == self.getInventory().selected || !AiItems.isGun(gun) || TaczBot.loaded(gun) == 0) continue;
+            String type = AiItems.gunType(gun);
+            if (type.equals("rpg")) continue;
+            double score = rangeScore(gun, type, dist);
+            if (score < bestScore) {
+                bestScore = score;
+                best = slot;
+            }
+        }
+        return best;
+    }
+
+    /** 非常危險、手上的槍打空而且另一把有子彈：改切槍，呼叫端不要換彈。回傳 true＝已切（或這 tick 正在切）。 */
+    private boolean swapInsteadOfReload(double dist) {
+        if (!critical()) return false;
+        ItemStack held = self.getMainHandItem();
+        if (!AiItems.isGun(held) || TaczBot.loaded(held) > 0) return false;
+        int alt = alternativeLoaded(dist);
+        if (alt < 0) return false;
+        brain.micro.note("危急切槍");
+        brain.select(alt, AiBrain.Prio.COMBAT);
+        return true;
     }
 
     /** 打空時多近要改用副武器。 */
@@ -487,8 +528,8 @@ final class AiCombat {
         boolean reloading = TaczBot.isReloading(self);
         if (wasReloading && !reloading) nextCoverSearch = 0; // 換好了：馬上重新找掩體、探頭
         wasReloading = reloading;
-        if (TaczBot.loaded(gun) == 0 && !reloading && AiItems.reserve(self, gun) > 0) {
-            TaczBot.reload(self); // 打空的瞬間就換彈，同時往掩體撤
+        if (TaczBot.loaded(gun) == 0 && !reloading && AiItems.reserve(self, gun) > 0 && !swapInsteadOfReload(dist)) {
+            TaczBot.reload(self); // 打空的瞬間就換彈，同時往掩體撤（非常危險且另一把有子彈時改切槍）
             stance = Stance.APPROACH;
             if (coverPos == null) nextCoverSearch = 0;
         }
@@ -838,7 +879,7 @@ final class AiCombat {
             case HIDE -> {
                 brain.wantCrouch = true;
                 if (horizontalSqr(cover) > 0.5) brain.walkTo(cover, 0.4);
-                if (AiItems.isGun(gun) && AiItems.needsReload(gun) && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
+                if (AiItems.isGun(gun) && AiItems.needsReload(gun) && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self) && !swapInsteadOfReload(15)) {
                     TaczBot.reload(self);
                 }
                 if (now >= stanceUntil && !TaczBot.isReloading(self) && !empty) {
@@ -1096,7 +1137,7 @@ final class AiCombat {
         int slot = bestGunSlot(Math.min(dist, 15));
         if (slot >= 0) brain.select(slot, AiBrain.Prio.COMBAT);
         ItemStack gun = self.getMainHandItem();
-        if (AiItems.isGun(gun) && AiItems.needsReload(gun) && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self)) {
+        if (AiItems.isGun(gun) && AiItems.needsReload(gun) && AiItems.reserve(self, gun) > 0 && !TaczBot.isReloading(self) && !swapInsteadOfReload(dist)) {
             TaczBot.reload(self);
         }
         Vec3 goal = estimate;
@@ -1288,7 +1329,7 @@ final class AiCombat {
         if (!TaczBot.isReloading(self) || !AiItems.isGun(self.getMainHandItem())) brain.select(slot, AiBrain.Prio.COMBAT);
         ItemStack gun = self.getMainHandItem();
         if (!AiItems.isGun(gun)) return;
-        if (TaczBot.loaded(gun) == 0 && !TaczBot.isReloading(self) && AiItems.reserve(self, gun) > 0) TaczBot.reload(self);
+        if (TaczBot.loaded(gun) == 0 && !TaczBot.isReloading(self) && AiItems.reserve(self, gun) > 0 && !swapInsteadOfReload(dist)) TaczBot.reload(self);
         // 看不到人時不可以往推算出來的精準位置打：只能朝「最後看到的位置」補幾發（躲進掩體後 1.5 秒內，間隔 5 tick），
         // 隊友分享或大概位置的情報完全不開槍（修正：躲在掩體後仍被精準射擊）
         if (!c.visible) {

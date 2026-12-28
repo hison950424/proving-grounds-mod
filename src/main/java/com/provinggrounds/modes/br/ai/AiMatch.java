@@ -20,17 +20,21 @@ import java.util.UUID;
  */
 final class AiMatch {
 
-    enum Kind { NONE, BR, ARENA }
+    enum Kind { NONE, BR, ARENA, VENUE }
 
     private AiMatch() {}
 
     static Kind kind() {
         if (BattleRoyaleMode.get().isRunning()) return Kind.BR;
-        return ArenaManager.isRunning() ? Kind.ARENA : Kind.NONE;
+        if (ArenaManager.isRunning()) return Kind.ARENA;
+        return AiVenue.active() ? Kind.VENUE : Kind.NONE;
     }
 
-    /** 目前是團隊模式（死鬥、佔點…）的比賽。 */
-    static boolean arena() { return kind() == Kind.ARENA; }
+    /**
+     * 目前是「不是大逃殺」的比賽：團隊模式（死鬥、佔點…）或大廳的迷你死鬥。
+     * 大逃殺獨有的行為（搜刮、圈、祭壇…）一律用它排除；迷你死鬥沒有 ArenaMode（{@link #arenaMode()} 為 null）。
+     */
+    static boolean arena() { Kind k = kind(); return k == Kind.ARENA || k == Kind.VENUE; }
 
     @Nullable
     static ArenaMode arenaMode() { return ArenaManager.current(); }
@@ -40,6 +44,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().isInPlay();
             case ARENA -> !ArenaManager.current().isEnding();
+            case VENUE -> AiVenue.humansPresent(); // 場地裡沒有真人就讓 AI 待命
             case NONE -> false;
         };
     }
@@ -48,6 +53,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().isParticipant(id);
             case ARENA -> ArenaManager.current().isParticipant(id);
+            case VENUE -> AiVenue.inDeathmatch(id);
             case NONE -> false;
         };
     }
@@ -57,6 +63,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().isAliveParticipant(id);
             case ARENA -> ArenaManager.current().isFighting(id);
+            case VENUE -> AiVenue.fighting(id);
             case NONE -> false;
         };
     }
@@ -65,6 +72,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().isDowned(id);
             case ARENA -> ArenaManager.isDowned(id);
+            case VENUE -> false; // 迷你死鬥沒有倒地
             case NONE -> false;
         };
     }
@@ -74,6 +82,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().isProtected(id);
             case ARENA -> ArenaManager.current().isProtected(id);
+            case VENUE -> false;
             case NONE -> false;
         };
     }
@@ -89,6 +98,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().currentGameId();
             case ARENA -> ArenaManager.current().matchId();
+            case VENUE -> AiVenue.epoch();
             case NONE -> 0;
         };
     }
@@ -100,7 +110,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().reviveTargetOf(helper);
             case ARENA -> ArenaManager.current().downedEnabled ? ArenaManager.current().downed.reviveTargetOf(helper) : null;
-            case NONE -> null;
+            case VENUE, NONE -> null;
         };
     }
 
@@ -108,7 +118,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().isBeingRevived(id);
             case ARENA -> ArenaManager.current().downedEnabled && ArenaManager.current().downed.isBeingRevived(id);
-            case NONE -> false;
+            case VENUE, NONE -> false;
         };
     }
 
@@ -116,7 +126,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().reviveTicksLeft(downed);
             case ARENA -> ArenaManager.current().downed.reviveTicksLeft(downed);
-            case NONE -> 0;
+            case VENUE, NONE -> 0;
         };
     }
 
@@ -128,7 +138,7 @@ final class AiMatch {
         return switch (kind()) {
             case BR -> BattleRoyaleMode.get().startReviveByKey(helper, looked, false);
             case ARENA -> ArenaManager.startReviveByKey(helper, looked);
-            case NONE -> false;
+            case VENUE, NONE -> false;
         };
     }
 
@@ -139,7 +149,7 @@ final class AiMatch {
             case ARENA -> {
                 if (ArenaManager.current().downedEnabled) ArenaManager.current().downed.cancelIntent(p.getUUID());
             }
-            case NONE -> { }
+            case VENUE, NONE -> { }
         }
     }
 

@@ -122,6 +122,33 @@ public final class VenueCombat {
         if (event.getSource().getEntity() instanceof ServerPlayer k && k != p) { // 第 8 批：擊殺者每把槍補一份備彈（不再直接補滿彈匣）
             com.provinggrounds.modes.arena.AmmoReserve.add(k);
         }
+        if (p instanceof com.provinggrounds.modes.br.ai.AiPlayer && com.provinggrounds.modes.br.ai.AiVenue.isMember(p.getUUID())) {
+            // 迷你死鬥 AI：每隻各自隨機死 2～4 次換一組槍；換的時候直接改寫要還原的配裝，重生後新槍＋一份備彈
+            if (com.provinggrounds.modes.br.ai.AiManager.deathRollDue(p.getUUID())) {
+                com.provinggrounds.modes.br.ai.AiManager.rollLoadout(p);
+                swapGuns(items, p);
+                SWAPPED.add(p.getUUID());
+            }
+            event.setCanceled(true);
+            com.provinggrounds.modes.br.ai.AiVenue.revive(p); // AI 沒有客戶端按不了重生：就地復活並走真人同一套重生流程
+        }
+    }
+
+    /** 迷你死鬥 AI 剛換了一組槍：重生還原配裝後要把舊槍的備彈清掉重發。 */
+    private static final Set<UUID> SWAPPED = new HashSet<>();
+
+    /** 把要還原的配裝裡的槍與配件換成這位 AI 剛抽到的一大一小（刀、其他物品不動）。 */
+    private static void swapGuns(List<ItemStack> items, ServerPlayer p) {
+        for (int i = 0; i < items.size(); i++) {
+            ItemStack s = items.get(i);
+            if (com.provinggrounds.compat.GunCompat.gunId(s) != null || com.provinggrounds.compat.GunCompat.isAttachment(s)) items.set(i, ItemStack.EMPTY);
+        }
+        var l = com.provinggrounds.modes.arena.GunLoadouts.get(p);
+        var arsenal = com.provinggrounds.modes.arena.GunLoadouts.ARSENAL;
+        if (items.size() > 1) {
+            items.set(com.provinggrounds.modes.br.HotbarRules.LARGE_A, arsenal.build(l, l.large, true));
+            items.set(com.provinggrounds.modes.br.HotbarRules.LARGE_B, arsenal.build(l, l.small, true));
+        }
     }
 
     /** 迷你死鬥：取消所有回血（原版飽食回血、再生效果、模組回血都走 heal）；補血包用 setHealth 不受影響。離開後自然恢復。 */
@@ -316,6 +343,7 @@ public final class VenueCombat {
         if (items == null || event.isEndConquered() || !inDeathmatch(p)) return;
         for (int i = 0; i < items.size() && i < p.getInventory().getContainerSize(); i++) p.getInventory().setItem(i, items.get(i));
         if (!p.isCreative()) equipArmor(p); // 全新一套（用現在的等級），護盾全滿
+        if (SWAPPED.remove(p.getUUID())) com.provinggrounds.modes.arena.AmmoReserve.reset(p); // 換了新槍：舊槍的備彈清掉，下面補新槍的一份
         com.provinggrounds.modes.arena.AmmoReserve.add(p); // 死亡重生補一份備彈
         p.clearFire();
         p.inventoryMenu.broadcastChanges();
@@ -342,7 +370,7 @@ public final class VenueCombat {
         if (want) keepKnifeSlot(p);
         else if (specialGiven) stripMdmSpecial(p);
         if (want) enforceTwoGuns(p);
-        if (want) com.provinggrounds.modes.arena.AmmoReserve.tick(p, false); // 有限備彈：新槍發一份、收掉創造彈藥箱
+        if (want) com.provinggrounds.modes.arena.AmmoReserve.tick(p, p instanceof com.provinggrounds.modes.br.ai.AiPlayer); // 有限備彈：新槍發一份、收掉創造彈藥箱（AI 歸零就補一份）
         if (!want && free(p)) com.provinggrounds.core.MatchArmor.clear(p, true); // 離開（或團隊死鬥結束）：只收走模式發的護甲；對局中的人不碰
         else if (!p.isCreative() && IMMEDIATE.contains(p.getUUID())) com.provinggrounds.core.MatchArmor.enforce(p, appliedArmor(p));
         if (want && IMMEDIATE.add(p.getUUID())) {
@@ -494,5 +522,6 @@ public final class VenueCombat {
         ARMOR_APPLIED.remove(event.getEntity().getUUID());
         if (event.getEntity() instanceof ServerPlayer sp) hideSoloName(sp, false);
         LOADOUT.remove(event.getEntity().getUUID());
+        SWAPPED.remove(event.getEntity().getUUID());
     }
 }

@@ -727,6 +727,10 @@ public final class DomMode extends ArenaMode {
         return out;
     }
 
+    /** AI 每隻各自隨機死 2～4 次換一組槍；新配法在下一個準備階段由 ensureGuns 發出（本回合不動）。 */
+    @Override
+    protected boolean aiRollsLoadout() { return true; }
+
     /** AI 準備階段：照 DomAiShop 一次買一件，沒事做就按準備；來不及（鎖定前）直接視為已準備，不拖慢開局。 */
     @Override
     public void aiPrepare(ServerPlayer ai) {

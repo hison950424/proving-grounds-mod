@@ -82,7 +82,7 @@ class AiDifficultyTest {
             new ArenaManager.Settings(100, 10, 1000, 1, false, 2), new int[] { 1, 2, 3, 4, 5, 6, 7 }, "default", 0, true, 2,
             List.of(new LobbyStatePacket.AiEntry(UUID.randomUUID(), "AI01", 1000, -1),
                 new LobbyStatePacket.AiEntry(UUID.randomUUID(), "AI02", 0, Tier.NIGHTMARE.ordinal())),
-            List.of(new LobbyStatePacket.Entry(UUID.randomUUID(), "真人", 1, true, false, false, true, 0, false)), Tier.STRONG.ordinal(), 1, true, 3);
+            List.of(new LobbyStatePacket.Entry(UUID.randomUUID(), "真人", 1, true, false, false, true, 0, false)), Tier.STRONG.ordinal(), 1, true, 3, 5);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         p.encode(buf);
         LobbyStatePacket q = LobbyStatePacket.decode(buf);
@@ -92,5 +92,6 @@ class AiDifficultyTest {
         assertEquals(p.aiTier(), q.aiTier());
         assertEquals(p.arena(), q.arena());
         assertEquals(p.minidmArmor(), q.minidmArmor());
+        assertEquals(5, q.minidmAi());
     }
 }

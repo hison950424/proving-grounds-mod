@@ -65,6 +65,7 @@ public final class AiManager {
             try {
                 AiPlayer p = spawn(server, e, false);
                 rollLoadout(p);
+                resetDeathRoll(e.id());
                 out.add(p);
             } catch (RuntimeException ex) {
                 ProvingGroundsMod.LOGGER.error("Failed to spawn AI {}", e.name(), ex);
@@ -94,6 +95,67 @@ public final class AiManager {
         com.provinggrounds.modes.arena.GunLoadouts.set(ai, l);
     }
 
+    /** 每位 AI 還要死幾次才換一次槍（各自隨機 2～4 次；團隊死鬥、佔點、迷你死鬥共用）。 */
+    private static final Map<UUID, Integer> DEATH_ROLL = new java.util.HashMap<>();
+
+    /** 重抽「死幾次後換槍」的次數（生成時、換槍後呼叫）。 */
+    static void resetDeathRoll(UUID id) {
+        DEATH_ROLL.put(id, 2 + java.util.concurrent.ThreadLocalRandom.current().nextInt(3));
+    }
+
+    /** 這位 AI 又死了一次：到了該換槍的次數就回傳 true（並重抽下一輪的次數）；不是 AI 一律 false。 */
+    public static boolean deathRollDue(UUID id) {
+        if (!ACTIVE.containsKey(id)) return false;
+        int left = DEATH_ROLL.getOrDefault(id, 2 + java.util.concurrent.ThreadLocalRandom.current().nextInt(3)) - 1;
+        if (left > 0) {
+            DEATH_ROLL.put(id, left);
+            return false;
+        }
+        resetDeathRoll(id);
+        return true;
+    }
+
+    /** 把 GunLoadouts 裡這位 AI 的配槍（一大一小）做成實體槍放進第 1、2 格（迷你死鬥用；團隊模式由各模式自己發）。 */
+    public static void giveRolledGuns(ServerPlayer ai) {
+        com.provinggrounds.modes.arena.GunLoadout l = com.provinggrounds.modes.arena.GunLoadouts.get(ai);
+        var arsenal = com.provinggrounds.modes.arena.GunLoadouts.ARSENAL;
+        var inv = ai.getInventory();
+        inv.setItem(com.provinggrounds.modes.br.HotbarRules.LARGE_A, arsenal.build(l, l.large, true));
+        inv.setItem(com.provinggrounds.modes.br.HotbarRules.LARGE_B, arsenal.build(l, l.small, true));
+    }
+
+    /** 迷你死鬥：生成一位孤狼 AI（不分隊、不加進大廳名單）。位置與裝備由 AiVenue 處理。 */
+    static AiPlayer spawnVenue(MinecraftServer server, String name, UUID id) {
+        return spawn(server, new AiRoster.Entry(id, name, 0), false);
+    }
+
+    /** 單獨移除一位 AI（迷你死鬥調整人數）。 */
+    static void despawnOne(MinecraftServer server, UUID id) {
+        AiPlayer p = ACTIVE.remove(id);
+        AiVenue.forget(id);
+        if (p != null) release(server, p);
+    }
+
+    /** 移除所有迷你死鬥 AI（正式遊戲開始、沒有真人）；不動別的 AI。 */
+    static void despawnVenue(MinecraftServer server) {
+        for (AiPlayer p : new ArrayList<>(ACTIVE.values())) {
+            if (!AiVenue.isMember(p.getUUID())) continue;
+            ACTIVE.remove(p.getUUID());
+            release(server, p);
+        }
+        LobbyManager.get().broadcast();
+    }
+
+    private static void release(MinecraftServer server, AiPlayer p) {
+        DEATH_ROLL.remove(p.getUUID());
+        AiDifficultyResolver.clearOverride(p.getUUID());
+        p.getInventory().clearContent();
+        TeamManager.get().unassign(p);
+        com.provinggrounds.core.EvoShieldSystem.resetPlayer(p.getUUID());
+        com.provinggrounds.venue.VenueManager.leave(p);
+        if (server.getPlayerList().getPlayer(p.getUUID()) == p) server.getPlayerList().remove(p);
+    }
+
     private static AiPlayer spawn(MinecraftServer server, AiRoster.Entry e) {
         return spawn(server, e, true);
     }
@@ -121,6 +183,8 @@ public final class AiManager {
 
     private static void despawn(MinecraftServer server) {
         AiReactionHelper.clearAll();
+        AiVenue.forgetAll();
+        DEATH_ROLL.clear();
         if (ACTIVE.isEmpty()) return;
         List<AiPlayer> list = new ArrayList<>(ACTIVE.values());
         ACTIVE.clear();
@@ -145,7 +209,13 @@ public final class AiManager {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         boolean arena = com.provinggrounds.modes.arena.ArenaManager.isRunning();
         if (!br.isRunning() && !arena) {
+            if (AiVenue.active()) { // 迷你死鬥 AI：沒有真人在線就收掉，其餘照舊留在場上
+                if (!anyHumanOnline(server)) AiVenue.removeAll(server);
+                return;
+            }
             despawnAll(server); // 保險：比賽已經結束
+        } else if (AiVenue.active()) {
+            AiVenue.removeAll(server); // 正式遊戲開始：迷你死鬥 AI 一律收掉
         } else if (!anyHumanOnline(server)) {
             ProvingGroundsMod.LOGGER.info("No human players online; stopping the AI match.");
             if (arena) com.provinggrounds.modes.arena.ArenaManager.forceStop();

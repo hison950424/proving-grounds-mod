@@ -89,7 +89,8 @@ public final class LobbyManager {
         SET_AI_TIER_ONE,    // 管理員：單一 AI 強度（target = AI；arg -1 跟隨全場，其餘同上）
         SET_MINIDM_ARMOR,   // 管理員：迷你死鬥全員護甲等級（arg 0 無甲、1 白、2 藍、3 紫、4 紅）
         SET_TDM_ARMOR,      // 管理員：團隊死鬥全員護甲等級（arg 同上）
-        SET_MINIDM_SPECIAL  // 管理員：迷你死鬥特殊道具掉落開（arg 1）／關（arg 0）；與 /pg minidm_special 同一個設定
+        SET_MINIDM_SPECIAL, // 管理員：迷你死鬥特殊道具掉落開（arg 1）／關（arg 0）；與 /pg minidm_special 同一個設定
+        SET_MINIDM_AI       // 管理員：迷你死鬥 AI 人數（arg = 想要的總人數，0 全部移除）
     }
 
     /** 團隊模式可選場地（id, 名稱），第一個固定是設定檔的經典場地，其餘依 id 排序；客戶端以相同順序顯示。 */
@@ -238,7 +239,7 @@ public final class LobbyManager {
     public static List<ServerPlayer> participants(MinecraftServer server) {
         List<ServerPlayer> list = new ArrayList<>();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (!isSpectator(p)) list.add(p);
+            if (!isSpectator(p) && !com.provinggrounds.modes.br.ai.AiVenue.isMember(p.getUUID())) list.add(p); // 迷你死鬥 AI 不是參賽者
         }
         return list;
     }
@@ -411,6 +412,13 @@ public final class LobbyManager {
             if (arg < 0 || arg > 4) return;
             PGConfig.SERVER.venueArmor.set(arg);
             PGConfig.SERVER.venueArmor.save();
+            broadcast();
+            return;
+        }
+        if (action == Action.SET_MINIDM_AI) { // 同上：管理員任何時候都能調（新增只限沒有對局時，由 AiVenue 檢查）
+            if (!op) { deny(sender, "只有管理員能設定迷你死鬥 AI。"); return; }
+            String err = com.provinggrounds.modes.br.ai.AiVenue.setCount(server, arg);
+            if (err != null) deny(sender, err);
             broadcast();
             return;
         }
@@ -937,6 +945,7 @@ public final class LobbyManager {
     public LobbyStatePacket buildPacket(MinecraftServer server) {
         List<LobbyStatePacket.Entry> players = new ArrayList<>();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (com.provinggrounds.modes.br.ai.AiVenue.isMember(p.getUUID())) continue; // 迷你死鬥 AI 不列在大廳玩家清單
             TeamManager.Team t = TeamManager.get().getTeam(p).orElse(null);
             players.add(new LobbyStatePacket.Entry(p.getUUID(), p.getGameProfile().getName(),
                 t == null ? -1 : t.id, ready.contains(p.getUUID()), isSpectator(p), isJoinPending(p), p.hasPermissions(2),
@@ -959,6 +968,6 @@ public final class LobbyManager {
             gameMode.ordinal(), arenaSettings(), customCircle(shownPreset, mapRadius(server, map)),
             com.provinggrounds.modes.arena.ArenaMapRegistry.get(server).activeId(), rankQueue.ordinal(),
             aiEnabled, aiSquadSize, ais, players, (isCompetitiveLobby() ? AiDifficultyResolver.Tier.NIGHTMARE : AiDifficultyResolver.global()).ordinal(), comp ? 3 : PGConfig.SERVER.brTimeOfDay.get(), minidmSpecialOn(),
-            com.provinggrounds.venue.VenueCombat.armorLevel());
+            com.provinggrounds.venue.VenueCombat.armorLevel(), com.provinggrounds.modes.br.ai.AiVenue.count());
     }
 }

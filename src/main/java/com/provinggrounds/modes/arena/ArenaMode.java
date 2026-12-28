@@ -860,6 +860,10 @@ public abstract class ArenaMode {
         ArenaPlayer v = players.get(victim.getUUID());
         if (v == null || endTicks >= 0) return;
         v.deaths++;
+        if (aiRollsLoadout() && com.provinggrounds.modes.br.ai.AiManager.deathRollDue(victim.getUUID())) {
+            // AI 沒有選槍畫面：每隻各自隨機死 2～4 次才換一組配槍（團隊死鬥重生時套用；佔點下一個準備階段 ensureGuns 套用）
+            com.provinggrounds.modes.br.ai.AiManager.rollLoadout(victim);
+        }
         v.deathPos = victim.position();
         v.campTicks = 0;
         int lostStreak = v.streak;
@@ -964,9 +968,6 @@ public abstract class ArenaMode {
         assistLog.clear(p.getUUID());
         p.setGameMode(GameType.ADVENTURE);
         teleport(p, spawnOf(ap));
-        if (aiRollsLoadout() && com.provinggrounds.modes.br.ai.AiManager.get(p.getUUID()) != null) {
-            com.provinggrounds.modes.br.ai.AiManager.rollLoadout(p); // AI 沒有選槍畫面：每次重生換一組隨機配槍
-        }
         if (!kitWipesAmmo()) AmmoReserve.add(p); // 死亡重生補一份備彈（整套換新的模式由 prepare 重發）
         prepare(p, ap, false);
         ap.respawnKitTicks = 10;
@@ -1075,7 +1076,7 @@ public abstract class ArenaMode {
     /** 準備階段 AI 要做的事（買東西、按準備）；開局後每 10 tick 呼叫一次，只在需要的階段動作。 */
     public void aiPrepare(ServerPlayer ai) {}
 
-    /** AI 這場配槍：開局與每次重生前換一組隨機的（走真人同一份規則，只用槍包裡有的槍與配件）。 */
+    /** AI 這場配槍：開局抽一組，之後每隻 AI 各自隨機死 2～4 次才重抽（走真人同一份規則，只用槍包裡有的槍與配件）。 */
     protected boolean aiRollsLoadout() { return false; }
 
     /** 這個模式要不要讓 AI 在重生、準備時重抽配槍。 */

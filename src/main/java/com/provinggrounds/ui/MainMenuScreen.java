@@ -454,7 +454,14 @@ public class MainMenuScreen extends Screen {
     private int miniDmRows(int sx, int y, int sw, @Nullable LobbyStatePacket lobby) {
         boolean md = lobby != null && lobby.minidmSpecial();
         y = choice(sx, y, sw, "迷你死鬥道具", md ? "開" : "關", OFF_ON, md ? 1 : 0, true, i -> send(LobbyManager.Action.SET_MINIDM_SPECIAL, i));
-        return armorRow(sx, y, sw, "迷你死鬥護甲", lobby == null ? 0 : lobby.minidmArmor(), true, LobbyManager.Action.SET_MINIDM_ARMOR);
+        y = armorRow(sx, y, sw, "迷你死鬥護甲", lobby == null ? 0 : lobby.minidmArmor(), true, LobbyManager.Action.SET_MINIDM_ARMOR);
+        int ai = lobby == null ? 0 : lobby.minidmAi();
+        List<String> counts = new java.util.ArrayList<>();
+        counts.add("關");
+        int max = Math.min(16, com.provinggrounds.modes.br.ai.AiRoster.maxAi());
+        for (int i = 1; i <= max; i++) counts.add(i + " 位");
+        int cur = Math.max(0, Math.min(counts.size() - 1, ai));
+        return choice(sx, y, sw, "迷你死鬥 AI", counts.get(cur), counts, cur, true, i -> send(LobbyManager.Action.SET_MINIDM_AI, i));
     }
 
     private int armorRow(int sx, int y, int sw, String label, int level, boolean editable, LobbyManager.Action action) {

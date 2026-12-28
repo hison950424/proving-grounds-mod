@@ -76,7 +76,7 @@ final class AiArena {
     /** 團隊死鬥：往場中央、敵方一側巡戰。回傳 true＝這 tick 在走路。 */
     boolean tickRoam() {
         ArenaMode mode = AiMatch.arenaMode();
-        if (mode == null) return false;
+        if (mode == null) return AiMatch.kind() == AiMatch.Kind.VENUE && tickVenueRoam();
         int team = mode.sideOf(self.getUUID());
         if (team == 0) return false;
         if (roam != null && (brain.now > roamUntil || brain.nav.failed()
@@ -89,6 +89,39 @@ final class AiArena {
         brain.state = "巡戰";
         brain.travelFlat(roam, 3);
         return true;
+    }
+
+    /** 迷你死鬥：在場地範圍內隨機換點巡走（不讀敵人座標；只用場地自己的座標與自己附近的地面）。 */
+    private boolean tickVenueRoam() {
+        if (roam != null && (brain.now > roamUntil || brain.nav.failed() || roam.distanceToSqr(self.position()) < 9)) roam = null;
+        if (roam == null) {
+            roam = pickVenueRoam();
+            roamUntil = brain.now + 400;
+            if (roam == null) return false;
+        }
+        brain.state = "巡戰";
+        brain.travelFlat(roam, 2.5);
+        return true;
+    }
+
+    /** 從自己附近挑一個站得住的點，而且離場地座標不超過 24 格（VenueCombat 超過 30 格會把人當成離開場地）。 */
+    @Nullable
+    private Vec3 pickVenueRoam() {
+        com.provinggrounds.venue.Venue v = AiVenue.venue();
+        if (v == null) return null;
+        var rnd = self.getRandom();
+        for (int tries = 0; tries < 8; tries++) {
+            Vec3 base = rnd.nextInt(3) == 0 ? v.points().get(rnd.nextInt(v.points().size())) : self.position();
+            double x = base.x + (rnd.nextDouble() * 2 - 1) * 18, z = base.z + (rnd.nextDouble() * 2 - 1) * 18;
+            BlockPos ground = AiNavigator.standPos(self.serverLevel(), x, base.y, z);
+            if (ground == null) continue;
+            Vec3 at = Vec3.atBottomCenterOf(ground);
+            boolean inside = false;
+            for (Vec3 pt : v.points()) if (Math.hypot(pt.x - at.x, pt.z - at.z) <= 24 && Math.abs(pt.y - at.y) <= 12) { inside = true; break; }
+            if (!inside || brain.board.banned(ground, brain.now) || at.distanceToSqr(self.position()) < 36) continue;
+            return at;
+        }
+        return null;
     }
 
     @Nullable

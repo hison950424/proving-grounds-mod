@@ -39,6 +39,7 @@
 
 - AI 與比賽模式：AI 問比賽狀況走 `AiMatch`（不直接問 `BattleRoyaleMode`）；新模式讓 AI 參戰的步驟見 CLAUDE.md §3「AI 加入團隊模式」。
 - **競技模式（第 6 批）**：判斷「現在是不是競技」一律問 `core/CompetitiveRules.active()`（不要自己比對模式）；新模式要有競技就在 `ArenaManager.start` 傳 competitive、`ArenaMode` 覆寫 `rankTrack`／`watchingDead`／`mateWatchable`，大廳加進 `isCompetitiveLobby`。競技不留特殊道具、AI 固定惡夢、人數必須相同；排位數值只在 `RankSystem`（`calculateDuel`）。統計鍵：`tdm_ranked`／`dom_ranked`／`br_ranked_<排位>`。「娛樂」已改稱「一般」，新文字不要再用娛樂。
+- **迷你死鬥 AI 與 AI 換槍（第 11 批）**：迷你死鬥 AI 的名單與生成只在 `AiVenue`（不是大廳 `AiRoster`，也不算參賽者，`LobbyManager.participants` 會排除）；AI 問比賽狀況仍走 `AiMatch`（`Kind.VENUE`）。`AiMatch.arena()` 的意思是「不是大逃殺」，新增只給團隊模式的行為要用 `arenaMode() != null` 判斷。AI 死 2～4 次才換槍一律問 `AiManager.deathRollDue`（新模式要讓 AI 換槍就在死亡處呼叫，換成功用 `rollLoadout`）。AI「非常危險」的判定只在 `AiCombat.critical`。
 
 ## 4. 使用者長期規則
 - **TACZ 相容**：不得破壞 TACZ 本身的槍械行為；槍的資料、動畫、彈道只透過 `compat/` 存取；槍包資料不改。
