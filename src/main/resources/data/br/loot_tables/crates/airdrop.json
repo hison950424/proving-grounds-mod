@@ -1160,7 +1160,7 @@
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{AttachmentId:\\\"tacz:ammo_mod_fmj\\\"}"
+              "tag": "{AttachmentId:\"tacz:ammo_mod_fmj\"}"
             }
           ]
         },
@@ -1171,7 +1171,7 @@
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{AttachmentId:\\\"tacz:ammo_mod_hp\\\"}"
+              "tag": "{AttachmentId:\"tacz:ammo_mod_hp\"}"
             }
           ]
         },
@@ -1182,7 +1182,7 @@
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{AttachmentId:\\\"tacz:ammo_mod_i\\\"}"
+              "tag": "{AttachmentId:\"tacz:ammo_mod_i\"}"
             }
           ]
         },
@@ -1193,7 +1193,7 @@
           "functions": [
             {
               "function": "minecraft:set_nbt",
-              "tag": "{AttachmentId:\\\"tacz:ammo_mod_slug\\\"}"
+              "tag": "{AttachmentId:\"tacz:ammo_mod_slug\"}"
             }
           ]
         }

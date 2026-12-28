@@ -970,8 +970,9 @@ public abstract class ArenaMode {
         if (!kitWipesAmmo()) AmmoReserve.add(p); // 死亡重生補一份備彈（整套換新的模式由 prepare 重發）
         prepare(p, ap, false);
         ap.respawnKitTicks = 10;
-        // 團隊死鬥：死亡後重生固定給予 1 個特殊道具（身上已有就不給；擊殺進度保留，不歸零）
+        // 團隊死鬥：死亡後重生固定給予 1 個特殊道具（身上已有就不給），充能進度歸零（第 9 批）
         if (kind() == GameManager.GameMode.TDM && com.provinggrounds.special.SpecialConfig.enabledSafe()) {
+            ap.tdmSpecialHalfCharges = 0;
             com.provinggrounds.special.DomGear.giveRandom(p, "死亡重生補給");
         }
         int protect = cfg.spawnProtect.get();

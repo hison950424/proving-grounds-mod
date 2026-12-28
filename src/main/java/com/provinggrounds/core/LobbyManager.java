@@ -406,7 +406,7 @@ public final class LobbyManager {
             broadcast();
             return;
         }
-        if (action == Action.SET_MINIDM_ARMOR) { // 同上：任何時候都能改，場內的人半秒內換裝
+        if (action == Action.SET_MINIDM_ARMOR) { // 同上：任何時候都能改，場內的人要死亡重生或重新進場才換成新等級
             if (!op) { deny(sender, "只有管理員能設定迷你死鬥護甲。"); return; }
             if (arg < 0 || arg > 4) return;
             PGConfig.SERVER.venueArmor.set(arg);
@@ -950,7 +950,8 @@ public final class LobbyManager {
         int map = resolveMapId(server);
         boolean comp = isCompetitiveBrLobby();
         CirclePreset shownPreset = comp ? CirclePreset.SLOW : preset;
-        boolean shownSpecial = com.provinggrounds.special.SpecialConfig.enabledSafe(); // 競技對局進行中會是 false；大廳畫面的「競技鎖定」由客戶端依玩法判斷
+        boolean shownSpecial = com.provinggrounds.special.SpecialConfig.enabledSafe()
+            || (com.provinggrounds.modes.arena.ArenaManager.current() instanceof com.provinggrounds.modes.arena.GkMode gk && !gk.isEnding()); // 槍王之王有特殊道具階段，整場都畫特殊道具欄； // 競技對局進行中會是 false；大廳畫面的「競技鎖定」由客戶端依玩法判斷
         int shownBoom = comp ? com.provinggrounds.core.BlockProtection.BOOM_ALL : com.provinggrounds.core.BlockProtection.explosionMode();
         return new LobbyStatePacket(GameManager.get().isInLobby(), map, shownPreset.ordinal(), variant.ordinal(),
             teamMode.ordinal(), teamCount, countdownTicks < 0 ? -1 : (countdownTicks + 19) / 20, draftPhase,

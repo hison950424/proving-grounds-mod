@@ -48,6 +48,8 @@ public final class VenueCombat {
 
     /** 已經叫客戶端「死亡立刻重生」的玩家。 */
     private static final Set<UUID> IMMEDIATE = new HashSet<>();
+    /** 每個人身上目前這套護甲是哪個等級換上的：管理員中途改等級，要等這個人死亡重生或重新進場才套用。 */
+    private static final java.util.Map<UUID, Integer> ARMOR_APPLIED = new java.util.HashMap<>();
     /** 迷你死鬥死亡時的背包，重生後還原。 */
     private static final Map<UUID, List<ItemStack>> LOADOUT = new HashMap<>();
 
@@ -313,7 +315,7 @@ public final class VenueCombat {
         List<ItemStack> items = LOADOUT.remove(p.getUUID());
         if (items == null || event.isEndConquered() || !inDeathmatch(p)) return;
         for (int i = 0; i < items.size() && i < p.getInventory().getContainerSize(); i++) p.getInventory().setItem(i, items.get(i));
-        if (!p.isCreative()) com.provinggrounds.core.MatchArmor.equip(p, armorLevel()); // 全新一套，護盾全滿
+        if (!p.isCreative()) equipArmor(p); // 全新一套（用現在的等級），護盾全滿
         com.provinggrounds.modes.arena.AmmoReserve.add(p); // 死亡重生補一份備彈
         p.clearFire();
         p.inventoryMenu.broadcastChanges();
@@ -342,19 +344,30 @@ public final class VenueCombat {
         if (want) enforceTwoGuns(p);
         if (want) com.provinggrounds.modes.arena.AmmoReserve.tick(p, false); // 有限備彈：新槍發一份、收掉創造彈藥箱
         if (!want && free(p)) com.provinggrounds.core.MatchArmor.clear(p, true); // 離開（或團隊死鬥結束）：只收走模式發的護甲；對局中的人不碰
-        else if (!p.isCreative() && IMMEDIATE.contains(p.getUUID())) com.provinggrounds.core.MatchArmor.enforce(p, armorLevel());
+        else if (!p.isCreative() && IMMEDIATE.contains(p.getUUID())) com.provinggrounds.core.MatchArmor.enforce(p, appliedArmor(p));
         if (want && IMMEDIATE.add(p.getUUID())) {
-            if (!p.isCreative()) com.provinggrounds.core.MatchArmor.equip(p, armorLevel()); // 清掉原有防具，換成管理員設定的一套
+            if (!p.isCreative()) equipArmor(p); // 清掉原有防具，換成管理員設定的一套
             enforceTwoGuns(p);
             if (!p.isCreative() && countGuns(p) == 0) giveTwoRandomGuns(p);
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, 1f));
         } else if (!want && IMMEDIATE.remove(p.getUUID())) { // 離開：改回伺服器的遊戲規則
+            ARMOR_APPLIED.remove(p.getUUID());
             boolean rule = p.level().getGameRules().getBoolean(GameRules.RULE_DO_IMMEDIATE_RESPAWN);
             p.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN, rule ? 1f : 0f));
         }
     }
 
-    /** 迷你死鬥全員護甲等級（管理員在大廳選單設定，預設無甲）。 */
+    /** 換上現在設定的等級並記下來（只在進場、死亡重生時呼叫）。 */
+    private static void equipArmor(ServerPlayer p) {
+        int level = armorLevel();
+        ARMOR_APPLIED.put(p.getUUID(), level);
+        com.provinggrounds.core.MatchArmor.equip(p, level);
+    }
+
+    /** 這個人身上這套護甲的等級（沒記錄＝現在設定）。 */
+    private static int appliedArmor(ServerPlayer p) { return ARMOR_APPLIED.getOrDefault(p.getUUID(), armorLevel()); }
+
+    /** 迷你死鬥全員護甲等級（管理員在大廳選單設定，預設無甲；中途改動只對之後進場或死亡重生的人生效）。 */
     public static int armorLevel() {
         try { return com.provinggrounds.config.PGConfig.SERVER.venueArmor.get(); } catch (IllegalStateException e) { return 0; }
     }
@@ -478,6 +491,7 @@ public final class VenueCombat {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         IMMEDIATE.remove(event.getEntity().getUUID());
+        ARMOR_APPLIED.remove(event.getEntity().getUUID());
         if (event.getEntity() instanceof ServerPlayer sp) hideSoloName(sp, false);
         LOADOUT.remove(event.getEntity().getUUID());
     }

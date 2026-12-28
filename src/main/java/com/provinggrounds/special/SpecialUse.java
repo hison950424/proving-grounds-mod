@@ -147,10 +147,16 @@ public final class SpecialUse {
         return pearl != null && !pearl.isRemoved();
     }
 
+    /** 槍王之王：這位玩家的隊伍正在特殊道具階段（此階段不看大廳的特殊道具開關）。 */
+    private static boolean gkSpecialStage(ServerPlayer p) {
+        return com.provinggrounds.modes.arena.ArenaManager.current() instanceof com.provinggrounds.modes.arena.GkMode gk
+            && !gk.isEnding() && gk.inSpecialStage(p.getUUID());
+    }
+
     /** 整個特殊道具系統現在能不能用（跟拿哪一種無關）；null = 可以。 */
     @Nullable
     private static String modeBlock(ServerPlayer p) {
-        if (!SpecialConfig.enabledSafe() && !DomGear.active(p)) return "特殊道具模式已關閉"; // 佔點的整場特殊物品不受開關影響（計畫書 8）
+        if (!SpecialConfig.enabledSafe() && !DomGear.active(p) && !gkSpecialStage(p)) return "特殊道具模式已關閉"; // 佔點的整場特殊物品、槍王之王的特殊道具階段不受開關影響（計畫書 8）
         return canUseNow(p) ? null : "觀戰中不能使用特殊道具";
     }
 

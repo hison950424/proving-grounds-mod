@@ -23,7 +23,10 @@ import java.util.*;
 /**
  * 檔案: GkMode.java
  * 目的: 槍王之王（照舊版 gamemode/gk）。所有隊伍（含孤狼）都能參加，沒有商店、沒有職業。
- *   開局把九個武器類別打亂順序，每類隨機選一把（所有隊伍一樣）；每階段也先選好 6 類配件各 2 個。
+ *   開局排出 9 個階段並打亂順序（所有隊伍一樣）：手槍、衝鋒槍、散彈槍、步槍、機槍、狙擊槍、重武器、特殊道具各一階，
+ *   再從這 8 類隨機多抽一階（槍類不會抽到這場已用過的同一把；特殊道具可以重複）。沒有投擲物與近戰階。
+ *   每個槍階段也先選好 6 類配件各 2 個。特殊道具階段：不管大廳特殊道具開關，都給 1 個特殊道具與 1 把刀，
+ *   身上沒有特殊道具 3 秒後再給，丟棄即銷毀。
  *   隊伍累積擊殺「人數 × 倍率」就整隊換下一階段的武器；最後一階段完成就獲勝。
  *   重生在 126 個隨機重生點之一，血量 100；開局隨機一種防具（無／皮革／金／鐵，不會壞、脫不掉）。
  */
@@ -42,9 +45,13 @@ public final class GkMode extends ArenaMode {
     private static final String GK_OWNER_TAG = "pg_gk_owner";
 
     private final int multiplier;
-    private final List<ArenaData.GkCategory> order = new ArrayList<>();
-    private final List<ArenaData.GkEntry> weapons = new ArrayList<>();      // 每階段的武器
-    private final List<List<String>> stageAttachments = new ArrayList<>();  // 每階段的配件
+    /** 一個階段：名稱、武器（特殊道具階段＝刀）、是不是特殊道具階段、配件。 */
+    private record Stage(String name, ArenaData.GkEntry weapon, boolean special, List<String> attachments) {}
+
+    /** 打亂後的所有階段。 */
+    private final List<Stage> stageList = new ArrayList<>();
+    /** 特殊道具階段：身上沒有特殊道具已經幾秒（滿 3 秒補發一個）。 */
+    private final Map<UUID, Integer> noSpecialSeconds = new HashMap<>();
     private final Map<String, Progress> progress = new LinkedHashMap<>();
     /** 每位玩家丟在地上尚未清除的武器實體 UUID。 */
     private final Map<UUID, List<UUID>> tossedDrops = new HashMap<>();
@@ -115,9 +122,19 @@ public final class GkMode extends ArenaMode {
         for (UUID id : new ArrayList<>(tossedDrops.keySet())) discardTossedDrops(id);
         tossedDrops.clear();
         unarmedSeconds.clear();
+        noSpecialSeconds.clear();
+        for (ServerPlayer p : online()) com.provinggrounds.special.SpecialSlot.clear(p); // 特殊道具階段發的道具不帶回大廳
     }
 
-    private int stages() { return order.size(); }
+    private int stages() { return stageList.size(); }
+
+    /** 這位玩家的隊伍現在是不是在特殊道具階段（給 SpecialUse 與大廳資料用：此階段不受大廳特殊道具開關影響）。 */
+    public boolean inSpecialStage(UUID id) {
+        ArenaPlayer ap = players.get(id);
+        Progress pr = ap == null ? null : progress.get(ap.teamKey);
+        if (pr == null || stages() == 0) return false;
+        return stageList.get(safeTier(pr.stage - 1)).special();
+    }
 
     /** 階段索引一律夾在清單範圍內（清單為空回傳 0，呼叫端要先看 stages()）。 */
     private int safeTier(int tier) { return Math.max(0, Math.min(stages() - 1, tier)); }
@@ -127,8 +144,8 @@ public final class GkMode extends ArenaMode {
 
     /** 這一階的武器；做不出來就往前找上一階能用的，再不行給保底手槍。 */
     private ItemStack getWeaponForTier(int tier) {
-        for (int i = Math.min(safeTier(tier), weapons.size() - 1); i >= 0; i--) {
-            ItemStack weapon = weaponStack(weapons.get(i));
+        for (int i = Math.min(safeTier(tier), stageList.size() - 1); i >= 0; i--) {
+            ItemStack weapon = weaponStack(stageList.get(i).weapon());
             if (weapon != null && !weapon.isEmpty()) return weapon;
         }
         com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: no usable weapon for tier {}, giving fallback pistol.", tier);
@@ -210,43 +227,94 @@ public final class GkMode extends ArenaMode {
         return com.provinggrounds.compat.GunCompat.allGunIds();
     }
 
+    /** 這個分類是不是刀（近戰）分類：沒有槍、第一項是 lrtactical 近戰。 */
+    private static boolean isMeleeCategory(ArenaData.GkCategory c) {
+        if (c.takesAttachments() || c.items().isEmpty()) return false;
+        String item = c.items().get(0).item();
+        return item != null && item.startsWith("lrtactical:melee");
+    }
+
+    /** 槍類分類（有槍可抽）。 */
+    private static boolean isGunCategory(ArenaData.GkCategory c) { return c.takesAttachments(); }
+
+    /** 過濾掉 TACZ 沒有的槍（槍包沒裝或改名）：略過並寫 log，不要崩潰（計畫書 5 的 C6）。 */
+    private static List<ArenaData.GkEntry> usableEntries(ArenaData.GkCategory c, java.util.Set<String> known) {
+        List<ArenaData.GkEntry> ok = new ArrayList<>();
+        for (ArenaData.GkEntry e : c.items()) {
+            if (e.gun() != null && !known.isEmpty() && !known.contains(e.gun())) {
+                com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: unknown gun id {} in category {}, skipped.", e.gun(), c.name());
+                continue;
+            }
+            ok.add(e);
+        }
+        return ok;
+    }
+
+    private static List<String> rollAttachments(Map<String, List<String>> pools, Random rand) {
+        List<String> att = new ArrayList<>();
+        for (String type : ATTACH_TYPES) {
+            List<String> pool = pools.getOrDefault(type, List.of());
+            for (int i = 0; i < 2 && !pool.isEmpty(); i++) att.add(pool.get(rand.nextInt(pool.size())));
+        }
+        return att;
+    }
+
     @Override
     protected void onStart() {
         Random rand = new Random();
-
-        order.addAll(ArenaData.gkCategories());
-        Collections.shuffle(order, rand);
         Map<String, List<String>> pools = ArenaData.gkAttachments();
         java.util.Set<String> known = knownGuns();
-        for (ArenaData.GkCategory c : new ArrayList<>(order)) {
-            // 武器清單裡有 TACZ 沒有的槍（槍包沒裝或改名）：略過並寫 log，不要崩潰（計畫書 5 的 C6）
-            List<ArenaData.GkEntry> ok = new ArrayList<>();
-            for (ArenaData.GkEntry e : c.items()) {
-                if (e.gun() != null && !known.isEmpty() && !known.contains(e.gun())) {
-                    com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: unknown gun id {} in category {}, skipped.", e.gun(), c.name());
-                    continue;
-                }
-                ok.add(e);
-            }
+
+        // 刀：特殊道具階段用（從原「近戰」分類隨機抽一把；找不到分類就給最基本的 lrtactical 近戰）
+        List<ArenaData.GkEntry> knives = new ArrayList<>();
+        for (ArenaData.GkCategory c : ArenaData.gkCategories()) if (isMeleeCategory(c)) knives.addAll(c.items());
+        if (knives.isEmpty()) {
+            com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: no melee category in gk.json, special stage uses the default knife.");
+            knives.add(new ArenaData.GkEntry(null, "lrtactical:melee", 1));
+        }
+
+        // 槍類階段：每類一把；記下已用的槍，隨機加階段不能再抽到
+        List<Stage> base = new ArrayList<>();
+        Map<ArenaData.GkCategory, List<ArenaData.GkEntry>> usable = new LinkedHashMap<>();
+        java.util.Set<String> usedGuns = new HashSet<>();
+        for (ArenaData.GkCategory c : ArenaData.gkCategories()) {
+            if (!isGunCategory(c)) continue; // 投擲物、近戰階段已拿掉
+            List<ArenaData.GkEntry> ok = usableEntries(c, known);
             if (ok.isEmpty()) {
                 com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: category {} has no usable weapon, removed from this match.", c.name());
-                order.remove(c);
                 continue;
             }
-            weapons.add(ok.get(rand.nextInt(ok.size())));
-
-            List<String> att = new ArrayList<>();
-            if (c.takesAttachments()) {
-                for (String type : ATTACH_TYPES) {
-                    List<String> pool = pools.getOrDefault(type, List.of());
-                    for (int i = 0; i < 2 && !pool.isEmpty(); i++) att.add(pool.get(rand.nextInt(pool.size())));
-                }
-            }
-            stageAttachments.add(att);
+            usable.put(c, ok);
+            ArenaData.GkEntry pick = ok.get(rand.nextInt(ok.size()));
+            usedGuns.add(pick.gun());
+            base.add(new Stage(c.name(), pick, false, rollAttachments(pools, rand)));
         }
+        base.add(new Stage("特殊道具", knives.get(rand.nextInt(knives.size())), true, List.of()));
+        stageList.addAll(base);
+
+        // 隨機再加一階：從上面 8 類抽（特殊道具可重複；槍類要有沒用過的槍）
+        List<Object> classes = new ArrayList<>(usable.keySet());
+        classes.add("special");
+        Collections.shuffle(classes, rand);
+        for (Object cls : classes) {
+            if (cls instanceof String) {
+                stageList.add(new Stage("特殊道具", knives.get(rand.nextInt(knives.size())), true, List.of()));
+                break;
+            }
+            ArenaData.GkCategory c = (ArenaData.GkCategory) cls;
+            List<ArenaData.GkEntry> left = new ArrayList<>(usable.get(c));
+            left.removeIf(e -> usedGuns.contains(e.gun()));
+            if (left.isEmpty()) continue; // 這類沒有別把可抽，換下一類
+            ArenaData.GkEntry pick = left.get(rand.nextInt(left.size()));
+            usedGuns.add(pick.gun());
+            stageList.add(new Stage(c.name(), pick, false, rollAttachments(pools, rand)));
+            break;
+        }
+        Collections.shuffle(stageList, rand);
         armorTier = rand.nextInt(4); // 0 無、1 皮革、2 金、3 鐵
         clearFloorItems();
         clearGkFloorItems();
+        com.provinggrounds.core.LobbyManager.get().broadcast(); // 讓客戶端畫出特殊道具欄（特殊道具階段不看大廳開關）
     }
 
     /** 開局清掉槍王之王場地的地板物品：除了預設範圍，再涵蓋所有槍王重生點周圍（它們不一定在紅藍重生點附近）。 */
@@ -302,7 +370,36 @@ public final class GkMode extends ArenaMode {
             if (inv.getSelected().isEmpty()) inv.setItem(inv.selected, weapon);
             else give(p, weapon);
         }
-        if (idx < stageAttachments.size()) for (String a : stageAttachments.get(idx)) give(p, RespawnKit.parse(a));
+        if (idx < stageList.size()) {
+            for (String a : stageList.get(idx).attachments()) give(p, RespawnKit.parse(a));
+            if (stageList.get(idx).special()) {
+                noSpecialSeconds.remove(p.getUUID());
+                giveStageSpecial(p, "特殊道具階段"); // 進入階段給 1 個（身上已有就不再給）
+            } else if (!com.provinggrounds.special.SpecialConfig.enabledSafe()) {
+                com.provinggrounds.special.SpecialSlot.clear(p); // 離開特殊道具階段：開關沒開的話道具也收掉
+            }
+        }
+    }
+
+    /** 特殊道具階段發 1 個特殊道具（特殊道具欄或身上已經有就不發）。 */
+    private void giveStageSpecial(ServerPlayer p, String why) {
+        if (hasSpecial(p)) return;
+        ItemStack sp = com.provinggrounds.special.DomGear.randomArena(level);
+        if (sp.isEmpty()) return;
+        com.provinggrounds.special.SpecialSlot.set(p, sp);
+        com.provinggrounds.special.SpecialType t = com.provinggrounds.special.SpecialItem.typeOf(sp);
+        p.displayClientMessage(Component.literal(why + "：獲得 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 拿起、右鍵施放）").withStyle(ChatFormatting.GOLD), true);
+    }
+
+    /** 特殊道具欄裡有沒有東西（身上其他格的特殊道具也算）。 */
+    private static boolean hasSpecial(ServerPlayer p) {
+        if (!com.provinggrounds.special.SpecialSlot.get(p).isEmpty()) return true;
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (!s.isEmpty() && com.provinggrounds.modes.br.HotbarRules.kind(s) == com.provinggrounds.modes.br.HotbarRules.Kind.SPECIAL) return true;
+        }
+        return false;
     }
 
     private static ItemStack weaponStack(ArenaData.GkEntry e) {
@@ -318,21 +415,30 @@ public final class GkMode extends ArenaMode {
         glass.tick(level, ticks, this::restoreGlassBlock);
         for (Progress pr : new ArrayList<>(progress.values())) if (checkAdvance(pr)) return;
         if (ticks % 20 != 0) return;
-        // 每秒檢查：投擲物階段補彈、醫療包補滿、以及沒有武器 5 秒自動補發本階段武器並清除丟棄武器
+        // 每秒檢查：特殊道具階段補發道具、醫療包補滿、以及沒有武器 5 秒自動補發本階段武器並清除丟棄武器
         for (ServerPlayer p : online()) {
             ArenaPlayer ap = players.get(p.getUUID());
             if (ap == null || p.isRemoved()) continue;
             Progress pr = progress.get(ap.teamKey);
-            if (pr == null || stages() == 0 || weapons.isEmpty() || p.isSpectator() || !p.isAlive()) {
+            if (pr == null || stages() == 0 || p.isSpectator() || !p.isAlive()) {
                 unarmedSeconds.remove(p.getUUID());
+                noSpecialSeconds.remove(p.getUUID());
                 continue;
             }
-            ArenaData.GkEntry e = weapons.get(Math.min(safeTier(pr.stage - 1), weapons.size() - 1));
-            if (e.gun() == null && e.item() != null && com.provinggrounds.modes.br.RespawnKit.parse(e.item()).is(com.provinggrounds.modes.br.HotbarRules.THROWABLE)) {
-                ItemStack t = RespawnKit.parse(e.item());
-                if (!t.isEmpty() && count(p, t) == 0) give(p, t);
-                unarmedSeconds.remove(p.getUUID());
+            Stage stage = stageList.get(safeTier(pr.stage - 1));
+            ArenaData.GkEntry e = stage.weapon();
+            // 特殊道具階段：身上沒有特殊道具滿 3 秒就再給一個
+            if (stage.special()) {
+                if (hasSpecial(p)) {
+                    noSpecialSeconds.remove(p.getUUID());
+                } else if (noSpecialSeconds.merge(p.getUUID(), 1, Integer::sum) >= 3) {
+                    noSpecialSeconds.remove(p.getUUID());
+                    giveStageSpecial(p, "補發特殊道具");
+                }
             } else {
+                noSpecialSeconds.remove(p.getUUID());
+            }
+            {
                 // 本階段物品解析失敗時，改用實際發出的保底武器來判斷，否則每 5 秒會重發一次
                 ItemStack expected = e.gun() != null || e.item() == null ? ItemStack.EMPTY : RespawnKit.parse(e.item());
                 if (e.gun() == null && expected.isEmpty()) expected = getWeaponForTier(pr.stage - 1);
@@ -377,11 +483,12 @@ public final class GkMode extends ArenaMode {
             return true;
         }
         pr.stage++;
-        String cat = order.get(safeTier(pr.stage - 1)).name();
+        String cat = stageList.get(safeTier(pr.stage - 1)).name();
         for (ServerPlayer p : new ArrayList<>(online())) {
             ArenaPlayer ap = players.get(p.getUUID());
             if (ap == null || p.isRemoved() || !ap.teamKey.equals(pr.key)) continue;
             unarmedSeconds.remove(p.getUUID());
+            noSpecialSeconds.remove(p.getUUID());
             discardTossedDrops(p.getUUID());
             giveStage(p, ap);
             p.playNotifySound(SoundEvents.PLAYER_LEVELUP, net.minecraft.sounds.SoundSource.MASTER, 1f, 1.2f);
@@ -421,7 +528,7 @@ public final class GkMode extends ArenaMode {
     }
 
     private ScoreLine line(Progress pr) {
-        String cat = stages() == 0 ? "" : order.get(safeTier(pr.stage - 1)).name();
+        String cat = stages() == 0 ? "" : stageList.get(safeTier(pr.stage - 1)).name();
         return new ScoreLine(pr.color, pr.label, pr.stage, stages(), cat + " " + pr.kills + "/" + needed(pr));
     }
 
@@ -430,8 +537,8 @@ public final class GkMode extends ArenaMode {
         Progress pr = progress.get(viewer.teamKey);
         if (pr == null || stages() == 0) return "";
         int stage = Math.max(1, Math.min(stages(), pr.stage));
-        String next = stage < stages() ? "　下一階段：" + order.get(stage).name() : "　最後一階段！";
-        return "第 " + stage + "／" + stages() + " 階段：" + order.get(stage - 1).name() + "　擊殺 " + pr.kills + "/" + needed(pr) + next;
+        String next = stage < stages() ? "　下一階段：" + stageList.get(stage).name() : "　最後一階段！";
+        return "第 " + stage + "／" + stages() + " 階段：" + stageList.get(stage - 1).name() + "　擊殺 " + pr.kills + "/" + needed(pr) + next;
     }
 
     @Override
