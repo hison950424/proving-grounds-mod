@@ -132,6 +132,22 @@ public class PGCommand {
                     .then(Commands.argument("player", EntityArgument.player())
                         .executes(ctx -> showRank(ctx.getSource(), EntityArgument.getPlayer(ctx, "player")))))
 
+                // 管理員：不用打一場就能看經驗動畫（只播給自己看，不改經驗；先後兩個數字是累計經驗）
+                .then(Commands.literal("xp").requires(OP)
+                    .then(Commands.literal("preview")
+                        .then(Commands.argument("before", com.mojang.brigadier.arguments.LongArgumentType.longArg(0, 9_999_999L))
+                            .then(Commands.argument("after", com.mojang.brigadier.arguments.LongArgumentType.longArg(0, 9_999_999L))
+                                .executes(ctx -> {
+                                    long b = com.mojang.brigadier.arguments.LongArgumentType.getLong(ctx, "before");
+                                    long a = Math.max(b, com.mojang.brigadier.arguments.LongArgumentType.getLong(ctx, "after"));
+                                    int endLevel = PlayerDataManager.levelFor(a), startLevel = Math.max(PlayerDataManager.levelFor(b), endLevel - 23);
+                                    long[] thr = new long[endLevel - startLevel + 2];
+                                    for (int i = 0; i < thr.length; i++) thr[i] = PlayerDataManager.levelStartXp(startLevel + i);
+                                    com.provinggrounds.network.PGNetwork.sendTo(ctx.getSource().getPlayerOrException(),
+                                        new com.provinggrounds.network.XpResultPacket("動畫預覽", b, a, startLevel, thr));
+                                    return 1;
+                                })))))
+
                 // 管理員：不用真的解鎖就能看成就通知（只跳給自己看，不改進度與經驗；第 35 批）
                 .then(Commands.literal("achievement").requires(OP)
                     .then(Commands.literal("preview")

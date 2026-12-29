@@ -2533,6 +2533,9 @@ public class BattleRoyaleMode {
                         .withStyle(rd.delta() >= 0 ? ChatFormatting.GOLD : ChatFormatting.RED));
                 }
             }
+            // 本場經驗動畫（要在上面排位動畫的封包之後送，客戶端會等排位動畫播完才播）
+            ServerPlayer xpPlayer = player(part.id);
+            if (xpPlayer != null && part.stats.xp > 0) com.provinggrounds.network.XpResultPacket.send(xpPlayer, "對局經驗", part.stats.xp);
             rows.add(new com.provinggrounds.modes.br.MatchResult.Row(part.id, part.name,
                 team == TeamManager.Team.SOLO ? "孤狼" : team.displayName, colorOf(part.id), place, winner, player(part.id) == null,
                 s.kills, s.assists, Math.round(s.damage), s.aliveTicks / 20, s.revives, s.altarRevives, s.xp, key, rpDelta != null, rpDelta == null ? 0 : rpDelta, s.knockAssists));

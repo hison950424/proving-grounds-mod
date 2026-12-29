@@ -172,8 +172,10 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue xpKill;
     public final ForgeConfigSpec.IntValue xpAssist;
     public final ForgeConfigSpec.DoubleValue xpCompetitiveMultiplier;
+    /** 團隊死鬥、佔點的對局經驗（結算時一次發；競技再乘 xpCompetitiveMultiplier）。 */
+    public final ForgeConfigSpec.IntValue xpArenaKill, xpArenaAssist, xpArenaWin, xpArenaDraw;
     public final ForgeConfigSpec.IntValue levelBaseXp;
-    public final ForgeConfigSpec.IntValue levelStepXp;
+    public final ForgeConfigSpec.IntValue levelStepXp, levelGrowXp;
 
     // ── TDM ──────────────────────────────────────────────────────────────────
     public final ForgeConfigSpec.IntValue tdmKillsToWin;
@@ -769,10 +771,16 @@ public class PGConfig {
         xpAssist = builder.comment("助攻 XP").defineInRange("xp_assist", 5, 0, 10000);
         xpCompetitiveMultiplier = builder.comment("競技模式 XP 倍率（四捨五入為整數；使用者定案 2 倍，舊鍵 xp_competitive_multiplier 已淘汰）")
             .defineInRange("xp_competitive_multiplier_v2", 2.0, 1.0, 10.0);
+        xpArenaKill = builder.comment("團隊死鬥／佔點：每個擊殺 XP（結算時發；重生制、擊殺數多，所以比大逃殺低）").defineInRange("xp_arena_kill_v1", 3, 0, 10000);
+        xpArenaAssist = builder.comment("團隊死鬥／佔點：每個擊殺助攻 XP").defineInRange("xp_arena_assist_v1", 1, 0, 10000);
+        xpArenaWin = builder.comment("團隊死鬥／佔點：勝利 XP").defineInRange("xp_arena_win_v1", 30, 0, 10000);
+        xpArenaDraw = builder.comment("團隊死鬥／佔點：平手 XP").defineInRange("xp_arena_draw_v1", 10, 0, 10000);
         levelBaseXp = builder.comment("升到 Lv2 所需累計 XP")
             .defineInRange("level_base_xp", 100, 1, 1000000);
-        levelStepXp = builder.comment("之後每級多需要的累計 XP（Lv N 門檻 = base + step × (N−2)）")
+        levelStepXp = builder.comment("Lv2→Lv3 需要的 XP；之後每級再多 level_growth_xp_v1（遞增曲線）")
             .defineInRange("level_step_xp", 50, 1, 1000000);
+        levelGrowXp = builder.comment("之後每升一級，升下一級所需 XP 多出的量（Lv N 門檻 = base + step×k + grow×k×(k−1)/2，k = N−2；0＝每級固定）")
+            .defineInRange("level_growth_xp_v1", 5, 0, 100000);
         builder.pop();
 
         builder.push("tdm");

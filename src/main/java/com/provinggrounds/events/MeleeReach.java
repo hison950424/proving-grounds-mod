@@ -27,9 +27,18 @@ public final class MeleeReach {
 
     private MeleeReach() {}
 
+    /**
+     * 這次傷害是不是拿刀直接打的。特殊道具的傷害也是「玩家直接攻擊」類型（來源實體與直接實體都是使用者），
+     * 但包了 {@link com.provinggrounds.achieve.AttackDamage}；那不是刀，不可套用刀的距離上限與傷害數值
+     * （否則手上拿刀時，自己放的道具打不到 2 格外的人，打到也被改成刀的傷害）。
+     */
+    private static boolean isKnifeBlow(net.minecraft.world.damagesource.DamageSource src, ServerPlayer attacker) {
+        return !(src instanceof com.provinggrounds.achieve.AttackDamage) && src.getDirectEntity() == attacker;
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onAttack(LivingAttackEvent event) {
-        if (!(event.getSource().getEntity() instanceof ServerPlayer attacker) || event.getSource().getDirectEntity() != attacker) return;
+        if (!(event.getSource().getEntity() instanceof ServerPlayer attacker) || !isKnifeBlow(event.getSource(), attacker)) return;
         if (!attacker.getMainHandItem().is(GunCompat.MELEE)) return;
         double reach;
         try { reach = PGConfig.SERVER.meleeReach.get(); } catch (IllegalStateException e) { return; }
@@ -39,7 +48,7 @@ public final class MeleeReach {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
-        if (!(event.getSource().getEntity() instanceof ServerPlayer attacker) || event.getSource().getDirectEntity() != attacker) return;
+        if (!(event.getSource().getEntity() instanceof ServerPlayer attacker) || !isKnifeBlow(event.getSource(), attacker)) return;
         if (!attacker.getMainHandItem().is(GunCompat.MELEE)) return;
         try {
             boolean heavy = event.getAmount() >= 100f; // 右鍵重擊是左鍵的 10 倍

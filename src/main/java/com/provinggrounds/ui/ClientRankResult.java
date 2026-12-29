@@ -65,15 +65,29 @@ public final class ClientRankResult {
 
     /** 動畫播放中：把這件事留到播完再做並回傳 true；沒在播回傳 false（呼叫端自己立刻做）。 */
     public static boolean defer(Runnable r) {
-        if (line == null) return false;
+        if (line == null && !ClientXpResult.playing()) return false; // 排位與經驗兩段動畫都算
         after = r;
         return true;
     }
 
-    /** 取消動畫與等著開的畫面（新的一場開始、登出）。 */
+    /**
+     * 排位動畫結束（或沒有）、經驗動畫也結束後，把排隊等著開的畫面開出來。
+     * 回傳 false＝還不能開（正在打字等聊天關掉），呼叫端下個 tick 再試；沒有排隊的東西回傳 true。
+     */
+    public static boolean flush(Minecraft mc) {
+        if (after == null) return true;
+        if (mc.screen != null) return false;
+        Runnable r = after;
+        after = null;
+        r.run();
+        return true;
+    }
+
+    /** 取消動畫與等著開的畫面（新的一場開始、登出）；經驗動畫一併取消。 */
     public static void clear() {
         line = null;
         after = null;
+        ClientXpResult.clear();
     }
 
     private static boolean paused(Minecraft mc) {
@@ -88,11 +102,9 @@ public final class ClientRankResult {
         ticks++;
         double t = ticks / 20.0;
         if (t >= line.end()) {
-            // 正在打字就等聊天關掉，不要搶走輸入框
-            if (after != null && mc.screen != null) return;
-            Runnable r = after;
-            clear();
-            if (r != null) r.run();
+            // 後面還有經驗動畫就交給它（它播完才開排隊的畫面）；否則正在打字就等聊天關掉，不要搶走輸入框
+            if (!ClientXpResult.playing() && !flush(mc)) return;
+            line = null;
             return;
         }
         sounds(mc, line.at(t));

@@ -50,7 +50,7 @@ public final class ClientAchievementToast {
     @SubscribeEvent
     public static void onTick(TickEvent.ClientTickEvent e) {
         Minecraft mc = Minecraft.getInstance();
-        if (e.phase != TickEvent.Phase.END || QUEUE.isEmpty() || mc.player == null || mc.isPaused() || ClientRankResult.playing()) return;
+        if (e.phase != TickEvent.Phase.END || QUEUE.isEmpty() || mc.player == null || mc.isPaused() || ClientRankResult.playing() || ClientXpResult.playing()) return;
         if (ticks == 0) {
             boolean big = QUEUE.peek().tier().xp() >= 800;
             mc.getSoundManager().play(SimpleSoundInstance.forUI(big ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.PLAYER_LEVELUP, big ? 1f : 1.3f, 0.5f));
@@ -64,7 +64,7 @@ public final class ClientAchievementToast {
     @SubscribeEvent
     public static void onHud(RenderGuiEvent.Post e) {
         Minecraft mc = Minecraft.getInstance();
-        if (QUEUE.isEmpty() || ticks == 0 || mc.player == null || mc.options.hideGui || ClientRankResult.playing()) return;
+        if (QUEUE.isEmpty() || ticks == 0 || mc.player == null || mc.options.hideGui || ClientRankResult.playing() || ClientXpResult.playing()) return;
         GuiGraphics g = e.getGuiGraphics();
         int w = e.getWindow().getGuiScaledWidth(), h = e.getWindow().getGuiScaledHeight();
         if (!HudLayout.push(g, HudLayout.El.ACHIEVEMENT, w, h)) return;

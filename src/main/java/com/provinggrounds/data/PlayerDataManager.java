@@ -60,21 +60,30 @@ public class PlayerDataManager {
      * 升級時通知玩家。回傳實際增加的 XP。
      */
     public int addXp(ServerPlayer player, int baseXp, boolean competitive) {
-        int gained = competitive
-            ? (int) Math.round(baseXp * PGConfig.SERVER.xpCompetitiveMultiplier.get())
-            : baseXp;
+        // 對局中不跳升級訊息（留到結算的經驗動畫）
+        return addXp(player, baseXp, competitive, !com.provinggrounds.core.GameManager.get().isInGame());
+    }
+
+    /** announce＝false 時升級不發聊天訊息（結算的經驗動畫會顯示升級）。 */
+    public int addXp(ServerPlayer player, int baseXp, boolean competitive, boolean announce) {
+        int gained = scaledXp(baseXp, competitive);
         PlayerStats s = getStats(player);
         int before = levelFor(s.xp);
         s.xp += gained;
         int after = levelFor(s.xp);
         markDirty();
         if (after > before) {
-            player.sendSystemMessage(Component.literal("▲ 升級！等級 " + before + " → " + after)
+            if (announce) player.sendSystemMessage(Component.literal("▲ 升級！等級 " + before + " → " + after)
                 .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
             com.provinggrounds.modes.br.StatsBoard.sendPersonal(player);
             com.provinggrounds.modes.br.StatsBoard.onStatsChanged();
         }
         return gained;
+    }
+
+    /** 套用競技倍率後實際會加的 XP（競技四捨五入為整數）。 */
+    public static int scaledXp(int baseXp, boolean competitive) {
+        return competitive ? (int) Math.round(baseXp * PGConfig.SERVER.xpCompetitiveMultiplier.get()) : baseXp;
     }
 
     /** 成就經驗，本人不在線上時用（結算當下離線）：只加數字，不通知。 */
@@ -195,16 +204,41 @@ public class PlayerDataManager {
     /** 依累計 XP 計算等級。 */
     public static int levelFor(long xp) {
         long base = PGConfig.SERVER.levelBaseXp.get();
-        long step = PGConfig.SERVER.levelStepXp.get();
         if (xp < base) return 1;
-        return (int) (2 + (xp - base) / step);
+        return levelFor(xp, base, PGConfig.SERVER.levelStepXp.get(), PGConfig.SERVER.levelGrowXp.get());
+    }
+
+    /**
+     * 遞增曲線（純計算，有單測）：升到 Lv2 要 base；Lv N→N+1 要 step + grow×(N−2)（Lv2→3 要 step，之後每級多 grow）。
+     * 所以 Lv N（N≥2）的門檻 = base + step×k + grow×k×(k−1)/2，k = N−2。
+     */
+    public static int levelFor(long xp, long base, long step, long grow) {
+        if (xp < base) return 1;
+        long k = 0;
+        if (grow <= 0) k = (xp - base) / step;
+        else {
+            // 解 grow/2·k² + (step − grow/2)·k ≤ xp − base，先用公式估再微調
+            double a = grow / 2.0, b = step - grow / 2.0, c = xp - base;
+            k = (long) Math.floor((-b + Math.sqrt(b * b + 4 * a * c)) / (2 * a));
+            while (k > 0 && thresholdAt(k, base, step, grow) > xp) k--;
+            while (thresholdAt(k + 1, base, step, grow) <= xp) k++;
+        }
+        return (int) (2 + k);
+    }
+
+    private static long thresholdAt(long k, long base, long step, long grow) {
+        return base + step * k + grow * k * (k - 1) / 2;
+    }
+
+    /** 達到 level 這一級所需的累計 XP（Lv1＝0）。結算動畫用它畫每一級的讀條範圍。 */
+    public static long levelStartXp(int level) {
+        return level <= 1 ? 0 : xpForNextLevel(level - 1);
     }
 
     /** 升到 level+1 所需的累計 XP。 */
     public static long xpForNextLevel(int level) {
         long base = PGConfig.SERVER.levelBaseXp.get();
-        long step = PGConfig.SERVER.levelStepXp.get();
-        return base + step * (level - 1L);
+        return thresholdAt(Math.max(0, level - 1L), base, PGConfig.SERVER.levelStepXp.get(), PGConfig.SERVER.levelGrowXp.get());
     }
 
     // ── 資料 ─────────────────────────────────────────────────────────────────

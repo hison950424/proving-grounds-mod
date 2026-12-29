@@ -1370,6 +1370,7 @@ public abstract class ArenaMode {
             settleRanked(winners);
         }
         noteAchievements(winners);
+        awardMatchXp(winners); // 一定要在 settleRanked 之後：客戶端先播排位動畫、再播經驗動畫
         com.provinggrounds.modes.br.StatsBoard.onStatsChanged();
         for (ServerPlayer p : online()) {
             p.setInvulnerable(true);
@@ -1377,6 +1378,33 @@ public abstract class ArenaMode {
             p.setCamera(p);
         }
         ProvingGroundsMod.LOGGER.info("Arena {} ended: {}", kind(), headline.getString());
+    }
+
+    /**
+     * 對局經驗（只有團隊死鬥與佔點；槍王之王沒有）：擊殺、擊殺助攻、勝負，結算時一次發，競技乘 {@code xp_competitive_multiplier_v2}。
+     * AI 不記；競技中途退出的人（算敗場）不發。離線的人只加數字不通知。結算後送經驗動畫封包（排位動畫之後播）。
+     */
+    private void awardMatchXp(Set<UUID> winners) {
+        GameManager.GameMode k = kind();
+        if (k != GameManager.GameMode.TDM && k != GameManager.GameMode.DOM) return;
+        var c = PGConfig.SERVER;
+        boolean draw = winners.isEmpty();
+        PlayerDataManager data = PlayerDataManager.get();
+        for (ArenaPlayer ap : players.values()) {
+            if (com.provinggrounds.modes.br.ai.AiIds.isAi(ap.id) || quit(ap)) continue;
+            int base = ap.kills * c.xpArenaKill.get() + ap.assists * c.xpArenaAssist.get()
+                + (winners.contains(ap.id) ? c.xpArenaWin.get() : draw ? c.xpArenaDraw.get() : 0);
+            if (base <= 0) continue;
+            ServerPlayer sp = server.getPlayerList().getPlayer(ap.id);
+            if (sp == null) {
+                data.addXpOffline(ap.id, PlayerDataManager.scaledXp(base, competitive));
+                continue;
+            }
+            int gained = data.addXp(sp, base, competitive, false); // 升級由經驗動畫顯示
+            sp.sendSystemMessage(Component.literal("[對局經驗] +" + gained + " XP（擊殺 " + ap.kills + "、助攻 " + ap.assists
+                + (winners.contains(ap.id) ? "、勝利" : draw ? "、平手" : "") + (competitive ? "，競技加成" : "") + "）").withStyle(ChatFormatting.YELLOW));
+            com.provinggrounds.network.XpResultPacket.send(sp, "對局經驗", gained);
+        }
     }
 
     private void noteAchievements(Set<UUID> winners) {
