@@ -44,6 +44,7 @@
 
 - **大地圖標點與隊友列（第 13 批）**：地圖標點（`core/MapMarks`）一律畫在 `MapRender.drawMarkers0` 最底層；隊友血量護甲走 `TeamStatusPacket`→`ui/ClientTeamStatus`，位置用 `HudLayout.El.TEAM_STATUS`、顯示項目用客戶端設定 `team_hud_*`。新增 HUD 元件：加 `HudLayout.El`、`HudEditScreen.sample` 與 HUD 的 push／pop。
 - **AI 指揮輪盤（第 14 批，團隊死鬥與佔點）**：X 短按標點、長按輪盤（`ui/CommandWheelScreen`，目標＝準心；`ClientPing` 只在 `ClientCommandState.canCommand()` 時分流）。伺服器 `modes/arena/CommandControl`：開局 `onStart` 把各隊 AI 輪流分給真人（`ORIGINAL`）、`ownerOf`（佔點指揮官陣亡由最近活真人接手，團隊死鬥回 null＝AI 自主）、`orderOf` 只認指令發出者等於目前擁有者的指令，`DomMode.startRound` 清指令；`Type` 順序是網路編號，不可改。AI 端 `modes/br/ai/AiOrders` 掛在 `AiBrain.goals` 第一項（`arenaOnly`），所以戰鬥與緊急戰術自然優先；有指令時 `doGoal` 不吃 40 tick 目標鎖；做不到一律 `CommandControl.report` 回報後放棄；投擲用 `AiCombat.orderedThrow`（回 null＝已開始、`THROW_BUSY`＝稍後重試、其他字串＝原因）。封包 `CommandPacket`／`CommandTransferPacket`／`CommandStatePacket`（連線版本 m27）；團隊模式隊友列沿用 `TeamStatusPacket`（`cmd` 欄），場地大地圖用 N 鍵。AI 強度預設「每個 AI 單獨設定」：`AiDifficultyResolver.perAi`／`lobbyCode`（0＝單獨）。尚未支援：迷你死鬥 AI、槍王之王。
+- **地圖水系、植被與野外場景（第 16 批）**：細節與檔案對照在 CLAUDE.md §3「大逃殺地圖地形、水系與野外植被」。慣例：①規劃新放置物（建築、祭壇、掩體、微據點）判斷水邊一律用 `Plan.wetAt／wetNear`，不要只比 `waterLevel`；②`BRHydrology`、`BRVegetation` 是純函式（只看預設與種子，可單測，不碰 Minecraft 方塊），改規則要連同 `BRHydrologyTest`、`BRVegetationTest`、`BRRoadGradeTest` 一起看，並用 `PG_MAP_PREVIEW=1` 看俯視圖；③改地形或佈局規則要升 `BRMapLayout.LAYOUT_VERSION`；④生成器改動要用暫時的測試世界實際生成驗證（改 `run/server.properties` 的 `level-name` 與用 rcon 下 `pg map generate <預設>`，做完還原並刪掉暫時世界）。
 
 ## 4. 使用者長期規則
 - **TACZ 相容**：不得破壞 TACZ 本身的槍械行為；槍的資料、動畫、彈道只透過 `compat/` 存取；槍包資料不改。

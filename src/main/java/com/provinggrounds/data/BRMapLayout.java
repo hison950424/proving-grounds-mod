@@ -417,6 +417,7 @@ public final class BRMapLayout {
 
         // 山脊與岩壁（第 16 批）：稜線雜訊分兩段陡升，遠離城區才長；各主題高度不同
         double dDist = nearestDistrictDist(preset, relX, relZ);
+        double roadCalm = smoothstep01((mainRoadDist(preset, relX, relZ) - 3.0) / 18.0);
         double ridgeAmp = switch (th) {
             case ARCTIC -> 19.0;
             case IMPERIAL -> 17.0;
@@ -433,8 +434,12 @@ public final class BRMapLayout {
             double ridge = 1.0 - Math.abs(2.0 * rn - 1.0);
             double v = 0.55 * smoothstep01((ridge - 0.30) / 0.14) + 0.45 * smoothstep01((ridge - 0.62) / 0.14);
             double away = smoothstep01((dDist - 60.0) / 55.0);
-            hill += ridgeAmp * mask * v * away;
+            hill += ridgeAmp * mask * v * away * roadCalm;
         }
+        // 零星的土丘與窪地（第 16 批）：只取低頻雜訊兩端的極值，其餘地方保持平緩留給對槍；離城區 40 格以上才出現
+        double nn = BRMapPresets.noise2D(relX * 0.04 + 61.0, relZ * 0.04 - 17.0, s ^ 0x9D1L) - 0.5;
+        double moundHollow = smoothstep01((Math.abs(nn) - 0.24) / 0.1) * Math.signum(nn);
+        hill += moundHollow * 3.2 * smoothstep01((dDist - 40.0) / 40.0) * roadCalm;
         // 城區所在的緩丘：聚落蓋在近水平的高地上，水系自然繞開
         for (DistrictDef d : preset.districts()) {
             double dist = Math.hypot(d.relX() - relX, d.relZ() - relZ);
@@ -1092,6 +1097,34 @@ public final class BRMapLayout {
         return false;
     }
 
+    private static final java.util.Map<String, List<RoadSeg>> ROAD_CACHE = new java.util.LinkedHashMap<String, List<RoadSeg>>(8, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, List<RoadSeg>> eldest) {
+            return size() > 6;
+        }
+    };
+
+    /** 主幹道（相對座標）的快取：山脊與土丘要在路邊收斂，baseHeight 每格都問，不能每次重算。 */
+    private static synchronized List<RoadSeg> roadsCached(Preset preset) {
+        String key = preset.key() + ":" + preset.seed() + ":" + preset.turn();
+        List<RoadSeg> r = ROAD_CACHE.get(key);
+        if (r == null) {
+            r = buildMainRoads(preset, 0, 0);
+            ROAD_CACHE.put(key, r);
+        }
+        return r;
+    }
+
+    /** 到最近主幹道外緣的距離（路上為 0）；用來讓山脊、土丘在道路兩旁收斂，路面才不會被崖壁切斷。 */
+    static double mainRoadDist(Preset preset, double rx, double rz) {
+        double best = Double.MAX_VALUE;
+        for (RoadSeg r : roadsCached(preset)) {
+            double d = pointToSegmentDist(rx + 0.5, rz + 0.5, r.x0() + 0.5, r.z0() + 0.5, r.x1() + 0.5, r.z1() + 0.5) - r.halfWidth();
+            if (d < best) best = d;
+        }
+        return Math.max(0.0, best);
+    }
+
     /** 主幹道（只看預設，不看地形）；水系規劃時用來避開與道路平行的河段。 */
     static List<RoadSeg> mainRoads(Preset preset, int cx, int cz) {
         return buildMainRoads(preset, cx, cz);
@@ -1241,6 +1274,11 @@ public final class BRMapLayout {
     /** 祭壇廣場要離開水面、道路、建築與聚落；已經有微據點時（只搬祭壇）也不能動到它的地面。 */
     private static boolean altarFits(Preset preset, int x, int z, Plan terrain) {
         if (terrain.surfaceY(x, z) <= preset.waterLevel() + 1 || terrain.wetNear(x, z, 14) || terrain.roadDistance(x, z) < 8.0) return false;
+        for (int dx = -8; dx <= 8; dx += 4) { // 細河可能從 4 個方向取樣點之間穿過去，廣場範圍內再逐點確認
+            for (int dz = -8; dz <= 8; dz += 4) {
+                if (terrain.wetAt(x + dx, z + dz)) return false;
+            }
+        }
         if (pointHitsAnyBuilding(x, z, 9, terrain.buildings, terrain.smallBuildings)) return false;
         for (DistrictBox d : terrain.districts) {
             if (x >= d.minX() - 6 && x <= d.maxX() + 6 && z >= d.minZ() - 6 && z <= d.maxZ() + 6) return false;

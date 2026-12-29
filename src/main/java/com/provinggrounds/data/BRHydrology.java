@@ -146,6 +146,7 @@ final class BRHydrology {
             }
         }
 
+        double[] hr = h0.clone(); // 真實高度（沒有下面只給水系規劃看的墊高）
         // 只給水系規劃看的墊高：城區（含整平外緣）與主幹道讓河繞開，不會穿過去或沿著道路跑
         double[] est = new double[preset.districts().size()];
         for (int k = 0; k < est.length; k++) est[k] = townRadius(preset.districts().get(k));
@@ -222,7 +223,7 @@ final class BRHydrology {
             if (parent[c] >= 0) acc[parent[c]] += acc[c];
         }
 
-        findLakes(h0, hf);
+        findLakes(h0, hf, hr);
         buildRivers(hf, order, oc, h0);
         scatterPonds();
         countConflicts();
@@ -232,7 +233,7 @@ final class BRHydrology {
      * 填窪深度夠的連通區域就是湖候選；只留體積最大的幾個（數量隨半徑），其餘淺窪地不積水。
      * 水面＝出水口高度；太大的湖把水面壓低（變成沒有出水口的內陸湖）。
      */
-    private void findLakes(double[] h0, double[] hf) {
+    private void findLakes(double[] h0, double[] hf, double[] hr) {
         int total = n * n;
         double areaCap = Math.PI * radius * (double) radius * 0.03 / (CELL * CELL);
         int[] comp = new int[total];
@@ -288,6 +289,22 @@ final class BRHydrology {
             double minHf = Double.MAX_VALUE;
             for (int u : cells) minHf = Math.min(minHf, hf[u]);
             int level = (int) Math.floor(minHf + 1e-6);
+            // 規劃用的 hf 含道路墊高，真實的最低湖岸可能比它低；水面不能比真實湖岸高太多，否則周圍要築出一圈高堤擋水
+            boolean[] inLake = new boolean[total];
+            for (int u : cells) inLake[u] = true;
+            double rimMin = Double.MAX_VALUE;
+            for (int u : cells) {
+                int ui = u % n, uj = u / n;
+                int[][] d4 = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+                for (int[] d : d4) {
+                    int ni = ui + d[0], nj = uj + d[1];
+                    if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+                    int v = idx(ni, nj);
+                    if (!inLake[v]) rimMin = Math.min(rimMin, hr[v]);
+                }
+            }
+            // 岸邊本來就有約 2 格填窪深度的緩坡，所以允許高出最低真實湖岸 2 格，只修掉道路墊高（最多 3 格）造成的高堤
+            if (rimMin < Double.MAX_VALUE) level = Math.min(level, (int) Math.floor(rimMin + 1e-6) + 2);
             if (cnt > areaCap) {
                 double[] hs = new double[cnt];
                 for (int k = 0; k < cnt; k++) hs[k] = h0[cells.get(k)];
@@ -296,7 +313,7 @@ final class BRHydrology {
                 level = Math.min(level, (int) Math.floor(hs[Math.min(keep, cnt - 1)]));
             }
             for (int u : cells) {
-                if (h0[u] < level - 0.4) {
+                if (hr[u] < level - 0.4) {
                     lakeLvl[u] = level;
                     lakeCells++;
                 }

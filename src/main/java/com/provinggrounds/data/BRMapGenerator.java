@@ -97,6 +97,7 @@ public final class BRMapGenerator {
         int doneChunks;
         final List<BRMapLayout.ClearArea> clearBoxes;
         int clearBoxIdx;
+        int replantIdx;
         int clearColIdx;
         int clearedCols;
         int totalClearCols;
@@ -516,6 +517,10 @@ public final class BRMapGenerator {
             }
         }
         if (job.clearBoxIdx >= job.clearBoxes.size()) {
+            if (job.replantIdx < job.clearBoxes.size()) {
+                replantBox(job, job.clearBoxes.get(job.replantIdx++)); // 一個 tick 補一個範圍，避免卡頓
+                return false;
+            }
             job.phase = Phase.MAJOR_BUILDINGS;
             say(job.src, String.format("[#%d %s] 舊區域清除完畢，開始重新生成【%s】…",
                 job.mapId, job.preset.displayName(), layerMaskLabel(job.layerMask)), ChatFormatting.GRAY);
@@ -686,6 +691,17 @@ public final class BRMapGenerator {
             top = sill ? Blocks.GRAVEL.defaultBlockState() : naturalTopBlock(biome, sy, wx, wz, seed);
             sub = naturalSubBlock(biome);
             deep = naturalDeepBlock(biome, sy);
+            if (!sill) {
+                // 陡坡與崖壁露出岩石（不是整面泥土草皮）：落差越大越確定
+                int d1 = Math.max(Math.max(Math.abs(plan.surfaceY(wx + 1, wz) - sy), Math.abs(plan.surfaceY(wx - 1, wz) - sy)),
+                    Math.max(Math.abs(plan.surfaceY(wx, wz + 1) - sy), Math.abs(plan.surfaceY(wx, wz - 1) - sy)));
+                if (d1 >= 2 || d1 == 1 && BRMapPresets.hash01(wx, wz, seed ^ 0x5C1L) < 0.12) {
+                    BlockState rock = rockBlock(biome, wx, wz, seed);
+                    top = rock;
+                    sub = rock;
+                    deep = rock;
+                }
+            }
         }
         return new ColSpec(sy, wt, top, sub, deep, deckY, rail);
     }
@@ -911,6 +927,157 @@ public final class BRMapGenerator {
         return true;
     }
 
+    // ── 野外植被 ────────────────────────────────────────────────────────
+
+    private static BlockState matState(BRVegetation.Cell cell) {
+        BRVegetation.Mat m = cell.mat();
+        return switch (m) {
+            case FARMLAND -> Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmBlock.MOISTURE, 7);
+            case DIRT_PATH -> Blocks.DIRT_PATH.defaultBlockState();
+            case COARSE_DIRT -> Blocks.COARSE_DIRT.defaultBlockState();
+            case WHEAT -> Blocks.WHEAT.defaultBlockState().setValue(net.minecraft.world.level.block.CropBlock.AGE, 7);
+            case CARROTS -> Blocks.CARROTS.defaultBlockState().setValue(net.minecraft.world.level.block.CropBlock.AGE, 7);
+            case POTATOES -> Blocks.POTATOES.defaultBlockState().setValue(net.minecraft.world.level.block.CropBlock.AGE, 7);
+            case BEETROOTS -> Blocks.BEETROOTS.defaultBlockState().setValue(net.minecraft.world.level.block.BeetrootBlock.AGE, 3);
+            case OAK_FENCE -> Blocks.OAK_FENCE.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.FenceBlock.NORTH, (cell.data() & 1) != 0)
+                .setValue(net.minecraft.world.level.block.FenceBlock.EAST, (cell.data() & 2) != 0)
+                .setValue(net.minecraft.world.level.block.FenceBlock.SOUTH, (cell.data() & 4) != 0)
+                .setValue(net.minecraft.world.level.block.FenceBlock.WEST, (cell.data() & 8) != 0);
+            case CARVED_PUMPKIN -> Blocks.CARVED_PUMPKIN.defaultBlockState();
+            case COAL_BLOCK -> Blocks.COAL_BLOCK.defaultBlockState();
+            case COBBLESTONE -> Blocks.COBBLESTONE.defaultBlockState();
+            case STONE -> Blocks.STONE.defaultBlockState();
+            case ANDESITE -> Blocks.ANDESITE.defaultBlockState();
+            case MOSSY_COBBLESTONE -> Blocks.MOSSY_COBBLESTONE.defaultBlockState();
+            case SANDSTONE -> Blocks.SANDSTONE.defaultBlockState();
+            case CUT_SANDSTONE -> Blocks.CUT_SANDSTONE.defaultBlockState();
+            case RED_SANDSTONE -> Blocks.RED_SANDSTONE.defaultBlockState();
+            case TERRACOTTA -> Blocks.TERRACOTTA.defaultBlockState();
+            case STONE_BRICKS -> Blocks.STONE_BRICKS.defaultBlockState();
+            case MOSSY_STONE_BRICKS -> Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
+            case CRACKED_STONE_BRICKS -> Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
+            case OAK_LOG_X -> axis(Blocks.OAK_LOG, net.minecraft.core.Direction.Axis.X);
+            case OAK_LOG_Z -> axis(Blocks.OAK_LOG, net.minecraft.core.Direction.Axis.Z);
+            case SPRUCE_LOG_X -> axis(Blocks.SPRUCE_LOG, net.minecraft.core.Direction.Axis.X);
+            case SPRUCE_LOG_Z -> axis(Blocks.SPRUCE_LOG, net.minecraft.core.Direction.Axis.Z);
+            case BIRCH_LOG_X -> axis(Blocks.BIRCH_LOG, net.minecraft.core.Direction.Axis.X);
+            case BIRCH_LOG_Z -> axis(Blocks.BIRCH_LOG, net.minecraft.core.Direction.Axis.Z);
+            case ACACIA_LOG_X -> axis(Blocks.ACACIA_LOG, net.minecraft.core.Direction.Axis.X);
+            case ACACIA_LOG_Z -> axis(Blocks.ACACIA_LOG, net.minecraft.core.Direction.Axis.Z);
+            case WOOL_RED -> Blocks.RED_WOOL.defaultBlockState();
+            case WOOL_GREEN -> Blocks.GREEN_WOOL.defaultBlockState();
+            case WOOL_GRAY -> Blocks.GRAY_WOOL.defaultBlockState();
+            case WOOL_BROWN -> Blocks.BROWN_WOOL.defaultBlockState();
+            case OAK_LOG -> Blocks.OAK_LOG.defaultBlockState();
+            case BIRCH_LOG -> Blocks.BIRCH_LOG.defaultBlockState();
+            case SPRUCE_LOG -> Blocks.SPRUCE_LOG.defaultBlockState();
+            case DARK_OAK_LOG -> Blocks.DARK_OAK_LOG.defaultBlockState();
+            case CHERRY_LOG -> Blocks.CHERRY_LOG.defaultBlockState();
+            case ACACIA_LOG -> Blocks.ACACIA_LOG.defaultBlockState();
+            case OAK_LEAF -> leafState(Blocks.OAK_LEAVES);
+            case BIRCH_LEAF -> leafState(Blocks.BIRCH_LEAVES);
+            case SPRUCE_LEAF -> leafState(Blocks.SPRUCE_LEAVES);
+            case DARK_OAK_LEAF -> leafState(Blocks.DARK_OAK_LEAVES);
+            case CHERRY_LEAF -> leafState(Blocks.CHERRY_LEAVES);
+            case ACACIA_LEAF -> leafState(Blocks.ACACIA_LEAVES);
+            case CACTUS -> Blocks.CACTUS.defaultBlockState();
+            case DEAD_BUSH -> Blocks.DEAD_BUSH.defaultBlockState();
+            case GRASS -> Blocks.GRASS.defaultBlockState();
+            case FERN -> Blocks.FERN.defaultBlockState();
+            case SUGAR_CANE -> Blocks.SUGAR_CANE.defaultBlockState();
+            case POPPY -> Blocks.POPPY.defaultBlockState();
+            case DANDELION -> Blocks.DANDELION.defaultBlockState();
+            case CORNFLOWER -> Blocks.CORNFLOWER.defaultBlockState();
+            case AZURE_BLUET -> Blocks.AZURE_BLUET.defaultBlockState();
+            case OXEYE_DAISY -> Blocks.OXEYE_DAISY.defaultBlockState();
+            case ALLIUM -> Blocks.ALLIUM.defaultBlockState();
+            case PINK_TULIP -> Blocks.PINK_TULIP.defaultBlockState();
+        };
+    }
+
+    private static BlockState axis(Block log, net.minecraft.core.Direction.Axis a) {
+        return log.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, a);
+    }
+
+    /** 樹葉一律設為不會自然凋落（persistent）。 */
+    private static BlockState leafState(Block leaves) {
+        return leaves.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true);
+    }
+
+    private static boolean isLog(BRVegetation.Mat m) {
+        return m.name().endsWith("_LOG");
+    }
+
+    /** 取代地表的方塊只能蓋在泥土、沙、雪、草皮上（不蓋石頭、水、道路方塊）。 */
+    private static boolean isNaturalGround(BlockState cur) {
+        return cur.is(net.minecraft.tags.BlockTags.DIRT) || cur.is(net.minecraft.tags.BlockTags.SAND)
+            || cur.is(Blocks.SNOW_BLOCK) || cur.is(Blocks.RED_SAND) || cur.is(Blocks.FARMLAND);
+    }
+
+    private static boolean isLeaf(BRVegetation.Mat m) {
+        return m.name().endsWith("_LEAF");
+    }
+
+    /** 這個位置現有方塊能不能被該材質蓋掉：樹幹可蓋掉空氣與樹葉，其餘只蓋空氣（樹葉也可疊樹葉）。 */
+    private static boolean canReplace(BlockState cur, BRVegetation.Cell cell) {
+        BRVegetation.Mat m = cell.mat();
+        if ((cell.data() & BRVegetation.GROUND) != 0) return isNaturalGround(cur);
+        if (cur.isAir()) return true;
+        boolean curLeaf = cur.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock;
+        if (isLog(m)) return curLeaf || !cur.blocksMotion() && cur.getFluidState().isEmpty();
+        return curLeaf && isLeaf(m);
+    }
+
+    /** 整張新地形的植被：直接寫進區塊的 section（只寫本區塊內的方塊，樹冠跨區塊由鄰居各自寫自己那一份）。 */
+    private static void plantChunk(Job job, ChunkPos cp, LevelChunkSection[] sections, int minSectionY) {
+        Plan plan = job.plan;
+        int minX = cp.getMinBlockX(), maxX = cp.getMaxBlockX(), minZ = cp.getMinBlockZ(), maxZ = cp.getMaxBlockZ();
+        BRVegetation.Region reg = new BRVegetation.Region(plan, minX - BRVegetation.CANOPY, maxX + BRVegetation.CANOPY,
+            minZ - BRVegetation.CANOPY, maxZ + BRVegetation.CANOPY);
+        boolean[] touched = new boolean[sections.length];
+        List<BRVegetation.Plant> all = new ArrayList<>(BRVegetation.sites(reg, minX, maxX, minZ, maxZ));
+        all.addAll(BRVegetation.smalls(reg, minX, maxX, minZ, maxZ));
+        all.addAll(BRVegetation.trees(reg, minX, maxX, minZ, maxZ));
+        for (BRVegetation.Plant pl : all) {
+            for (BRVegetation.Cell cell : BRVegetation.cells(pl)) {
+                if (cell.x() < minX || cell.x() > maxX || cell.z() < minZ || cell.z() > maxZ) continue;
+                int si = (cell.y() >> 4) - minSectionY;
+                if (si < 0 || si >= sections.length) continue;
+                LevelChunkSection sec = sections[si];
+                int lx = cell.x() & 15, ly = cell.y() & 15, lz = cell.z() & 15;
+                if (!canReplace(sec.getBlockState(lx, ly, lz), cell)) continue;
+                sec.setBlockState(lx, ly, lz, matState(cell), false);
+                touched[si] = true;
+            }
+        }
+        for (int i = 0; i < sections.length; i++) if (touched[i]) sections[i].recalcBlockCounts();
+    }
+
+    /** 局部重製清掉舊區域後補回植被（只種在被清掉、沒被保護的地方）。 */
+    private static void replantBox(Job job, BRMapLayout.ClearArea box) {
+        ServerLevel level = job.level;
+        Plan plan = job.plan;
+        BRVegetation.Region reg = new BRVegetation.Region(plan, box.minX() - BRVegetation.CANOPY, box.maxX() + BRVegetation.CANOPY,
+            box.minZ() - BRVegetation.CANOPY, box.maxZ() + BRVegetation.CANOPY);
+        List<BRVegetation.Plant> all = new ArrayList<>(BRVegetation.sites(reg, box.minX(), box.maxX(), box.minZ(), box.maxZ()));
+        all.addAll(BRVegetation.smalls(reg, box.minX(), box.maxX(), box.minZ(), box.maxZ()));
+        all.addAll(BRVegetation.trees(reg, box.minX(), box.maxX(), box.minZ(), box.maxZ()));
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
+        for (BRVegetation.Plant pl : all) {
+            // 錨點要在被清掉的範圍；樹冠伸出去的部分只補在沒受保護、目前是空的地方
+            if (pl.x() < box.minX() || pl.x() > box.maxX() || pl.z() < box.minZ() || pl.z() > box.maxZ()) continue;
+            if (isProtectedByUnselected(job, pl.x(), pl.z())) continue;
+            for (BRVegetation.Cell cell : BRVegetation.cells(pl)) {
+                if (isProtectedByUnselected(job, cell.x(), cell.z())) continue;
+                mp.set(cell.x(), cell.y(), cell.z());
+                if (!canReplace(level.getBlockState(mp), cell)) continue;
+                level.setBlock(mp, matState(cell), flags);
+            }
+        }
+    }
+
     // ── 地形區塊寫入 ────────────────────────────────────────────────────────
 
     private static void generateTerrainChunk(Job job, ChunkPos cp) {
@@ -999,6 +1166,8 @@ public final class BRMapGenerator {
             sec.recalcBlockCounts();
         }
 
+        plantChunk(job, cp, sections, minSectionY);
+
         Heightmap.primeHeightmaps(chunk, EnumSet.allOf(Heightmap.Types.class));
         chunk.initializeLightSources();
         chunk.setUnsaved(true);
@@ -1085,6 +1254,20 @@ public final class BRMapGenerator {
             case INDUSTRIAL_YARD -> patch < 0.25
                 ? Blocks.COARSE_DIRT.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState();
             default -> Blocks.GRASS_BLOCK.defaultBlockState();
+        };
+    }
+
+    /** 崖壁岩石：依地區換材質，混雜幾種讓岩面有紋理。 */
+    private static BlockState rockBlock(RegionBiome biome, int wx, int wz, long seed) {
+        double p = BRMapPresets.hash01(wx, wz, seed ^ 0x5C2L);
+        double band = BRMapPresets.noise2D(wx * 0.05, wz * 0.05, seed ^ 0x5C3L);
+        return switch (biome) {
+            case DESERT_SAND -> p < 0.7 ? Blocks.SANDSTONE.defaultBlockState() : Blocks.CUT_SANDSTONE.defaultBlockState();
+            case RED_CANYON -> band < 0.35 ? Blocks.RED_SANDSTONE.defaultBlockState()
+                : band < 0.6 ? Blocks.TERRACOTTA.defaultBlockState() : Blocks.ORANGE_TERRACOTTA.defaultBlockState();
+            case ARCTIC_SNOW -> p < 0.65 ? Blocks.STONE.defaultBlockState() : p < 0.85 ? Blocks.ANDESITE.defaultBlockState() : Blocks.GRAVEL.defaultBlockState();
+            default -> p < 0.55 ? Blocks.STONE.defaultBlockState() : p < 0.8 ? Blocks.ANDESITE.defaultBlockState()
+                : p < 0.93 ? Blocks.COBBLESTONE.defaultBlockState() : Blocks.MOSSY_COBBLESTONE.defaultBlockState();
         };
     }
 

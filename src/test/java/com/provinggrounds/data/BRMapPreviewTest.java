@@ -42,6 +42,33 @@ class BRMapPreviewTest {
             for (BRMapLayout.PlacedBuilding b : plan.buildings) fill(img, plan, b.minX(), b.maxX(), b.minZ(), b.maxZ(), r, scale, 0xD04030);
             for (BRMapLayout.SmallBuilding b : plan.smallBuildings) fill(img, plan, b.minX(), b.maxX(), b.minZ(), b.maxZ(), r, scale, 0xE08040);
             for (net.minecraft.core.BlockPos a : plan.altars) fill(img, plan, a.getX() - 3, a.getX() + 3, a.getZ() - 3, a.getZ() + 3, r, scale, 0xFFFF00);
+            long v0 = System.currentTimeMillis();
+            BRVegetation.Region reg = new BRVegetation.Region(plan, plan.centerX - r, plan.centerX + r, plan.centerZ - r, plan.centerZ + r);
+            java.util.List<BRVegetation.Plant> trees = BRVegetation.trees(reg, plan.centerX - r, plan.centerX + r, plan.centerZ - r, plan.centerZ + r);
+            for (BRVegetation.Plant t : trees) {
+                int rgb = switch (t.kind()) {
+                    case SPRUCE, SNAG -> 0x0B3D2E;
+                    case CHERRY -> 0xE87FB0;
+                    case ACACIA -> 0x9A9A2A;
+                    case BIRCH -> 0x5FAE3A;
+                    default -> 0x1F6B1F;
+                };
+                fill(img, plan, t.x() - 2, t.x() + 2, t.z() - 2, t.z() + 2, r, scale, rgb);
+            }
+            for (BRVegetation.Plant st : BRVegetation.sites(reg, plan.centerX - r, plan.centerX + r, plan.centerZ - r, plan.centerZ + r)) {
+                int rgb = switch (st.kind()) {
+                    case FIELD -> 0xE8D040;
+                    case CAMP -> 0xFF8800;
+                    case RUIN -> 0x888888;
+                    case BOULDER -> 0x555555;
+                    default -> 0x7A4A20;
+                };
+                fill(img, plan, st.x() - st.rx() / 2, st.x() + st.rx() / 2, st.z() - st.rz() / 2, st.z() + st.rz() / 2, r, scale, rgb);
+            }
+            long v1 = System.currentTimeMillis();
+            int smallCount = BRVegetation.smalls(reg, plan.centerX - r, plan.centerX + r, plan.centerZ - r, plan.centerZ + r).size();
+            System.out.println(preset.key() + " trees " + trees.size() + " smalls " + smallCount + " treesMs " + (v1 - v0)
+                + " smallsMs " + (System.currentTimeMillis() - v1));
             ImageIO.write(img, "png", new File(dir, preset.key() + ".png"));
             int inland = 0, sea = 0, tot = 0;
             for (int x = -r; x <= r; x += 4) {
