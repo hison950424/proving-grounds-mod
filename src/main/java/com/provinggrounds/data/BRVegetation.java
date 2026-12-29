@@ -165,6 +165,7 @@ final class BRVegetation {
         if (Math.hypot(x - plan.centerX, z - plan.centerZ) > p.radius() - 6) return Surf.NONE;
         if (p.theme() == Theme.NEON) return Surf.NONE;
         if (p.theme() == Theme.WASTELAND && BRWasteland.puddle(p, x - plan.centerX, z - plan.centerZ)) return Surf.NONE;
+        if (p.theme() == Theme.DESERT && BRQuicksand.patch(p, x - plan.centerX, z - plan.centerZ)) return Surf.NONE; // 流沙上不長東西
         int sy = reg.sy(x, z);
         if (sy <= p.waterLevel() + 1 || plan.waterTop(x, z) != Plan.NO_WATER) return Surf.NONE;
         // 崖壁與陡坡露出岩石（規則同 BRMapGenerator.columnSpec 的岩壁），不種東西

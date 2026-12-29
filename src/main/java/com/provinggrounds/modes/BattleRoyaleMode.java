@@ -468,6 +468,7 @@ public class BattleRoyaleMode {
 
         this.map = m;
         this.level = server.overworld();
+        com.provinggrounds.modes.br.MapHazards.begin(this.level, m); // 地圖環境危害（焦土毒水／腐蝕酸雨／赤砂流沙），第 1 階段起生效
         this.preset = variant == Variant.COMPETITIVE ? CirclePreset.SLOW : preset;
         this.variant = variant;
         this.rankQueue = resolvedQueue;
@@ -610,7 +611,7 @@ public class BattleRoyaleMode {
         switch (phase) {
             case PREPARING -> tickPreparing();
             case PLANE -> { tickPlane(); tickDropping(); tickRevival(); tickFood(); checkWin(); }
-            case ACTIVE -> { tickFood(); tickDropping(); tickCircle(); tickRevival(); tickSpectators(); tickMeleeSpeed(); tickDeadHealth(); tickOffline(); checkWin(); }
+            case ACTIVE -> { tickFood(); tickDropping(); tickCircle(); tickMapHazards(); tickRevival(); tickSpectators(); tickMeleeSpeed(); tickDeadHealth(); tickOffline(); checkWin(); }
             case ENDING -> tickEnding();
             default -> {}
         }
@@ -620,6 +621,19 @@ public class BattleRoyaleMode {
         if (phase != Phase.IDLE && tickCount % 20 == 3) syncBoard(server); // 戰績面板（計畫書 6 B1）
         if ((phase == Phase.PLANE || phase == Phase.ACTIVE) && tickCount % 5 == 2) syncMarkers(server); // 地圖標記
         if ((phase == Phase.PLANE || phase == Phase.ACTIVE) && tickCount % 10 == 6) syncTeamStatus(server); // 隊友血量護甲
+    }
+
+    /** 地圖環境危害：只在這張圖有機制時，每隔幾 tick 把活著、在地面、在線的參賽者交給 MapHazards。 */
+    private void tickMapHazards() {
+        int period = com.provinggrounds.modes.br.MapHazards.period();
+        if (period <= 0 || tickCount % period != 0 || level == null) return;
+        List<ServerPlayer> targets = new ArrayList<>();
+        for (Participant part : participants.values()) {
+            if (!part.alive || part.offline || part.state != PlayerState.GROUND) continue;
+            ServerPlayer p = player(part.id);
+            if (p != null && p.isAlive() && !p.isSpectator()) targets.add(p);
+        }
+        com.provinggrounds.modes.br.MapHazards.tick(level, targets);
     }
 
     /** 拿近戰武器時速度改成 melee_speed_multiplier（BRMovement.refresh 只有數值變了才重新套用）。 */
@@ -2608,6 +2622,7 @@ public class BattleRoyaleMode {
             savedDaylightCycle = null;
         }
         com.provinggrounds.core.MapDeathMarks.clear(); // 正常結束與強制停止都會走到這裡
+        com.provinggrounds.modes.br.MapHazards.stop(running); // 還原天氣設定並清掉地圖危害狀態
         phase = Phase.IDLE;
         participants.clear();
         assistLog.clearAll();

@@ -716,6 +716,11 @@ public final class BRMapGenerator {
                     sub = rock;
                     deep = rock;
                 }
+                // 赤砂帝國的流沙地塊：只換沙漠野地的沙面（不碰岩壁、據點範圍），遊戲裡站上去會減速（MapHazards）
+                if (plan.preset.theme() == BRMapPresets.Theme.DESERT && top.is(Blocks.SAND) && !insideMicro(plan, wx, wz) && !plan.wetNear(wx, wz, 3) // 離綠洲水邊 3 格內不放：混凝土粉末碰到水會硬化成實心
+                    && BRQuicksand.patch(plan.preset, wx - plan.centerX, wz - plan.centerZ)) {
+                    top = BRQuicksand.block().defaultBlockState();
+                }
             }
         }
         return new ColSpec(sy, wt, top, sub, deep, deckY, rail);

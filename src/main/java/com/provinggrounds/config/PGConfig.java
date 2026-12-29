@@ -139,6 +139,12 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue brMaxHealth;
     public final ForgeConfigSpec.BooleanValue brNaturalRegen;
 
+    // ── BR：地圖環境危害（焦土廢城毒水、腐蝕之地酸雨、赤砂帝國流沙）──────────────────
+    public final ForgeConfigSpec.BooleanValue hazardsEnabled;
+    public final ForgeConfigSpec.DoubleValue hazardToxicWaterDamage, hazardAcidRainDamage;
+    public final ForgeConfigSpec.IntValue hazardAcidFirstDelay, hazardAcidIntervalMin, hazardAcidIntervalMax, hazardAcidDuration, hazardAcidWarning;
+    public final ForgeConfigSpec.IntValue hazardQuicksandSlowLevel;
+
     // BR 復活牌 / 祭壇
     public final ForgeConfigSpec.IntValue brCardGroundSeconds;
     public final ForgeConfigSpec.IntValue brAltarCooldownSeconds;
@@ -419,6 +425,27 @@ public class PGConfig {
             .defineInRange("max_health", 100.0, 1.0, 1024.0);
         brNaturalRegen = builder.comment("BR 中是否自然回血。BR 不使用飢餓度（飽食度固定、飢餓條隱藏），回血只靠補血道具時設 false")
             .define("natural_regen", false);
+        builder.pop();
+
+        builder.push("map_hazards");
+        hazardsEnabled = builder.comment("大逃殺地圖環境危害總開關（焦土廢城毒水、腐蝕之地酸雨、赤砂帝國流沙）。經典地圖與其他地圖沒有機制；非大逃殺模式不受影響")
+            .define("enabled_v1", true);
+        hazardToxicWaterDamage = builder.comment("焦土廢城：站在水裡每秒扣的血量（HP/秒，真實傷害，護盾不擋；BR 最大血量 100）")
+            .defineInRange("toxic_water_damage_per_second_v1", 2.0, 0.0, 100.0);
+        hazardAcidRainDamage = builder.comment("腐蝕之地：酸雨期間頭上沒有遮蔽的人每秒扣的血量（HP/秒，真實傷害，護盾不擋）")
+            .defineInRange("acid_rain_damage_per_second_v1", 1.0, 0.0, 100.0);
+        hazardAcidFirstDelay = builder.comment("腐蝕之地：進入第一階段後多久（秒）才下第一場酸雨（再加 0～60 秒隨機）")
+            .defineInRange("acid_rain_first_delay_seconds_v1", 180, 0, 3600);
+        hazardAcidIntervalMin = builder.comment("腐蝕之地：兩場酸雨之間最短間隔（秒，從雨停算起）")
+            .defineInRange("acid_rain_interval_min_seconds_v1", 120, 10, 3600);
+        hazardAcidIntervalMax = builder.comment("腐蝕之地：兩場酸雨之間最長間隔（秒）")
+            .defineInRange("acid_rain_interval_max_seconds_v1", 240, 10, 3600);
+        hazardAcidDuration = builder.comment("腐蝕之地：每場酸雨持續秒數（實際為此值的 80%～120%）")
+            .defineInRange("acid_rain_duration_seconds_v1", 30, 5, 600);
+        hazardAcidWarning = builder.comment("腐蝕之地：酸雨降下前幾秒先提示")
+            .defineInRange("acid_rain_warning_seconds_v1", 8, 0, 60);
+        hazardQuicksandSlowLevel = builder.comment("赤砂帝國：站在流沙上的緩速等級（原版緩速效果的等級：1＝-15%、2＝-30%、3＝-45%、4＝-60%；0＝不減速）")
+            .defineInRange("quicksand_slow_level_v1", 2, 0, 5);
         builder.pop();
 
         builder.push("downed");

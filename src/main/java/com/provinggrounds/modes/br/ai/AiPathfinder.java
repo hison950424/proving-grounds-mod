@@ -345,7 +345,8 @@ final class AiPathfinder {
                 }
                 if (c.posture() == Posture.CROUCH) cost += 1;
                 else if (c.posture() == Posture.PRONE) cost += 2.5;
-                if (level.getFluidState(p).is(FluidTags.WATER)) cost += 2;
+                if (level.getFluidState(p).is(FluidTags.WATER)) cost += com.provinggrounds.modes.br.MapHazards.toxicWaterOn() ? 60 : 2; // 焦土廢城的水有毒：寧可繞遠路（不直接禁止，免得人在水裡時找不到路出來）
+                if (com.provinggrounds.modes.br.MapHazards.quicksandOn() && level.getBlockState(p.below()).is(com.provinggrounds.data.BRQuicksand.block())) cost += 5; // 赤砂帝國的流沙會減速，能繞就繞
                 relax(n, p, c, move, cost, goal, anyHeight);
                 if (move == Move.WALK || move == Move.DROP) { // 同一直行只取最高的可到位置
                     found = true;

@@ -48,7 +48,8 @@ final class AiStatus {
         hazard = self.isOnFire() || self.hasEffect(SpecialRegistry.GASSED.get()) || self.hasEffect(MobEffects.POISON)
             || self.hasEffect(MobEffects.WITHER) || has("lrtactical", "burned")
             || com.provinggrounds.special.AssaultSpecials.inDragonFire(self, 0.5)
-            || com.provinggrounds.item.IncendiaryZones.inside(self, 0.5);
+            || com.provinggrounds.item.IncendiaryZones.inside(self, 0.5)
+            || com.provinggrounds.modes.br.MapHazards.inToxicWater(self); // 焦土廢城的毒水
     }
 
     String labels() {
@@ -154,20 +155,27 @@ final class AiStatus {
 
     /** 硫酸雨：淋得到雨就找最近的屋頂；躲好之後沒看到敵人就待著。回傳 true = 這 tick 在處理。 */
     boolean tickShelter(@Nullable AiSenses.Contact target) {
-        if (!com.provinggrounds.special.AssaultSpecials.inAcidZone(self)) {
+        boolean zone = com.provinggrounds.special.AssaultSpecials.inAcidZone(self);
+        boolean mapRain = com.provinggrounds.modes.br.MapHazards.acidRaining(); // 腐蝕之地的酸雨（整張圖）
+        if (!zone && !mapRain) {
+            shelter = null;
+            return false;
+        }
+        // 只有地圖酸雨、人在圈外：先跑圈（圈外傷害比酸雨大，不要躲在雨棚下等死）
+        if (!zone && !brain.zoneSafe(self.position())) {
             shelter = null;
             return false;
         }
         boolean seen = target != null && target.visible;
-        if (!self.serverLevel().canSeeSky(self.blockPosition().above())) {
-            if (shelter == null || seen) return false; // 本來就在屋裡，或要應戰：照常行動
+        if (!exposed(self.serverLevel(), self.blockPosition().above(), zone, mapRain)) {
+            if (shelter == null || seen || brain.support.isHealing()) return false; // 本來就在屋裡，或要應戰、要打藥：照常行動
             brain.holdStill();
             brain.state = "躲酸雨";
             return true;
         }
         if (brain.now >= nextShelterSearch && (shelter == null || brain.nav.failed() || self.position().distanceToSqr(shelter) < 1.5)) {
             nextShelterSearch = brain.now + 20;
-            shelter = findRoof();
+            shelter = findRoof(zone, mapRain);
             brain.nav.stop();
         }
         if (shelter == null) return false;
@@ -177,14 +185,20 @@ final class AiStatus {
         return true;
     }
 
+    /** 這個位置的頭部會不會淋到酸雨：特殊道具的酸雨看天空光，地圖酸雨看原版降雨的擋雨高度（兩種都要有遮蔽才算躲好）。 */
+    private static boolean exposed(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos head, boolean zone, boolean mapRain) {
+        return zone && level.canSeeSky(head)
+            || mapRain && com.provinggrounds.modes.br.MapHazards.exposedAt(level, head.getX() + 0.5, head.getY() + 0.5, head.getZ() + 0.5);
+    }
+
     @Nullable
-    private Vec3 findRoof() {
+    private Vec3 findRoof(boolean zone, boolean mapRain) {
         var level = self.serverLevel();
         for (int r = 2; r <= 20; r += 2) {
             for (int i = 0; i < 16; i++) {
                 double a = i * Math.PI / 8;
                 var p = AiNavigator.standPos(level, self.getX() + Math.cos(a) * r, self.getY(), self.getZ() + Math.sin(a) * r);
-                if (p != null && !level.canSeeSky(p.above()) && brain.zoneSafe(Vec3.atBottomCenterOf(p))) return Vec3.atBottomCenterOf(p);
+                if (p != null && !exposed(level, p.above(), zone, mapRain) && brain.zoneSafe(Vec3.atBottomCenterOf(p))) return Vec3.atBottomCenterOf(p);
             }
         }
         return null;
