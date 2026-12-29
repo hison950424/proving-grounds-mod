@@ -409,6 +409,11 @@ final class AiArbitrator {
             detail = "道具脫身";
             return true;
         }
+        if (brain.gateKeeper.tick(true)) { // 山吹城：機關台就在旁邊，先把追兵關在外面
+            detail = "關機關擋敵";
+            brain.state = "關機關擋敵";
+            return true;
+        }
         // 找掩體找太久：目前位置安全就原地蹲下打藥
         if (now - Math.max(retreatSince, brain.support.healEndedAt) > AiConfig.healTimeoutTicks() && brain.support.startHealHere(target)) {
             detail = "超時原地打藥";

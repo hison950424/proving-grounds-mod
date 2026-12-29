@@ -110,9 +110,22 @@ final class AiLanding {
         }
         List<Area> out = new ArrayList<>();
         for (List<BlockPos> list : grid.values()) {
-            out.add(new Area(Vec3.atBottomCenterOf(list.get(self.getRandom().nextInt(list.size()))), list.size()));
+            BlockPos at = list.get(self.getRandom().nextInt(list.size()));
+            out.add(new Area(Vec3.atBottomCenterOf(at), worth(list.size(), likesHot(self) && hot(map, at.getX(), at.getZ()))));
         }
         return out;
+    }
+
+    /** 物資熱點（大地圖上對所有人畫出來）的房區在排名時多算一半；箱子出現率與高階箱機率本來就比較高。 */
+    static int worth(int points, boolean hot) { return hot ? points + (points + 1) / 2 : points; }
+
+    /** 弱的 AI 不看大地圖上的熱點。 */
+    static boolean likesHot(AiPlayer self) { return AiDifficultyResolver.getEffectiveTier(self) != AiDifficultyResolver.Tier.WEAK; }
+
+    static boolean hot(@Nullable MapRegistry.BRMap map, double x, double z) {
+        if (map == null) return false;
+        for (com.provinggrounds.data.HotZones.Zone zone : map.hotZones()) if (zone.contains(x + 0.5, z + 0.5)) return true;
+        return false;
     }
 
     /**

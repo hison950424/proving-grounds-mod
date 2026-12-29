@@ -183,12 +183,38 @@ final class AiStatus {
     @Nullable private Vec3 shelter;
     private long nextShelterSearch;
 
+    /**
+     * 地圖酸雨或暴風雪的預警期間（還沒開始下）：平靜時先走到屋頂下等。弱的 AI 不理預警，開始下了才找。
+     * 躲好的位置沿用 {@link #tickShelter} 的 shelter，所以開始下雨後會接著待在原地。回傳 true = 這 tick 在處理。
+     */
+    boolean tickForecast() {
+        if (!com.provinggrounds.modes.br.MapHazards.weatherIncoming()
+            || AiDifficultyResolver.getEffectiveTier(self) == AiDifficultyResolver.Tier.WEAK || !brain.zoneSafe(self.position())) return false;
+        boolean open = exposed(self.serverLevel(), self.blockPosition().above(), false, true);
+        if (brain.loot.busy()) return false; // 手邊正在開箱：搜完再說
+        if (!open) {
+            if (shelter == null) return false; // 本來就在屋裡：照常行動，走到外面才會折回來找屋頂
+            brain.holdStill();
+            brain.state = "等天氣過去";
+            return true;
+        }
+        if (brain.now >= nextShelterSearch && (shelter == null || brain.nav.failed() || self.position().distanceToSqr(shelter) < 1.5)) {
+            nextShelterSearch = brain.now + 20;
+            shelter = findRoof(false, true);
+            brain.nav.stop();
+        }
+        if (shelter == null) return false; // 附近沒有屋頂：照常行動，邊走邊找
+        brain.walkTo(shelter, 0.5);
+        brain.state = "提早避雨";
+        return true;
+    }
+
     /** 硫酸雨：淋得到雨就找最近的屋頂；躲好之後沒看到敵人就待著。回傳 true = 這 tick 在處理。 */
     boolean tickShelter(@Nullable AiSenses.Contact target) {
         boolean zone = com.provinggrounds.special.AssaultSpecials.inAcidZone(self);
         boolean mapRain = com.provinggrounds.modes.br.MapHazards.harmfulWeather(); // 腐蝕之地的酸雨、極光要塞的暴風雪（整張圖）
         if (!zone && !mapRain) {
-            shelter = null;
+            if (!com.provinggrounds.modes.br.MapHazards.weatherIncoming()) shelter = null; // 預警期間先找好的位置留著
             return false;
         }
         // 只有地圖酸雨、人在圈外：先跑圈（圈外傷害比酸雨大，不要躲在雨棚下等死）

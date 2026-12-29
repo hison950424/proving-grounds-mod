@@ -34,8 +34,23 @@ public final class CyberSkybridges {
     /** 一條橋：中心線格子（依序，含兩端緊貼外牆的格）、橋面方塊 y、地面 y，以及兩端的開口位置。 */
     public record Bridge(List<int[]> center, int deckY, int groundY, List<Gate> gates) {}
 
-    /** 外牆開口：牆面上的中心格，alongX＝橋沿 X 方向走（開口沿 Z 展開 5 格）。 */
-    public record Gate(int wallX, int wallZ, boolean alongX) {}
+    /** 外牆開口：真正外牆上的中心格，alongX＝橋沿 X 方向走（開口沿 Z 展開 5 格）；out＝往外的方向（±1）、gap＝外牆到佔地盒外緣隔幾格（橋面要補到牆邊）。 */
+    public record Gate(int wallX, int wallZ, boolean alongX, int out, int gap) {}
+
+    /**
+     * 大樓真正外牆的座標 { minX, maxX, minZ, maxZ }：佔地盒（PlacedBuilding.min／max）比外牆大，
+     * 前後各多 1 格、左右各多 2 格（見 BRMapLayout.footprint）。
+     */
+    static int[] walls(PlacedBuilding b) {
+        int mx = b.facing().getStepX() != 0 ? 1 : 2, mz = b.facing().getStepX() != 0 ? 2 : 1;
+        return new int[] { b.minX() + mx, b.maxX() - mx, b.minZ() + mz, b.maxZ() - mz };
+    }
+
+    private static Gate gate(PlacedBuilding b, boolean alongX, int out) {
+        int[] w = walls(b);
+        return alongX ? new Gate(out > 0 ? w[1] : w[0], midZ(b), true, out, w[0] - b.minX())
+            : new Gate(midX(b), out > 0 ? w[3] : w[2], false, out, w[2] - b.minZ());
+    }
 
     /** 方塊寫入介面。 */
     public interface Sink {
@@ -118,9 +133,7 @@ public final class CyberSkybridges {
             used.addAll(foot);
             faces.add(fa);
             faces.add(fb);
-            List<Gate> gates = List.of(
-                c.alongX() ? new Gate(c.a().maxX(), midZ(c.a()), true) : new Gate(midX(c.a()), c.a().maxZ(), false),
-                c.alongX() ? new Gate(c.b().minX(), midZ(c.b()), true) : new Gate(midX(c.b()), c.b().minZ(), false));
+            List<Gate> gates = List.of(gate(c.a(), c.alongX(), 1), gate(c.b(), c.alongX(), -1));
             out.add(new Bridge(center, c.a().y() + c.level(), c.a().y(), gates));
         }
         // 低的先蓋：高橋的落地支柱穿過低橋走廊時，要由高橋最後把柱子補滿
@@ -227,8 +240,16 @@ public final class CyberSkybridges {
                 }
                 s.set(c[0], br.groundY() + 1, c[1], Blocks.SEA_LANTERN);
             }
-            // 兩端：外牆打通 5 寬 3 高
+            // 兩端：橋面補到真正的外牆邊（兩側玻璃牆），再把外牆打通 5 寬 3 高
             for (Gate g : br.gates()) {
+                for (int k = 1; k <= g.gap(); k++) {
+                    for (int d = -2; d <= 2; d++) {
+                        int x = g.wallX() + (g.alongX() ? g.out() * k : d), z = g.wallZ() + (g.alongX() ? d : g.out() * k);
+                        s.set(x, yd, z, Blocks.POLISHED_BLACKSTONE);
+                        for (int y = yd + 1; y <= yd + 3; y++) s.set(x, y, z, Math.abs(d) == 2 ? Blocks.CYAN_STAINED_GLASS_PANE : Blocks.AIR);
+                        s.set(x, yd + 4, z, Blocks.BLACK_CONCRETE);
+                    }
+                }
                 for (int d = -2; d <= 2; d++) {
                     int x = g.alongX() ? g.wallX() : g.wallX() + d, z = g.alongX() ? g.wallZ() + d : g.wallZ();
                     for (int y = yd + 1; y <= yd + 3; y++) s.set(x, y, z, Blocks.AIR);

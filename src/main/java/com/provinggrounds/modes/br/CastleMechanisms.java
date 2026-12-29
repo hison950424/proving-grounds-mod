@@ -327,6 +327,12 @@ public final class CastleMechanisms {
         return u != null && u.sealed && playable();
     }
 
+    /** 現在拉機關台就能關上（開著、動作做完、沒在冷卻、不在縮圈）。 */
+    public static boolean canClose(int id) {
+        Unit u = unit(id);
+        return u != null && playable() && !shrinking && u.open && u.settled() && ticks >= u.moveAt && ticks >= u.readyAt;
+    }
+
     /** 離這個位置最近的機關台。 */
     @Nullable
     public static BlockPos console(int id, Vec3 near) {

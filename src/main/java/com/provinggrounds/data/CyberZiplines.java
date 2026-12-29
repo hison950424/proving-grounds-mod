@@ -29,7 +29,7 @@ public final class CyberZiplines {
 
     private CyberZiplines() {}
 
-    /** 吊臂長度（屋頂邊緣往外幾格放馬達座）。 */
+    /** 馬達座在佔地盒外幾格；吊臂從真正的外牆（比佔地盒內縮 1～2 格）一路接過去。 */
     public static final int BOOM = 3;
     /** 馬達座在站立面以上第幾格（柱高 3、馬達座在第 4 格）。 */
     public static final int POLE = 4;
@@ -43,6 +43,9 @@ public final class CyberZiplines {
      */
     public record End(boolean roof, int x, int y, int z, int nx, int nz, int baseY, int edgeX, int edgeZ) {
         public BlockPos pos() { return new BlockPos(x, y, z); }
+
+        /** 吊臂長度：從女兒牆格外側到馬達座柱子。 */
+        public int boom() { return Math.abs(x - edgeX) + Math.abs(z - edgeZ); }
     }
 
     public record Line(End a, End b) {}
@@ -85,7 +88,10 @@ public final class CyberZiplines {
             default -> { ex = b.maxX(); ez = midZ(b); }
         }
         int top = roofY(b);
-        return new End(true, ex + N[face][0] * BOOM, top + POLE, ez + N[face][1] * BOOM, N[face][0], N[face][1], top, ex, ez);
+        int x = ex + N[face][0] * BOOM, z = ez + N[face][1] * BOOM;
+        int[] w = CyberSkybridges.walls(b);
+        if (face == 0) ez = w[2]; else if (face == 1) ez = w[3]; else if (face == 2) ex = w[0]; else ex = w[1];
+        return new End(true, x, top + POLE, z, N[face][0], N[face][1], top, ex, ez);
     }
 
     private static double[] center(End e) { return new double[] { e.x() + 0.5, e.y() + 0.5, e.z() + 0.5 }; }
@@ -138,7 +144,7 @@ public final class CyberZiplines {
             if (e.x() >= o.minX() - 1 && e.x() <= o.maxX() + 1 && e.z() >= o.minZ() - 1 && e.z() <= o.maxZ() + 1
                 && e.baseY() <= roofY(o) + propsHeight(o)) return false;
             // 吊臂中間兩格
-            for (int k = 1; k < BOOM; k++) {
+            for (int k = 1; k < e.boom(); k++) {
                 int x = e.edgeX() + e.nx() * k, z = e.edgeZ() + e.nz() * k;
                 if (x >= o.minX() - 1 && x <= o.maxX() + 1 && z >= o.minZ() - 1 && z <= o.maxZ() + 1) return false;
             }
@@ -266,12 +272,12 @@ public final class CyberZiplines {
             int top = e.baseY();
             // 女兒牆在吊臂這一格打開，走得出去
             for (int y = top + 1; y <= top + 3; y++) s.set(e.edgeX(), y, e.edgeZ(), Blocks.AIR);
-            for (int k = 1; k <= BOOM; k++) {
+            for (int k = 1; k <= e.boom(); k++) {
                 int x = e.edgeX() + e.nx() * k, z = e.edgeZ() + e.nz() * k;
-                s.set(x, top, z, k == BOOM ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.POLISHED_BLACKSTONE);
+                s.set(x, top, z, k == e.boom() ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.POLISHED_BLACKSTONE);
                 for (int y = top + 1; y <= top + 3; y++) s.set(x, y, z, Blocks.AIR);
             }
-            s.set(e.edgeX() + e.nx() * BOOM, top - 1, e.edgeZ() + e.nz() * BOOM, Blocks.SEA_LANTERN);
+            s.set(e.x(), top - 1, e.z(), Blocks.SEA_LANTERN);
             for (int y = top + 1; y <= top + 3; y++) s.set(e.x(), y, e.z(), Blocks.BLACK_CONCRETE);
         } else {
             int gy = e.baseY();

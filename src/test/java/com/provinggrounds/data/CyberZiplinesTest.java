@@ -46,6 +46,11 @@ class CyberZiplinesTest {
                 for (CyberZiplines.End e : new CyberZiplines.End[] { l.a(), l.b() }) {
                     assertTrue(anchors.add(e.pos().asLong()), "馬達座位置重複 " + e.pos());
                     if (e.roof()) {
+                        // 吊臂真的從某棟樓的外牆接出去
+                        assertTrue(bs.stream().anyMatch(b -> {
+                            int[] o = CyberSkybridges.walls(b);
+                            return e.nx() > 0 ? e.edgeX() == o[1] : e.nx() < 0 ? e.edgeX() == o[0] : e.nz() > 0 ? e.edgeZ() == o[3] : e.edgeZ() == o[2];
+                        }), "吊臂沒接到外牆 " + e);
                         // 馬達座在所屬大樓之外
                         for (PlacedBuilding b : bs) {
                             boolean inside = e.x() >= b.minX() && e.x() <= b.maxX() && e.z() >= b.minZ() && e.z() <= b.maxZ();

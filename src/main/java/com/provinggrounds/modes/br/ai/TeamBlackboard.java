@@ -57,6 +57,9 @@ final class TeamBlackboard {
         comboAt = null;
         comboBurst = 0;
     }
+    // 敲鐘分工（第 30 批，緋櫻古城）：同隊一次一人去敲，敲響後隔一段時間才敲下一座
+    @Nullable UUID bellRinger;
+    long bellClaimUntil, nextBell;
     // 空降
     /** 每位隊員在落點房區裡分配到的降落位置。 */
     final Map<UUID, Vec3> spots = new HashMap<>();

@@ -147,9 +147,12 @@ public class AiPlayer extends ServerPlayer {
         } catch (RuntimeException e) {
             reportError(e);
         }
+        boolean riding = com.provinggrounds.core.Zipline.isRiding(this);
         super.tick();
         doTick(); // 一般玩家這一步由網路封包處理觸發：物理、使用物品、藥水效果
-        if (brain.overridesMovement()) {
+        if (riding || com.provinggrounds.core.Zipline.isRiding(this)) {
+            fallDistance = 0; // 滑索：位置由 Zipline 推進，不算摔落
+        } else if (brain.overridesMovement()) {
             brain.afterPhysics(before);
         } else {
             brain.stickToStairs(wasOnGround);

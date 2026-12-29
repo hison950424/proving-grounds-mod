@@ -48,10 +48,17 @@ class CyberSkybridgesTest {
                     // 門位在某棟大樓的外牆上，且那一面不是內縮的
                     boolean onWall = false;
                     for (PlacedBuilding b : bs) {
-                        if (g.alongX() && (g.wallX() == b.maxX() || g.wallX() == b.minX()) && g.wallZ() == (b.minZ() + b.maxZ()) / 2) onWall = true;
-                        if (!g.alongX() && (g.wallZ() == b.maxZ() || g.wallZ() == b.minZ()) && g.wallX() == (b.minX() + b.maxX()) / 2) onWall = true;
+                        int[] o = CyberSkybridges.walls(b);
+                        if (g.alongX() && (g.wallX() == o[1] || g.wallX() == o[0]) && g.wallZ() == (b.minZ() + b.maxZ()) / 2) onWall = true;
+                        if (!g.alongX() && (g.wallZ() == o[3] || g.wallZ() == o[2]) && g.wallX() == (b.minX() + b.maxX()) / 2) onWall = true;
                     }
                     assertTrue(onWall, p.key() + " 橋的開口不在建築外牆中央 " + g);
+                    // 從外牆走到橋面中途不能有缺口（佔地盒與外牆之間那 1～2 格）
+                    for (int q = 1; q <= g.gap() + 1; q++) {
+                        int x = g.wallX() + (g.alongX() ? g.out() * q : 0), z = g.wallZ() + (g.alongX() ? 0 : g.out() * q);
+                        assertTrue(w.containsKey(k(x, br.deckY(), z)), "橋面沒接到外牆 " + x + "," + z);
+                        assertEquals(Blocks.AIR, w.get(k(x, br.deckY() + 1, z)), "橋頭被擋 " + x + "," + z);
+                    }
                     for (int d = -2; d <= 2; d++) {
                         int x = g.alongX() ? g.wallX() : g.wallX() + d, z = g.alongX() ? g.wallZ() + d : g.wallZ();
                         for (int y = br.deckY() + 1; y <= br.deckY() + 3; y++) {

@@ -228,4 +228,29 @@ class CastleWorksTest {
         }
         assertEquals(CastleGorge.CASTLE, CastleGorge.region(g, p.canonX(x, z), p.canonZ(x, z)));
     }
+
+    @Test
+    void 只有敵人必經的機關才算擋得住() {
+        for (long seed = 1; seed <= 12; seed++) {
+            Preset p = BRMapPresets.byDisplayName("山吹城").withSeed(seed);
+            Geo g = CastleGorge.geo(p);
+            String at = "種子 " + seed;
+            int bx = g.bridges()[1];
+            double[] south = world(p, bx, CastleWorks.southBank(g, bx) + 6), north = world(p, bx, CastleWorks.northBank(g, bx) - 6);
+            double[] deck = world(p, bx, (CastleWorks.southBank(g, bx) + CastleWorks.northBank(g, bx)) / 2);
+            int y = CastleGorge.deckY(1) + 1;
+            assertTrue(CastleRoutes.cuts(p, 1, south[0], south[1], north[0], y, north[1], m -> 0), at + "：敵人在對岸橋頭");
+            assertTrue(CastleRoutes.cuts(p, 1, south[0], south[1], deck[0], y, deck[1], m -> 0), at + "：敵人在橋上");
+            assertFalse(CastleRoutes.cuts(p, 1, south[0], south[1], deck[0], 56, deck[1], m -> 0), at + "：敵人在橋下的水裡");
+            assertFalse(CastleRoutes.cuts(p, 0, south[0], south[1], north[0], y, north[1], m -> 0), at + "：他不走西橋");
+            assertFalse(CastleRoutes.cuts(p, 1, south[0], south[1], south[0] + 2, y, south[1], m -> 0), at + "：同一側");
+            assertFalse(CastleRoutes.cuts(p, CastleWorks.BIG_GATE, south[0], south[1], north[0], y, north[1], m -> 0), at + "：城門不在旁邊");
+            double[] in = world(p, g.gateX(), g.castleZ1() - 8), out = world(p, g.gateX(), g.castleZ1() + 8);
+            assertTrue(CastleRoutes.cuts(p, CastleWorks.BIG_GATE, in[0], in[1], out[0], CastleWorks.groundY(p, g.gateX(), g.castleZ1() + 8) + 1, out[1], m -> 0), at + "：大城門");
+        }
+    }
+
+    private static double[] world(Preset p, int cx, int cz) {
+        return new double[] { CastleGorge.worldX(p, cx, cz), CastleGorge.worldZ(p, cx, cz) };
+    }
 }

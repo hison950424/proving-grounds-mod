@@ -611,7 +611,7 @@ final class AiSupport {
         return threat == null || hidden(threat.predicted(brain.now), self.position().add(0, 0.9, 0));
     }
 
-    private void stopHealing() {
+    void stopHealing() {
         healing = false;
         useTicks = -1;
         forcedMedicine = -1;

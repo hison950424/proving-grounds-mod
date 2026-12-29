@@ -208,6 +208,37 @@ public final class MapBells {
         return out;
     }
 
+    /** 這局有鐘樓。 */
+    public static boolean active() { return placedIn != null && !BELLS.isEmpty(); }
+
+    /** 這座鐘還沒被敲過也沒被炸掉。 */
+    public static boolean ready(BlockPos pos) {
+        ServerLevel level = placedIn;
+        return level != null && BELLS.contains(pos) && !RUNG.contains(pos) && level.isLoaded(pos)
+            && level.getBlockState(pos).getBlock() instanceof BellBlock;
+    }
+
+    /** range 格內最近、還能敲的鐘（大地圖上本來就看得到）；沒有回傳 null。 */
+    @Nullable
+    public static BlockPos nearestReady(Vec3 from, double range, java.util.function.Predicate<BlockPos> allowed) {
+        BlockPos best = null;
+        double bestDist = range * range;
+        for (BlockPos p : BELLS) {
+            double d = p.distToCenterSqr(from);
+            if (d >= bestDist || !ready(p) || !allowed.test(p)) continue;
+            bestDist = d;
+            best = p;
+        }
+        return best;
+    }
+
+    /** AI 敲鐘（規則與玩家右鍵相同）。回傳有沒有敲成。 */
+    public static boolean ringBy(ServerPlayer p, BlockPos pos) {
+        if (!ready(pos) || BattleRoyaleMode.get().isDowned(p.getUUID())) return false;
+        ring(p, pos);
+        return RUNG.contains(pos);
+    }
+
     private static void ring(ServerPlayer p, BlockPos pos) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         ServerLevel level = p.serverLevel();
@@ -228,6 +259,7 @@ public final class MapBells {
             GlowManager.add(o, GlowManager.Audience.TEAM, p, false, secs, false); // 提示用下面的專屬訊息
             o.displayClientMessage(Component.literal("🔔 有人敲響了鐘樓！你被暴露了：敲鐘的隊伍看得到你的外框（不顯示在地圖，" + secs + " 秒）")
                 .withStyle(ChatFormatting.GOLD), true);
+            if (o instanceof com.provinggrounds.modes.br.ai.AiPlayer ai) ai.scanAlert(); // AI 也收到「你被暴露了」：提高警覺（不知道是誰、在哪）
             exposed++;
         }
         p.displayClientMessage(Component.literal(exposed > 0

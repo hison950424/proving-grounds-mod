@@ -235,6 +235,11 @@ public final class MapHazards {
         return raining && isWeather(active) && BattleRoyaleMode.get().isRunning();
     }
 
+    /** 預警已發出、酸雨或暴風雪還沒開始（AI 提早找屋頂用；預警本來就對全體玩家廣播）。 */
+    public static boolean weatherIncoming() {
+        return warned && !raining && isWeather(active) && BattleRoyaleMode.get().isRunning();
+    }
+
     /** 身體泡在毒水裡（只在焦土廢城進行中成立；任何水都算）。 */
     public static boolean inToxicWater(Entity e) {
         if (!toxicWaterOn()) return false;

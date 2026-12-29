@@ -382,6 +382,8 @@ final class AiLoot {
     // ── 找房子、進屋巡房 ─────────────────────────────────────────────────────
 
     private static final double INDOOR_SIGHT = 14;
+    /** 物資熱點裡的建築：距離平方打折（約等於願意多走三成的路）。 */
+    private static final double HOT_BIAS = 0.6;
     @Nullable private LootBuildings.Building house;
     private final List<Vec3> roomsLeft = new ArrayList<>();
     private boolean inside;
@@ -433,11 +435,14 @@ final class AiLoot {
             // 先避開隊友正在巡的建築；一棟都沒有才放寬，不原地發呆
             Set<Integer> taken = new HashSet<>();
             for (AiPlayer mate : TeamBlackboard.mates(self)) if (mate != self) taken.add(mate.brainHouse());
+            MapRegistry.BRMap map = BattleRoyaleMode.get().getMap();
+            boolean hotLiked = !brain.unarmed() && AiLanding.likesHot(self); // 沒槍的人只找最近的
             for (int pass = 0; pass < 2 && house == null; pass++) {
                 double best = 150 * 150;
                 for (LootBuildings.Building b : LootBuildings.all()) {
                     if (pass == 0 && taken.contains(b.id)) continue;
-                    double d = b.center().distanceToSqr(self.position()) * bias(BlockPos.containing(b.center()));
+                    double d = b.center().distanceToSqr(self.position()) * bias(BlockPos.containing(b.center()))
+                        * (hotLiked && AiLanding.hot(map, b.center().x, b.center().z) ? HOT_BIAS : 1);
                     if (d >= best || searchedFor(b.id) || off(circle, BlockPos.containing(b.center()))
                         || brain.board.banned(BlockPos.containing(b.entrance(self.serverLevel(), self.position())), brain.now)) continue;
                     best = d;

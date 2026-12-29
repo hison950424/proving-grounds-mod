@@ -50,6 +50,27 @@ public final class CastleRoutes {
     }
 
     /**
+     * 關上這座機關能不能擋住敵人：自己在通道的一側，敵人在另一側（或正在這座橋上），而且他過來最短的路就是走這裡。
+     * 座標都是相對地圖中心；ey＝敵人腳的高度；closed 同 {@link #next}。
+     */
+    public static boolean cuts(Preset p, int mechanism, double mx, double mz, double ex, double ey, double ez, IntToDoubleFunction closed) {
+        Geo g = CastleGorge.geo(p);
+        int mine = CastleGorge.region(p, mx, mz), theirs = CastleGorge.region(p, ex, ez);
+        for (Passage q : passages(p)) {
+            if (q.mechanism() != mechanism) continue;
+            if (mine != q.regionA() && mine != q.regionB()) return false;
+            if (theirs == CastleGorge.RIVER) {
+                return mechanism >= 0 && mechanism < CastleWorks.TRAIL && ey >= CastleGorge.deckY(mechanism) - 1
+                    && Math.abs(p.canonX(ex, ez) - g.bridges()[mechanism]) <= CastleGorge.BRIDGE_HALF + 1;
+            }
+            if (theirs != (mine == q.regionA() ? q.regionB() : q.regionA())) return false;
+            Step s = next(p, ex, ey, ez, mx, mz, closed);
+            return s != null && s.mechanism() == mechanism;
+        }
+        return false;
+    }
+
+    /**
      * 同一區塊、或不需要中繼點時回傳 null。
      * @param closed 機關目前的代價（格數）：0＝通行，大於 0＝關著但等得到或打得開，無限大＝不考慮
      */

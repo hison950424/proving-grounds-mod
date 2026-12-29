@@ -155,6 +155,9 @@ final class AiBrain {
         this.movement = new AiMovementTacticsEvaluator(this);
         this.gadgets = new AiGadgets(this);
         this.balloon = new AiBalloon(this);
+        this.bell = new AiBell(this);
+        this.gateKeeper = new AiGateKeeper(this);
+        this.zipline = new AiZipline(this);
         this.arena = new AiArena(this);
         this.orders = new AiOrders(this);
         this.nav.bindMovement(movement);
@@ -224,6 +227,7 @@ final class AiBrain {
         }
         if (AiMatch.isDowned(self.getUUID())) {
             loot.interrupt();
+            com.provinggrounds.core.Zipline.release(self); // 掛在滑索上被擊倒：放手
             if (WallClimb.isClimbing(self)) WallClimb.cancelServer(self);
             senses.update(now);
             noteSightings(own);
@@ -238,6 +242,19 @@ final class AiBrain {
             landedAt = now;
         }
         com.provinggrounds.core.AirStrafePhysics.tickAiGroundReset(self); // 落地後恢復可走上台階的高度
+        if (com.provinggrounds.core.Zipline.isRiding(self)) { // 滑索上：雙手沒空，只看前方，位置由 Zipline 推進
+            senses.update(now);
+            noteSightings(own);
+            zipline.ride();
+            relax();
+            self.zza = 0;
+            self.xxa = 0;
+            self.setJumping(false);
+            self.setShiftKeyDown(false);
+            self.setSprinting(false);
+            state = "滑索";
+            return;
+        }
         if (WallClimb.isPeeking(self) || WallClimb.isSliding(self)) { // 掛在牆上：只做探頭、放手或蹬牆跳
             senses.update(now);
             noteSightings(own);
@@ -305,9 +322,9 @@ final class AiBrain {
         this::doEvade, this::doHazard, this::doHealing, brOnly(this::doZoneHealFirst), brOnly(this::doZoneRun), brOnly(this::doRush), this::doRetreat, this::doStartHealing, this::doRevive,
         brOnly(this::doSoloRun), this::doCombat, brOnly(this::doBreachEscape), brOnly(this::doBreachRescue), this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
-        arenaOnly(this::goalOrders), arenaOnly(this::goalObjective), brOnly(this::goalZone), brOnly(this::goalSoloCards), brOnly(this::goalRegroup), brOnly(this::goalGuerrilla),
+        arenaOnly(this::goalOrders), arenaOnly(this::goalObjective), brOnly(this::goalZone), brOnly(this::goalForecast), brOnly(this::goalCloseGate), brOnly(this::goalSoloCards), brOnly(this::goalRegroup), brOnly(this::goalGuerrilla),
         this::goalHearing, this::goalThirdParty, brOnly(this::goalShootBalloon),
-        brOnly(this::goalCards), this::goalGuard, brOnly(this::goalMedic), brOnly(this::goalIntent), this::goalFinishDowned, brOnly(this::goalUseBalloon), brOnly(this::goalLoot), this::goalSupport,
+        brOnly(this::goalCards), this::goalGuard, brOnly(this::goalMedic), brOnly(this::goalIntent), this::goalFinishDowned, brOnly(this::goalUseBalloon), brOnly(this::goalRingBell), brOnly(this::goalLoot), this::goalSupport,
         arenaOnly(this::goalRoam), brOnly(this::goalHighGround), brOnly(this::goalPatrol));
     @Nullable private BooleanSupplier tactic, goal;
     private long tacticTick, goalTick, tacticStart, goalStart;
@@ -335,6 +352,10 @@ final class AiBrain {
     final AiGadgets gadgets;
     /** 萬象大陸的偵查氣球（第 29 批）。 */
     final AiBalloon balloon;
+    /** 地圖特色（第 30 批）：緋櫻古城敲鐘、山吹城關機關擋敵、霓虹深城滑索。 */
+    final AiBell bell;
+    final AiGateKeeper gateKeeper;
+    final AiZipline zipline;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
@@ -731,7 +752,18 @@ final class AiBrain {
         return true;
     }
 
+    /** 山吹城：低血量、還沒開始讀條時，機關台就在旁邊就先把追兵關在外面再打藥（否則打藥與關門會輪流搶移動，兩邊都做不成）。 */
+    private boolean closeGateFirst() {
+        if (self.isUsingItem() || self.getHealth() >= self.getMaxHealth() * 0.6f || !gateKeeper.tick(true)) return false;
+        support.stopHealing();
+        loot.interrupt();
+        nav.priority = 2;
+        state = "關機關擋敵";
+        return true;
+    }
+
     private boolean doHealing() {
+        if (support.isHealing() && closeGateFirst()) return true;
         if (!support.tickHealing(target)) return false;
         state = outsideZone() ? "毒圈打藥" : "撤退補血";
         if (self.isUsingItem()) holdStill();
@@ -778,6 +810,7 @@ final class AiBrain {
 
     private boolean doStartHealing() {
         if (closeThreat() && self.getHealth() > self.getMaxHealth() * 0.5f) return false;
+        if (closeGateFirst()) return true;
         if (!support.startHealing(target)) return false;
         loot.interrupt();
         state = "撤退補血";
@@ -1405,6 +1438,29 @@ final class AiBrain {
         return true;
     }
 
+    /** 腐蝕之地、極光要塞：預警一出就先找屋頂。 */
+    private boolean goalForecast() {
+        if (rushing() || !status.tickForecast()) return false;
+        loot.interrupt();
+        return true;
+    }
+
+    /** 山吹城：已知敵人在另一側、自己狀況不利時關橋或關門。 */
+    private boolean goalCloseGate() {
+        if (rushing() || !gateKeeper.tick(false)) return false;
+        loot.interrupt();
+        state = "關機關擋敵";
+        return true;
+    }
+
+    /** 緋櫻古城：平靜時去敲鐘讓敵人現形。 */
+    private boolean goalRingBell() {
+        if (rushing() || !bell.tick()) return false;
+        loot.interrupt();
+        state = "敲鐘";
+        return true;
+    }
+
     private boolean goalLoot() {
         if (closeThreat()) return false;
         if (!loot.tick(highGround.geared())) return false;
@@ -1819,6 +1875,10 @@ final class AiBrain {
         nav.leaveBuilding = !AiMatch.isDowned(self.getUUID())
             && ((pressure && flat > 12) || (transfer && flat > AiConfig.indoorExitRadius()));
         Vec3 via = AiMatch.isDowned(self.getUUID()) ? null : castle.via(goal, now); // 山吹城：先走到橋、山道或城門
+        if (via == null && zipline.step(goal, anyHeight)) { // 霓虹深城：搭滑索比較快
+            nav.leaveBuilding = false;
+            return false;
+        }
         boolean arrived;
         if (via == null) {
             arrived = nav.moveTo(goal, near, anyHeight, now);
@@ -2272,6 +2332,15 @@ final class AiBrain {
         return new Vec3(c.nextX() + Math.cos(angle) * r * depth, self.getY(), c.nextZ() + Math.sin(angle) * r * depth);
     }
 
+    /** 巡邏的下一棟：還沒湊齊裝備時，有六成機會優先挑物資熱點裡的（弱的 AI 一律隨機）。 */
+    private BlockPos pickPatrol(MapRegistry.BRMap map, List<BlockPos> near) {
+        if (AiLanding.likesHot(self) && !highGround.geared() && self.getRandom().nextFloat() < 0.6f) {
+            List<BlockPos> hot = near.stream().filter(p -> AiLanding.hot(map, p.getX(), p.getZ())).toList();
+            if (!hot.isEmpty()) return hot.get(self.getRandom().nextInt(hot.size()));
+        }
+        return near.get(self.getRandom().nextInt(near.size()));
+    }
+
     private void patrol(BattleRoyaleMode br, @Nullable Circle circle) {
         MapRegistry.BRMap map = br.getMap();
         if (map == null) return;
@@ -2289,7 +2358,7 @@ final class AiBrain {
             }
             wander = near.isEmpty()
                 ? new Vec3(circle != null ? circle.nextX() : map.centerX, self.getY(), circle != null ? circle.nextZ() : map.centerZ)
-                : Vec3.atBottomCenterOf(near.get(self.getRandom().nextInt(near.size())));
+                : Vec3.atBottomCenterOf(pickPatrol(map, near));
             wanderFlat = near.isEmpty();
             if (wanderFlat && (board.banned(BlockPos.containing(wander), now) || !zoneAllows(wander))) {
                 // 預設的圈中心走不到：改在自己附近挑一點

@@ -140,6 +140,18 @@ public final class Zipline {
         return Math.max(0.0, Math.min(len, p.subtract(l.pa()).dot(ab) / len));
     }
 
+    /** 這個 Level 有沒有任何馬達座（AI 每 tick 先問這個，沒有滑索的地圖不花時間）。 */
+    public static boolean any(Level level) {
+        Set<BlockPos> s = ANCHORS.get(level);
+        return s != null && !s.isEmpty();
+    }
+
+    /** 這條線還在（兩端都載入、都是馬達座）。 */
+    public static boolean valid(Level level, Line line) {
+        Line now = lineOf(level, line.a());
+        return now != null && now.sameAs(line);
+    }
+
     /** 玩家手的位置離哪條線最近且夠近（伺服器與客戶端共用）；沒有就 null。 */
     @Nullable
     public static Line grabbable(Level level, Vec3 feet) {
@@ -171,6 +183,8 @@ public final class Zipline {
         int age;
         /** 為了不被原版當成飛行踢出，騎乘期間暫時給 mayfly（只改伺服器端，不通知客戶端；結束時還原）。 */
         boolean grantedFly;
+        /** AI 沒有客戶端：由伺服器每 tick 推進位置。from＝上索時的位置、land＝到站後站的位置；真人都是 null。 */
+        @Nullable Vec3 from, land;
 
         Ride(Line line, double t, int dir) {
             this.line = line;
@@ -202,18 +216,46 @@ public final class Zipline {
 
     /** 客戶端按了空中跳：能上索就上。 */
     public static void tryAttach(ServerPlayer p) {
-        if (RIDES.containsKey(p.getUUID()) || !p.isAlive() || p.isSpectator() || p.isPassenger() || p.isSleeping()
-            || p.onGround() || p.isInWater() || p.onClimbable() || p.isFallFlying() || p.getAbilities().flying) return;
-        Integer until = COOLDOWN_UNTIL.get(p.getUUID());
-        if (until != null && p.serverLevel().getServer().getTickCount() < until) return;
-        if (DiveLock.locked(p) || com.provinggrounds.special.ActionLock.piloting(p)
-            || com.provinggrounds.modes.br.BRDowned.isDowned(p)) return;
+        if (!canAttach(p)) return;
         Line l = grabbable(p.level(), p.position());
-        if (l == null) return;
+        if (l == null || l.length() < 2.0) return;
+        attach(p, l, p.getLookAngle().dot(l.dir()) >= 0.0 ? 1 : -1, null);
+    }
+
+    /** AI 上索（條件與真人相同：在空中、手搆得到這條線）；toB＝往 b 端，land＝到站後站的位置。回傳有沒有掛上。 */
+    public static boolean board(ServerPlayer p, Line l, boolean toB, Vec3 land) {
+        if (!canAttach(p) || !valid(p.level(), l) || l.length() < 2.0
+            || distToSegment(p.position().add(0.0, HAND, 0.0), l.pa(), l.pb()) > GRAB) return false;
+        p.stopUsingItem();
+        attach(p, l, toB ? 1 : -1, land);
+        return true;
+    }
+
+    /** AI 騎乘中的前進方向；沒在騎乘是零向量。 */
+    public static Vec3 heading(ServerPlayer p) {
+        Ride r = RIDES.get(p.getUUID());
+        return r == null ? Vec3.ZERO : r.line.dir().scale(r.dir);
+    }
+
+    /** 強制放手（AI 在線上被擊倒）。 */
+    public static void release(ServerPlayer p) { end(p, false); }
+
+    private static boolean canAttach(ServerPlayer p) {
+        if (RIDES.containsKey(p.getUUID()) || !p.isAlive() || p.isSpectator() || p.isPassenger() || p.isSleeping()
+            || p.onGround() || p.isInWater() || p.onClimbable() || p.isFallFlying() || p.getAbilities().flying) return false;
+        Integer until = COOLDOWN_UNTIL.get(p.getUUID());
+        if (until != null && p.serverLevel().getServer().getTickCount() < until) return false;
+        return !DiveLock.locked(p) && !com.provinggrounds.special.ActionLock.piloting(p)
+            && !com.provinggrounds.modes.br.BRDowned.isDowned(p);
+    }
+
+    private static void attach(ServerPlayer p, Line l, int dir, @Nullable Vec3 land) {
         double t = Math.max(1.0, Math.min(l.length() - 1.0, projection(p.position().add(0.0, HAND, 0.0), l)));
-        if (l.length() < 2.0) return;
-        int dir = p.getLookAngle().dot(l.dir()) >= 0.0 ? 1 : -1;
         Ride ride = new Ride(l, t, dir);
+        if (land != null) {
+            ride.from = p.position();
+            ride.land = land;
+        }
         if (!p.getAbilities().mayfly) {
             p.getAbilities().mayfly = true;
             ride.grantedFly = true;
@@ -237,6 +279,7 @@ public final class Zipline {
         Ride r = RIDES.remove(p.getUUID());
         if (r == null) return;
         Vec3 vel = arrived ? Vec3.ZERO : r.line.dir().scale(r.dir * SPEED * 0.6);
+        if (r.land != null) p.setDeltaMovement(vel); // AI 沒有客戶端套用放手速度
         p.fallDistance = 0.0f;
         p.noPhysics = false;
         restoreFly(p, r);
@@ -278,6 +321,7 @@ public final class Zipline {
         boolean arrived = false;
         if (r.t <= 0.0) { r.t = 0.0; arrived = true; }
         if (r.t >= r.len) { r.t = r.len; arrived = true; }
+        if (r.land != null) drive(p, r);
         // 驗證：實際位置不能離應有位置太遠（不同步就放手，不把人拉回去）
         double drift = p.position().distanceTo(feetAt(r.line, r.t));
         if (r.age > 20 && drift > DESYNC) { end(p, false); return; }
@@ -287,6 +331,22 @@ public final class Zipline {
             p.level().playSound(null, p.getX(), p.getY() + 2.0, p.getZ(), SoundEvents.MINECART_RIDING, SoundSource.PLAYERS, 0.5f, 1.3f);
         }
         if (arrived) end(p, true);
+    }
+
+    /** 上下索各用幾 tick 銜接（與 ui/ClientZipline 上索相同）。 */
+    private static final double BLEND = 6.0;
+
+    /** 騎乘位置（AI）：開頭從起跳點靠到線下，最後一小段從線下靠到落腳點，兩端都不會突然瞬移。left＝離終點還有幾格。 */
+    static Vec3 driven(Line line, double t, double left, int age, Vec3 from, Vec3 land) {
+        Vec3 at = from.lerp(feetAt(line, t), Math.min(1.0, age / BLEND));
+        return at.lerp(land, Math.max(0.0, Math.min(1.0, 1.0 - left / (BLEND * SPEED))));
+    }
+
+    /** AI：伺服器直接設定位置。 */
+    private static void drive(ServerPlayer p, Ride r) {
+        Vec3 at = driven(r.line, r.t, r.dir > 0 ? r.len - r.t : r.t, r.age, r.from, r.land);
+        p.setPos(at.x, at.y, at.z);
+        p.setDeltaMovement(Vec3.ZERO);
     }
 
     /** 掛在滑索上的人（實體編號）有變化就同步給所有人（舉手姿勢）。 */
