@@ -42,6 +42,8 @@
 - **迷你死鬥 AI 與 AI 換槍（第 11 批）**：迷你死鬥 AI 的名單與生成只在 `AiVenue`（不是大廳 `AiRoster`，也不算參賽者，`LobbyManager.participants` 會排除）；AI 問比賽狀況仍走 `AiMatch`（`Kind.VENUE`）。`AiMatch.arena()` 的意思是「不是大逃殺」，新增只給團隊模式的行為要用 `arenaMode() != null` 判斷。AI 死 2～4 次才換槍一律問 `AiManager.deathRollDue`（新模式要讓 AI 換槍就在死亡處呼叫，換成功用 `rollLoadout`）。AI「非常危險」的判定只在 `AiCombat.critical`。
 - **團隊 AI 配合（第 12 批）**：兩人以上的配合放 `AiCombo`（狀態登記在 `TeamBlackboard.combo*`，不直接叫隊友動作；突入者靠仲裁器 `interrupt` 後走 PUSH）。丟閃光一律問 `AiCombo.flashSafe`（真人看得到爆點且在視線錐內就不丟）；AI 隊友在配合裡自己轉開，不在配合裡的丟閃光（如閃震破點）連 AI 隊友也算。團隊模式沒有裝備壓力，投擲冷卻與等待時間用 `AiMatch.arena()` 縮短。
 
+- **大地圖標點與隊友列（第 13 批）**：地圖標點（`core/MapMarks`）一律畫在 `MapRender.drawMarkers0` 最底層；隊友血量護甲走 `TeamStatusPacket`→`ui/ClientTeamStatus`，位置用 `HudLayout.El.TEAM_STATUS`、顯示項目用客戶端設定 `team_hud_*`。新增 HUD 元件：加 `HudLayout.El`、`HudEditScreen.sample` 與 HUD 的 push／pop。
+
 ## 4. 使用者長期規則
 - **TACZ 相容**：不得破壞 TACZ 本身的槍械行為；槍的資料、動畫、彈道只透過 `compat/` 存取；槍包資料不改。
 - 素材原創，不使用 lrtactical／TaCZ 素材（自製手榴彈、醫療品等）。

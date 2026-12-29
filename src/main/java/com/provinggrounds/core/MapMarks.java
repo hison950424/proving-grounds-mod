@@ -39,6 +39,11 @@ public final class MapMarks {
         sync(owner.server);
     }
 
+    /** 刪除這位玩家自己的標點（沒有就不做事）。 */
+    public static void remove(ServerPlayer owner) {
+        if (MARKS.remove(owner.getUUID()) != null) sync(owner.server);
+    }
+
     public static void clear() {
         MARKS.clear();
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();

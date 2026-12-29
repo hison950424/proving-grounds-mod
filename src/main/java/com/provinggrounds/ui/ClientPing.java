@@ -83,6 +83,13 @@ public final class ClientPing {
         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 1.8f, 0.125f));
     }
 
+    /** 刪除自己的地圖標點（沒有也沒關係，伺服器不做事）。 */
+    public static void clearOwnMark() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        PGNetwork.sendToServer(new com.provinggrounds.network.MapMarkClearPacket());
+    }
+
     public static void receive(PingSyncPacket p) {
         Minecraft mc = Minecraft.getInstance();
         boolean self = mc.player != null && mc.player.getUUID().equals(p.owner());

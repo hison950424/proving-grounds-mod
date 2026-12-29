@@ -37,6 +37,7 @@ public final class HUD {
         Font font = mc.font;
         renderTaskProgress(g, font, w);
         BRStatePacket s = ClientBRState.get();
+        if (s.phase() != ClientBRState.PHASE_PLANE && s.phase() != ClientBRState.PHASE_ACTIVE) ClientTeamStatus.clear(); // 隊友資料只在大逃殺進行中有效
         if (s.phase() == ClientBRState.PHASE_NONE) return;
 
         // 每個元件照原本的位置畫，HudLayout 負責玩家自訂的位置、大小、開關（主選單「HUD 介面設定」）
@@ -47,6 +48,10 @@ public final class HUD {
 
     private static void renderPanels(GuiGraphics g, Font font, BRStatePacket s, Minecraft mc, int w, int h) {
         if (HudLayout.push(g, HudLayout.El.ZONE, w, h)) { renderZone(g, font, s, 82); HudLayout.pop(g); }
+        if ((s.phase() == ClientBRState.PHASE_PLANE || s.phase() == ClientBRState.PHASE_ACTIVE) && HudLayout.push(g, HudLayout.El.TEAM_STATUS, w, h)) {
+            ClientTeamStatus.render(g, font, HudLayout.El.TEAM_STATUS.defaultBox(w, h).x(), HudLayout.El.TEAM_STATUS.defaultBox(w, h).y(), ClientTeamStatus.mates());
+            HudLayout.pop(g);
+        }
         if (HudLayout.push(g, HudLayout.El.ALIVE, w, h)) { renderAlive(g, font, s, w); HudLayout.pop(g); }
         if (HudLayout.push(g, HudLayout.El.BR_FEED, w, h)) { renderKillFeed(g, font, w, 36); HudLayout.pop(g); }
         if (HudLayout.push(g, HudLayout.El.OUTSIDE, w, h)) { renderOutsideWarning(g, font, s, mc.player, w); HudLayout.pop(g); }

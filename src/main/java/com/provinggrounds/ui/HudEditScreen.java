@@ -216,6 +216,10 @@ public class HudEditScreen extends Screen {
         toggle(i, "受擊方向指示", c.damageIndicatorEnabled);
         stepper(i, "受擊顯示秒數", c.damageIndicatorSeconds, 0.5, 0.5, 5.0, false);
         toggle(i, "佔點光柱與距離", c.domBeacon);
+        toggle(i, "隊友列：隊內編號", c.teamHudNumber);
+        toggle(i, "隊友列：名字", c.teamHudName);
+        toggle(i, "隊友列：血量數字", c.teamHudHpText);
+        toggle(i, "隊友列：護甲條", c.teamHudArmor);
         toggle(i, "敵方重生區紅牆", c.antiCampWall);
         int y = rowY(i[0]++);
         if (y >= 0) {
@@ -486,6 +490,7 @@ public class HudEditScreen extends Screen {
             case MINIMAP -> new String[] { "北", "", "小地圖", "" };
             case ZONE -> new String[] { "第 2/6 圈", "1:23 後縮圈" };
             case ALIVE -> new String[] { "存活 24", "隊伍 8" };
+            case TEAM_STATUS -> new String[] { "1 隊友A ▬▬▬ 85 ▬▬", "2 隊友B ▬▬ 40 ▬" };
             case BR_FEED -> new String[] { "玩家A ▸ 玩家B", "玩家C 擊倒 玩家D", "☠ 玩家E" };
             case COMPASS -> new String[] { "西 ·  北  · 東", "▲ 360" };
             case OUTSIDE -> new String[] { "在安全區外 32 格" };

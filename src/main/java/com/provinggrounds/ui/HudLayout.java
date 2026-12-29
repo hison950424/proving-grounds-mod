@@ -78,6 +78,8 @@ public final class HudLayout {
         MINIMAP("小地圖", 0, Pivot.TOP_LEFT, (w, h) -> new Box(0, 0, 76, 76)),
         ZONE("縮圈資訊", 0, Pivot.TOP_LEFT, (w, h) -> new Box(0, 82, 110, 34)),
         ALIVE("存活人數", 0, Pivot.TOP_RIGHT, (w, h) -> new Box(w - 62, 0, 62, 31)),
+        /** 隊友血量與護甲（預設在小地圖右側緊貼；位置獨立，小地圖調整大小時不會跟著移）。 */
+        TEAM_STATUS("隊友血量護甲", 0, Pivot.TOP_LEFT, (w, h) -> new Box(76, 0, 124, 52)),
         BR_FEED("淘汰訊息", 0, Pivot.TOP_RIGHT, (w, h) -> new Box(w - 168, 36, 160, 46)),
         COMPASS("指北針", 0, Pivot.TOP_CENTER, (w, h) -> new Box(w / 2 - 88, 0, 176, 33)),
         OUTSIDE("圈外警告", 0, Pivot.TOP_CENTER, (w, h) -> new Box(w / 2 - 80, 36, 160, 20)),

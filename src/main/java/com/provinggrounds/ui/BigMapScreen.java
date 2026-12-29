@@ -106,7 +106,7 @@ public class BigMapScreen extends Screen {
         if (!isInActiveBR()) {
             MenuDataPacket menu = ClientMenuData.get();
             if (menu != null && !menu.maps().isEmpty()) {
-                int availW = (mapX + mapSize - 66) - (mapX + 136);
+                int availW = (mapX + mapSize - 66 - 66) - (mapX + 136); // 右邊留給「清除標點」與「關閉」
                 if (availW >= 72) {
                     MenuDataPacket.MapEntry cur = currentLobbyMap();
                     String curName = cur == null ? "選擇地圖"
@@ -123,6 +123,7 @@ public class BigMapScreen extends Screen {
             }
         }
 
+        addRenderableWidget(new PGButton(mapX + mapSize - 126, 5, 60, 18, Tr.c("map.clear_mark"), false, false, ClientPing::clearOwnMark));
         addRenderableWidget(new PGButton(mapX + mapSize - 60, 5, 60, 18, Tr.c("map.close"), false, false, this::onClose));
     }
 
@@ -352,7 +353,9 @@ public class BigMapScreen extends Screen {
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         if (button == 0 && !ctxOpen && !mapDropOpen && dragging && !dragMoved && inMap(mx, my)) {
-            ClientPing.markOnMap(viewX + (pressX - mapX) / mapSize * span, viewZ + (pressY - mapY) / mapSize * span);
+            MapRender.View v = new MapRender.View(mapX, mapY, mapSize, mapSize, viewX, viewZ, span);
+            if (MapRender.hitsOwnMark(v, pressX, pressY)) ClientPing.clearOwnMark(); // 再點一次自己的標點＝刪除
+            else ClientPing.markOnMap(viewX + (pressX - mapX) / mapSize * span, viewZ + (pressY - mapY) / mapSize * span);
         }
         dragging = false;
         return super.mouseReleased(mx, my, button);
@@ -382,6 +385,7 @@ public class BigMapScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         lastMouseX = mouseX;
         lastMouseY = mouseY;
+        if (ctxOpen || mapDropOpen || !inMap(mouseX, mouseY)) MapRender.clearHover(); else MapRender.setHover(mouseX, mouseY);
         if (ClientMenuData.version() != seenMenuVer) {
             rebuildWidgets();
         }
@@ -421,14 +425,16 @@ public class BigMapScreen extends Screen {
             if (lobbyMap != null && lobbyMap.radius() > 0) {
                 MapRender.drawCircle(g, v, lobbyMap.cx(), lobbyMap.cz(), lobbyMap.radius(), MapRender.ZONE, 1.5f, true);
             }
+            MapRender.drawMarks(g, font, v, true); // 標點最先畫＝在祭壇、人物、區域名稱的下層
             if (curId >= 0) MapRender.drawAltarMarkers(g, v, ClientMapData.altars(curId));
-            MapRender.drawMarks(g, font, v, true);
             if (cam != null && cam.getX() >= fullX && cam.getX() <= fullX + fullSpan
                     && cam.getZ() >= fullZ && cam.getZ() <= fullZ + fullSpan) {
                 MapRender.drawSelf(g, font, v, cam.getX(), cam.getZ(), cam.getYRot());
             }
         }
         if (curId >= 0) MapRender.drawRegionLabels(g, font, v, ClientMapData.labels(curId));
+        MapRender.drawMarkLabel(g, font, v);
+        MapRender.clearHover(); // 小地圖沒有滑鼠，不能殘留
         ctxMapId = curId;
         if (ctxOpen) {
             int px = (int) Math.round(v.px(tpWorldX + 0.5));

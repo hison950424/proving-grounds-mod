@@ -157,6 +157,7 @@ public final class MapRender {
     }
 
     private static void drawMarkers0(GuiGraphics g, Font font, View v, boolean names) {
+        drawMarks0(g, font, v, names); // 標點最先畫＝在所有人物、地標、名字的下層
         long now = System.currentTimeMillis();
         net.minecraft.client.player.LocalPlayer me = Minecraft.getInstance().player;
         boolean hideMates = me != null && me.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE.get()); // 敵我不分：隱藏隊友標記
@@ -191,14 +192,6 @@ public final class MapRender {
             arrow(g, font, sx, sz, f.yaw(), withAlpha(ENEMY, alpha), ENEMY_RING_IN, ENEMY_RING_OUT);
         }
         drawDeaths0(g, font, v, names);
-        drawMarks0(g, font, v, names);
-        // 標點（自己黃色、隊友藍色；敵我不分期間隱藏隊友標點）
-        for (ClientPing.MapPing p : ClientPing.mapPings()) {
-            if (hideMates && !p.self()) continue;
-            int sx = (int) v.px(p.x()), sz = (int) v.pz(p.z());
-            int c = (p.alpha() << 24) | (p.self() ? 0xFFE040 : ClientTeamColors.MATE);
-            g.drawString(font, "◆", sx - font.width("◆") / 2, sz - 4, c, true);
-        }
         // 強力發光的目標（特殊物品）：閃爍的紅點，外圈白框
         for (com.provinggrounds.network.GlowSyncPacket.Entry e : com.provinggrounds.special.client.ClientSpecial.mapTargets()) {
             int sx = (int) v.px(e.x()), sz = (int) v.pz(e.z());
@@ -207,7 +200,27 @@ public final class MapRender {
         }
     }
 
-    /** 地圖標點（每人一個、不會過期）：倒三角形尖端指著標的位置，上面是隊內編號；自己黃色、隊友藍色。 */
+    /** 地圖標點目前的滑鼠位置（介面座標；只有大地圖會設，小地圖沒有滑鼠）。-1e9＝沒有。 */
+    private static double hoverX = -1e9, hoverZ = -1e9;
+    /** 滑鼠移到標點上（距離內）算「指到」：標點放大並顯示隊內編號、名字與距離。 */
+    private static final double MARK_HIT = 6;
+
+    public static void setHover(double mx, double my) { hoverX = mx; hoverZ = my; }
+
+    public static void clearHover() { hoverX = -1e9; hoverZ = -1e9; }
+
+    /** (sx, sz) 這個介面座標是否點在自己的標點上（再點一次自己的標點＝刪除）。 */
+    public static boolean hitsOwnMark(View v, double sx, double sz) {
+        net.minecraft.client.player.LocalPlayer me = Minecraft.getInstance().player;
+        if (me == null) return false;
+        for (com.provinggrounds.network.MapMarkSyncPacket.Mark m : ClientPing.marks()) {
+            if (!m.owner().equals(me.getUUID())) continue;
+            if (Math.hypot(v.px(m.x()) - sx, v.pz(m.z()) - sz) <= MARK_HIT) return true;
+        }
+        return false;
+    }
+
+    /** 地圖標點（每人一個、不會過期）：小菱形（自己黃色、隊友藍色），畫在所有人物、地標與文字的下層；滑鼠指到才放大並顯示隊內編號。 */
     public static void drawMarks(GuiGraphics g, Font font, View v, boolean names) {
         g.drawManaged(() -> drawMarks0(g, font, v, names));
     }
@@ -216,22 +229,45 @@ public final class MapRender {
         net.minecraft.client.player.LocalPlayer me = Minecraft.getInstance().player;
         if (me == null) return;
         boolean hideMates = me.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE.get());
+        com.provinggrounds.network.MapMarkSyncPacket.Mark hovered = names ? hoveredMark(v) : null;
         for (com.provinggrounds.network.MapMarkSyncPacket.Mark m : ClientPing.marks()) {
             boolean self = m.owner().equals(me.getUUID());
             if (hideMates && !self) continue;
             int sx = (int) v.px(m.x()), sz = (int) v.pz(m.z());
+            if (sx < v.x() - 8 || sx > v.x() + v.w() + 8 || sz < v.y() - 8 || sz > v.y() + v.h() + 8) continue;
             int c = 0xFF000000 | (self ? 0xFFE040 : ClientTeamColors.MATE);
-            // V-05：標點縮小一半、改成菱形＋準星（和圓形／箭頭的人物圖示明顯不同）；標籤「[標記] 玩家名稱 (距離m)」
-            diamond(g, sx, sz, 4, 0xFF000000);
-            diamond(g, sx, sz, 3, c);
-            g.fill(sx - 6, sz, sx - 4, sz + 1, 0xFF000000);
-            g.fill(sx + 5, sz, sx + 7, sz + 1, 0xFF000000);
-            g.fill(sx, sz - 6, sx + 1, sz - 4, 0xFF000000);
-            g.fill(sx, sz + 5, sx + 1, sz + 7, 0xFF000000);
-            int dist = (int) Math.round(Math.hypot(m.x() - me.getX(), m.z() - me.getZ()));
-            String text = Tr.t("map.mark_label", m.name(), dist);
-            if (names) g.drawString(font, text, sx - font.width(text) / 2, sz - 16, c, true);
+            boolean big = m == hovered;
+            int r = big ? 6 : 2;
+            diamond(g, sx, sz, r + 1, 0xFF000000);
+            diamond(g, sx, sz, r, c);
         }
+    }
+
+    /** 滑鼠指到的標點（重疊時取最近的；沒有滑鼠或沒指到＝null）。 */
+    private static com.provinggrounds.network.MapMarkSyncPacket.Mark hoveredMark(View v) {
+        net.minecraft.client.player.LocalPlayer me = Minecraft.getInstance().player;
+        if (me == null || hoverX < -1e8) return null;
+        boolean hideMates = me.hasEffect(com.provinggrounds.special.SpecialRegistry.FRIEND_OR_FOE.get());
+        com.provinggrounds.network.MapMarkSyncPacket.Mark hovered = null;
+        double best = MARK_HIT;
+        for (com.provinggrounds.network.MapMarkSyncPacket.Mark m : ClientPing.marks()) {
+            if (hideMates && !m.owner().equals(me.getUUID())) continue;
+            double d = Math.hypot(v.px(m.x()) - hoverX, v.pz(m.z()) - hoverZ);
+            if (d <= best) { best = d; hovered = m; }
+        }
+        return hovered;
+    }
+
+    /** 指到的標點的文字「#隊內編號 名字 (距離m)」：最後畫，不被其他東西蓋住（只有大地圖用）。 */
+    public static void drawMarkLabel(GuiGraphics g, Font font, View v) {
+        net.minecraft.client.player.LocalPlayer me = Minecraft.getInstance().player;
+        com.provinggrounds.network.MapMarkSyncPacket.Mark h = hoveredMark(v);
+        if (me == null || h == null) return;
+        int sx = (int) v.px(h.x()), sz = (int) v.pz(h.z());
+        int c = 0xFF000000 | (h.owner().equals(me.getUUID()) ? 0xFFE040 : ClientTeamColors.MATE);
+        int dist = (int) Math.round(Math.hypot(h.x() - me.getX(), h.z() - me.getZ()));
+        String text = Tr.t("map.mark_hover", h.number(), h.name(), dist);
+        g.drawString(font, text, sx - font.width(text) / 2, sz - 18, c, true);
     }
 
     /** 大廳預覽：畫重生祭壇（伺服器以 MapLabelsPacket 同步，不會過期）。 */

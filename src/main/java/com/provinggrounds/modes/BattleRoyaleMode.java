@@ -619,6 +619,7 @@ public class BattleRoyaleMode {
         if (phase != Phase.IDLE && tickCount % syncEvery == 0) syncClients(server);
         if (phase != Phase.IDLE && tickCount % 20 == 3) syncBoard(server); // 戰績面板（計畫書 6 B1）
         if ((phase == Phase.PLANE || phase == Phase.ACTIVE) && tickCount % 5 == 2) syncMarkers(server); // 地圖標記
+        if ((phase == Phase.PLANE || phase == Phase.ACTIVE) && tickCount % 10 == 6) syncTeamStatus(server); // 隊友血量護甲
     }
 
     /** 拿近戰武器時速度改成 melee_speed_multiplier（BRMovement.refresh 只有數值變了才重新套用）。 */
@@ -2591,6 +2592,8 @@ public class BattleRoyaleMode {
     }
 
     private void clearState() {
+        teamStatusSent.clear();
+        teamStatusTick.clear();
         preload.release();
         boarding.clear();
         boardingStarted = false;
@@ -2857,6 +2860,52 @@ public class BattleRoyaleMode {
             if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) visible++;
         }
         return visible >= 2;
+    }
+
+    /** 每位玩家上次收到的隊友狀態與送出的 tick（沒變化就不重送，但每 100 tick 補送一次，重新登入也跟得上）。 */
+    private final Map<UUID, List<com.provinggrounds.network.TeamStatusPacket.Entry>> teamStatusSent = new HashMap<>();
+    private final Map<UUID, Integer> teamStatusTick = new HashMap<>();
+
+    /** 每 10 tick 送隊友（不含自己）的血量與護甲給每位參賽者，依隊內編號排序；不是參賽者（觀戰）只在原本有資料時送一次空清單。 */
+    private void syncTeamStatus(MinecraftServer server) {
+        for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+            Participant self = participants.get(viewer.getUUID());
+            List<com.provinggrounds.network.TeamStatusPacket.Entry> list = new ArrayList<>();
+            if (self != null) {
+                for (Participant part : participants.values()) {
+                    if (part.id.equals(self.id) || !TeamManager.get().isSameTeam(self.id, part.id)) continue;
+                    if (part.finalDead || part.returnedToLobby) continue; // 已確定淘汰的不再列出
+                    ServerPlayer sp = player(part.id);
+                    byte state;
+                    float hp = 0, maxHp = 0, shield = 0, shieldMax = 0;
+                    byte tier = 0;
+                    if (sp == null || part.offline) {
+                        state = com.provinggrounds.network.TeamStatusPacket.OFFLINE;
+                    } else if (!part.alive) {
+                        state = com.provinggrounds.network.TeamStatusPacket.DEAD;
+                    } else {
+                        state = part.downed ? com.provinggrounds.network.TeamStatusPacket.DOWNED : com.provinggrounds.network.TeamStatusPacket.ALIVE;
+                        hp = sp.getHealth();
+                        maxHp = sp.getMaxHealth();
+                        net.minecraft.world.item.ItemStack chest = sp.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
+                        shieldMax = (float) com.provinggrounds.core.EvoShieldSystem.maxShield(chest);
+                        shield = (float) com.provinggrounds.core.EvoShieldSystem.getShield(chest);
+                        tier = (byte) com.provinggrounds.core.EvoShieldSystem.tierOf(chest).level;
+                    }
+                    // 血量、護盾取整數（顯示用）：避免小數變動天天重送
+                    list.add(new com.provinggrounds.network.TeamStatusPacket.Entry(teamNumber(part.id), part.name,
+                        Math.round(hp), Math.round(maxHp), Math.round(shield), Math.round(shieldMax), tier, state));
+                }
+                list.sort(java.util.Comparator.comparingInt(com.provinggrounds.network.TeamStatusPacket.Entry::number));
+            }
+            List<com.provinggrounds.network.TeamStatusPacket.Entry> before = teamStatusSent.get(viewer.getUUID());
+            int last = teamStatusTick.getOrDefault(viewer.getUUID(), -1000);
+            boolean same = (before == null ? List.<com.provinggrounds.network.TeamStatusPacket.Entry>of() : before).equals(list);
+            if (same && (list.isEmpty() || tickCount - last < 100)) continue;
+            teamStatusSent.put(viewer.getUUID(), list);
+            teamStatusTick.put(viewer.getUUID(), tickCount);
+            PGNetwork.sendTo(viewer, new com.provinggrounds.network.TeamStatusPacket(list));
+        }
     }
 
     /** 每 5 tick 送地圖標記給每位玩家。 */

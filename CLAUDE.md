@@ -55,6 +55,7 @@
 - AI 左右換邊一律用 `SideSwitch`（隨機段長，不可再寫 `(now / N) % 2` 這種固定節拍）。
 - AI 尋路排隊與卡住：排隊中沒有路線只在前方淨空才直走（`AiNavigator.frontClear`）；卡住檢查 `STUCK_TICKS`＝20、進度看門狗 `AiProgress.LIMIT`＝40。
 - AI 掩體與打藥：掩體好壞一律問 `AiCover`（分級、扇形三射線、內縮停靠），找掩體用 `AiSupport.findCover`（分幀，射線預算 `AiRayBudget`；回 null 先看 `coverPending()`，一次性決定才用 `findCoverNow`），走進掩體用 `approachCover`（這段設 `precisionStep`，微操不可改方向）、必須蹲著用 `forceCrouch`；貼臉反打 `AiArbitrator.checkCloseQuarters／checkHealBreach`，換人只能走 `focusOn`（保留強度反應時間）；追擊只在進攻狀態（`engage(目標, true)`）。
+- 大地圖標點與隊友列（第 13 批）：地圖標點（`core/MapMarks`）畫在 `MapRender.drawMarkers0` 最底層，新增畫在地圖上的東西要排在它後面；隊友血量護甲 `TeamStatusPacket`／`ui/ClientTeamStatus`／`HudLayout.El.TEAM_STATUS`（顯示項目 `team_hud_*`）；之後輪盤指揮同隊 AI 的設計尚未定案（指揮官分配方式待使用者決定），不要先寫進程式。
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 遠距狙擊應變 `AiAntiSniper`（仲裁器在掩體與警戒狀態呼叫；只收帶誤差的開火位置）；掐雷 `AiCombat.releaseReady`（手雷引信、初速在 `COOK` 表，換槍包或改資料檔要同步）；炸牆打人 `AiBreach.wallBang`；道具對 AI 的強制效果一律加在 `AiPranks`（`afterInput` 為移動與走火），敵我不分認錯的隊友會在 `contacts` 裡，寫小隊情報前先問 `AiSenses.mate`；燃燒瓶餘火擊殺歸屬 `core/IncendiaryAttributionTracker`。
 - AI 分級身法 `AiMovementTacticsEvaluator`（權限、冷卻、連段、翻牆高度上限 `climbLimit`、落點檢查 `safePath`；起跳與空中趴下在 `tickFrame` 排程，放在微操之後）；轉角側移拉出 `AiCornerPeek`；連續蹬牆往上 `chainUp／tickChain`（只在滑牆中觸發）；矮開口爬入 `AiPathfinder.lowClimb`→`AiNavigator.lowClimb`。

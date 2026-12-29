@@ -53,6 +53,8 @@ public final class PGClientConfig {
     public final ForgeConfigSpec.BooleanValue interactHint, killIconEnabled, killFeedEnabled, killSoundEnabled, domBeacon, antiCampWall;
     public final ForgeConfigSpec.DoubleValue hudScale, killSoundVolume;
     public final ForgeConfigSpec.BooleanValue scoreboardToggle;
+    /** 隊友血量護甲抬頭顯示：顯示哪些資訊（隊內編號、名字、血量數字、護甲）。 */
+    public final ForgeConfigSpec.BooleanValue teamHudNumber, teamHudName, teamHudHpText, teamHudArmor;
     public final ForgeConfigSpec.BooleanValue forceGuiScale;
     public final ForgeConfigSpec.BooleanValue imeLockEnabled;
 
@@ -160,6 +162,10 @@ public final class PGClientConfig {
         domBeacon = builder.comment("佔點：據點光柱、地面範圍環、螢幕上的據點字母與距離").define("dom_beacon", true);
         antiCampWall = builder.comment("接近敵方重生區時顯示的半透明紅色邊界").define("anti_camp_wall", true);
         scoreboardToggle = builder.comment("戰績面板改成按一下開、再按一下關（Caps Lock 放開事件不可靠時用）").define("scoreboard_toggle", false);
+        teamHudNumber = builder.comment("隊友血量護甲顯示：隊內編號").define("team_hud_number", true);
+        teamHudName = builder.comment("隊友血量護甲顯示：名字").define("team_hud_name", true);
+        teamHudHpText = builder.comment("隊友血量護甲顯示：血量數字").define("team_hud_hp_text", true);
+        teamHudArmor = builder.comment("隊友血量護甲顯示：護甲條").define("team_hud_armor", true);
         builder.pop();
     }
 }
