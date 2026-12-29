@@ -18,6 +18,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.block.BellBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BellAttachType;
@@ -31,18 +32,18 @@ import net.minecraftforge.fml.common.Mod;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
  * 檔案: MapBells.java
- * 目的: 緋櫻古城的地圖機制「鐘樓」（第 22 批）。開局由 {@link MapHazards#begin} 呼叫 {@link #place}，在地圖上找幾處開闊平地蓋石磚鐘樓
+ * 目的: 緋櫻古城的地圖機制「鐘樓」（第 22 批，第 25 批改版）。開局由 {@link MapHazards#begin} 呼叫 {@link #place}，在地圖上找幾處開闊平地蓋石磚鐘樓
  *   （3×3 平台＋四根矮牆柱＋屋頂，鐘掛在屋頂下），對局結束 {@link MapHazards#stop} 呼叫 {@link #restore} 完整還原原本的方塊。
- *   玩家右鍵敲鐘（手上不能拿槍，拿槍右鍵是開鏡；或按 F 鍵）：鐘聲傳得很遠（AI 也聽得到），而且鐘周圍一段距離內
- *   「敲鐘者以外所有敵人」對敲鐘者整隊發光幾秒（外框穿牆看得到、不顯示在地圖；被暴露的人會收到提示）。同一座鐘有冷卻。
+ *   所有鐘樓在大地圖上對全體標記（{@link #mapPoints}，由 BattleRoyaleMode.syncMarkers 送出）。
+ *   玩家右鍵敲鐘（手上不能拿槍，拿槍右鍵是開鏡）：鐘聲傳得很遠（AI 也聽得到），敲一次鐘就損壞（方塊移除、這局不能再敲），
+ *   而且「敲鐘者以外全圖所有存活的敵人」對敲鐘者整隊發光幾秒（外框穿牆看得到、不顯示在地圖；被暴露的人會收到提示）；
+ *   大地圖上該座鐘改標「已敲響」。鐘被爆炸等其他方式炸掉（沒被敲過）就從地圖上消失。
  *   沒有鐘樓的地圖、非大逃殺進行中，這裡完全不作用。數值在 [battle_royale.map_hazards]。
  *   執行者：伺服器。
  */
@@ -55,8 +56,10 @@ public final class MapBells {
 
     /** 蓋鐘樓改過的方塊（還原用，依序記錄、反向還原）。 */
     private static final List<Saved> SAVED = new ArrayList<>();
-    /** 鐘的位置 → 下次可敲的世界時間。 */
-    private static final Map<BlockPos, Long> BELLS = new HashMap<>();
+    /** 這局所有鐘的位置。 */
+    private static final Set<BlockPos> BELLS = new HashSet<>();
+    /** 已經被敲響（鐘已損壞）的鐘。 */
+    private static final Set<BlockPos> RUNG = new HashSet<>();
     /** 鐘樓所有方塊（不給打壞）。 */
     private static final Set<BlockPos> TOWER = new HashSet<>();
     @Nullable private static ServerLevel placedIn;
@@ -107,6 +110,7 @@ public final class MapBells {
         }
         SAVED.clear();
         BELLS.clear();
+        RUNG.clear();
         TOWER.clear();
         placedIn = null;
     }
@@ -165,7 +169,7 @@ public final class MapBells {
             .setValue(BellBlock.ATTACHMENT, BellAttachType.CEILING)
             .setValue(BellBlock.FACING, Direction.NORTH);
         set(level, bell, bs);
-        BELLS.put(bell.immutable(), 0L);
+        BELLS.add(bell.immutable());
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -175,7 +179,7 @@ public final class MapBells {
     @SubscribeEvent
     public static void onUse(PlayerInteractEvent.RightClickBlock event) {
         if (BELLS.isEmpty() || event.getLevel().isClientSide || event.getHand() != InteractionHand.MAIN_HAND) return;
-        if (!(event.getEntity() instanceof ServerPlayer p) || !BELLS.containsKey(event.getPos())) return;
+        if (!(event.getEntity() instanceof ServerPlayer p) || !BELLS.contains(event.getPos())) return;
         event.setCanceled(true); // 由這裡處理，不讓原版再敲一次
         event.setCancellationResult(InteractionResult.SUCCESS);
         ring(p, event.getPos());
@@ -188,36 +192,47 @@ public final class MapBells {
         event.setCanceled(true);
     }
 
+    /** 大地圖上的鐘樓標記：位置與是否已被敲響（沒被敲過卻已不是鐘的＝被炸掉，不標）。 */
+    public record Point(int x, int z, boolean rung) {}
+
+    /** 目前要標在大地圖上的鐘（對全體玩家一樣；沒有鐘樓時回空清單）。 */
+    public static List<Point> mapPoints() {
+        ServerLevel level = placedIn;
+        if (level == null || BELLS.isEmpty()) return List.of();
+        List<Point> out = new ArrayList<>(BELLS.size());
+        for (BlockPos pos : BELLS) {
+            boolean rung = RUNG.contains(pos);
+            if (!rung && level.isLoaded(pos) && !(level.getBlockState(pos).getBlock() instanceof BellBlock)) continue;
+            out.add(new Point(pos.getX(), pos.getZ(), rung));
+        }
+        return out;
+    }
+
     private static void ring(ServerPlayer p, BlockPos pos) {
         BattleRoyaleMode br = BattleRoyaleMode.get();
         ServerLevel level = p.serverLevel();
         if (level != placedIn || !br.isInPlay() || p.isSpectator() || !br.isAliveParticipant(p.getUUID())) return;
         BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof BellBlock bell)) return; // 鐘已被炸掉
-        long now = level.getGameTime();
-        long ready = BELLS.getOrDefault(pos, 0L);
-        if (now < ready) {
-            p.displayClientMessage(Component.literal("鐘還在餘震，" + (int) Math.ceil((ready - now) / 20.0) + " 秒後才能再敲")
-                .withStyle(ChatFormatting.GRAY), true);
-            return;
-        }
+        if (!RUNG.add(pos.immutable())) return;                    // 已經敲過（保險；鐘已損壞時本來就點不到）
         PGConfig c = PGConfig.SERVER;
-        BELLS.put(pos, now + c.hazardBellCooldown.get() * 20L);
         bell.attemptToRing(level, pos, Direction.NORTH); // 原版鐘聲與搖晃動畫（鐘聲遠處也聽得到，有方向）
         AISoundEventBus.noise(p, Vec3.atCenterOf(pos));
+        level.levelEvent(2001, pos, Block.getId(state)); // 損壞：破壞粒子與聲音，鐘消失（敲一次就壞，這局不能再敲）
+        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
 
-        double r = c.hazardBellRadius.get();
-        double rr = r * r;
-        Vec3 center = Vec3.atCenterOf(pos);
+        int secs = c.hazardBellGlowSeconds.get();
         int exposed = 0;
         for (ServerPlayer o : GlowManager.enemies(p)) {
-            if (o.level() != level || !o.isAlive() || o.position().distanceToSqr(center) > rr) continue;
-            GlowManager.add(o, GlowManager.Audience.TEAM, p, false, c.hazardBellGlowSeconds.get());
+            if (o.level() != level || !o.isAlive()) continue;
+            GlowManager.add(o, GlowManager.Audience.TEAM, p, false, secs, false); // 提示用下面的專屬訊息
+            o.displayClientMessage(Component.literal("🔔 有人敲響了鐘樓！你被暴露了：敲鐘的隊伍看得到你的外框（不顯示在地圖，" + secs + " 秒）")
+                .withStyle(ChatFormatting.GOLD), true);
             exposed++;
         }
         p.displayClientMessage(Component.literal(exposed > 0
-                ? "🔔 鐘聲響起！暴露了 " + exposed + " 名附近的敵人（" + c.hazardBellGlowSeconds.get() + " 秒）"
-                : "🔔 鐘聲響起，附近沒有敵人（但聲音傳得很遠）")
+                ? "🔔 鐘聲響起，鐘也損壞了！全圖 " + exposed + " 名敵人暴露在你的隊伍眼前（" + secs + " 秒）"
+                : "🔔 鐘聲響起，鐘損壞了（沒有存活的敵人可暴露）")
             .withStyle(ChatFormatting.GOLD), true);
     }
 }

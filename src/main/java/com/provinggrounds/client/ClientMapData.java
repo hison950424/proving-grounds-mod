@@ -104,6 +104,18 @@ public final class ClientMapData {
         return HOT.getOrDefault(mapId, List.of());
     }
 
+    private static final java.util.Map<Integer, List<com.provinggrounds.data.MapFeatures.Item>> FEATURES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static void setFeatures(int mapId, List<com.provinggrounds.data.MapFeatures.Item> items) {
+        FEATURES.put(mapId, List.copyOf(items));
+    }
+
+    /** 本地圖特色說明（第 25 批，伺服器依目前設定組好）；還沒收到時回 null。 */
+    @Nullable
+    public static List<com.provinggrounds.data.MapFeatures.Item> features(int mapId) {
+        return FEATURES.get(mapId);
+    }
+
     private static final java.util.Map<Integer, List<net.minecraft.core.BlockPos>> ALTARS = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static void setAltars(int mapId, List<net.minecraft.core.BlockPos> altars) {
@@ -122,5 +134,6 @@ public final class ClientMapData {
         markersAt = 0;
         LABELS.clear();
         HOT.clear();
+        FEATURES.clear();
     }
 }

@@ -1,0 +1,161 @@
+package com.provinggrounds.data;
+
+import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.modes.br.MapHazards;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 檔案: MapFeatures.java
+ * 目的: 大地圖旁邊的「本地圖特色」說明（第 25 批）。由伺服器依地圖與目前設定組出文字，隨 {@link com.provinggrounds.network.MapLabelsPacket}
+ *   送給客戶端；所有數字（傷害、間隔、秒數、機率、熱點）都從實際設定讀，不寫死。沒有環境機制的地圖也有出箱率與熱點等內容。
+ *   純文字組裝的部分（{@link #describe(Facts)}）不碰設定與世界，可單元測試；{@link #of} 負責從設定與地圖收集 {@link Facts}。
+ * 執行者：伺服器（客戶端只用 {@link Item}）。
+ */
+public final class MapFeatures {
+
+    private MapFeatures() {}
+
+    /** 一條說明：標題（一行）與內文（客戶端自動換行）。 */
+    public record Item(String title, String text) {}
+
+    /** 組文字需要的全部數字（與設定、地圖脫鉤，方便測試）。 */
+    public record Facts(
+        String mapName, double radius, int planeHeight,
+        MapHazards.Kind kind, boolean hazardsOn,
+        double toxicDamage,
+        double acidDamage, int acidFirst, int acidIntervalMin, int acidIntervalMax, int acidDuration, int acidWarning,
+        int quicksandSlowLevel,
+        double blizzardDamage, int blizzardSlowLevel, int blizzardFirst, int blizzardIntervalMin, int blizzardIntervalMax,
+        int blizzardDuration, int blizzardWarning,
+        int bellCount, int bellGlowSeconds,
+        double spawnChance, boolean wasteland, double wastelandMultiplier,
+        int weightLow, int weightMid, int weightHigh,
+        int hotCount, double hotRadius, double hotSpawnMultiplier, double hotHighMultiplier) {}
+
+    /** 從設定與地圖收集數字再組文字。 */
+    public static List<Item> of(MapRegistry.BRMap map) {
+        PGConfig c = PGConfig.SERVER;
+        List<HotZones.Zone> hot = map.hotZones();
+        return describe(new Facts(
+            map.name, map.radius, map.planeHeight(),
+            MapHazards.kindOf(map.name), c.hazardsEnabled.get(),
+            c.hazardToxicWaterDamage.get(),
+            c.hazardAcidRainDamage.get(), c.hazardAcidFirstDelay.get(), c.hazardAcidIntervalMin.get(), c.hazardAcidIntervalMax.get(),
+            c.hazardAcidDuration.get(), c.hazardAcidWarning.get(),
+            c.hazardQuicksandSlowLevel.get(),
+            c.hazardBlizzardDamage.get(), c.hazardBlizzardSlowLevel.get(), c.hazardBlizzardFirstDelay.get(),
+            c.hazardBlizzardIntervalMin.get(), c.hazardBlizzardIntervalMax.get(), c.hazardBlizzardDuration.get(), c.hazardBlizzardWarning.get(),
+            c.hazardBellCount.get(), c.hazardBellGlowSeconds.get(),
+            c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(),
+            c.lootWeightLow.get(), c.lootWeightMid.get(), c.lootWeightHigh.get(),
+            hot.size(), hot.isEmpty() ? 0 : hot.get(0).r(), c.hotSpawnMultiplier.get(), c.hotHighWeightMultiplier.get()));
+    }
+
+    public static List<Item> describe(Facts f) {
+        List<Item> out = new ArrayList<>();
+        String name = f.mapName() == null || f.mapName().isBlank() ? "地圖" : f.mapName().trim();
+        out.add(new Item("地圖", name + "：半徑約 " + num(f.radius()) + " 格，飛機飛行高度 Y=" + f.planeHeight() + "。"));
+        out.add(hazard(f));
+        out.add(loot(f));
+        out.add(hot(f));
+        return out;
+    }
+
+    // ── 環境機制 ────────────────────────────────────────────────────────────
+
+    private static Item hazard(Facts f) {
+        MapHazards.Kind k = f.kind();
+        if (k == null || k == MapHazards.Kind.NONE) {
+            return new Item("環境機制", "沒有特殊的地圖環境機制，只有毒圈、空投與重生祭壇這些基本規則。");
+        }
+        String title = switch (k) {
+            case TOXIC_WATER -> "輻射毒水";
+            case ACID_RAIN -> "酸雨";
+            case QUICKSAND -> "流沙";
+            case BLIZZARD -> "暴風雪";
+            case BELL -> "鐘樓";
+            default -> "環境機制";
+        };
+        if (!f.hazardsOn()) return new Item(title, "這張地圖原本有「" + title + "」機制，但目前伺服器已關閉地圖機制。");
+        return switch (k) {
+            case TOXIC_WATER -> new Item(title, "第 1 階段起持續生效：身體泡在任何水裡（含各處輻射水窪）每秒受到 " + num(f.toxicDamage())
+                + " 點傷害，真實傷害，護盾擋不住。離開水面就停止。");
+            case ACID_RAIN -> new Item(title, "第 1 階段開始後約 " + f.acidFirst() + "～" + (f.acidFirst() + 60) + " 秒下第一場，之後每場停止後隔 "
+                + f.acidIntervalMin() + "～" + f.acidIntervalMax() + " 秒再下，每場約 " + f.acidDuration() + " 秒（±20%），降雨前 "
+                + f.acidWarning() + " 秒先預警。下雨時頭上沒有遮蔽的人每秒受到 " + num(f.acidDamage())
+                + " 點傷害，真實傷害，護盾擋不住；躲進屋頂下就免傷。");
+            case QUICKSAND -> new Item(title, "第 1 階段起持續生效：沙漠野地散布棕色粉末狀的流沙斑塊，站在上面移動速度"
+                + (f.quicksandSlowLevel() > 0 ? "降低約 " + (f.quicksandSlowLevel() * 15) + "%（緩速 " + f.quicksandSlowLevel() + " 級），離開後恢復。"
+                    : "不受影響（目前設定為不減速）。"));
+            case BLIZZARD -> {
+                String dmg = f.blizzardDamage() > 0 ? "每秒受到 " + num(f.blizzardDamage()) + " 點凍傷，真實傷害，護盾擋不住" : "不會受傷";
+                String slow = f.blizzardSlowLevel() > 0 ? "，並且移動速度降低約 " + (f.blizzardSlowLevel() * 15) + "%" : "";
+                yield new Item(title, "第 1 階段開始後約 " + f.blizzardFirst() + "～" + (f.blizzardFirst() + 60) + " 秒來第一場，之後每場停止後隔 "
+                    + f.blizzardIntervalMin() + "～" + f.blizzardIntervalMax() + " 秒再來，每場約 " + f.blizzardDuration() + " 秒（±20%），來襲前 "
+                    + f.blizzardWarning() + " 秒先預警。暴風雪時頭上沒有遮蔽的人" + dmg + slow + "；躲進屋頂下就免傷。");
+            }
+            case BELL -> f.bellCount() <= 0
+                ? new Item(title, "這張地圖原本有鐘樓機制，但目前設定的鐘樓數量為 0，所以沒有鐘樓。")
+                : new Item(title, "開局時地圖上會蓋 " + f.bellCount() + " 座鐘樓，位置每局不同，全體玩家在大地圖上都看得到。右鍵敲鐘（拿槍時先收槍）："
+                    + "鐘敲一次就損壞，這局不能再敲；全圖所有存活的敵人會對你的整隊發光 " + f.bellGlowSeconds()
+                    + " 秒（外框穿牆看得到，不顯示在地圖），被暴露的人會收到提示，大地圖上會改標「已敲響」。鐘聲很遠也聽得到。");
+            default -> new Item(title, "");
+        };
+    }
+
+    // ── 出箱率與熱點 ────────────────────────────────────────────────────────
+
+    /** 每個物資點的實際出箱機率（含焦土廢城倍率）。 */
+    static double coldChance(Facts f) {
+        double c = f.spawnChance();
+        if (f.wasteland()) c *= f.wastelandMultiplier();
+        return Math.min(1.0, Math.max(0.0, c));
+    }
+
+    static double hotChance(Facts f) {
+        return Math.min(1.0, Math.max(0.0, coldChance(f) * f.hotSpawnMultiplier()));
+    }
+
+    /** 高階箱占出箱的比例（hot＝熱點內，權重乘倍率）。 */
+    static double highShare(Facts f, boolean hot) {
+        double high = hot ? Math.round(f.weightHigh() * f.hotHighMultiplier()) : f.weightHigh();
+        double total = f.weightLow() + f.weightMid() + high;
+        return total <= 0 ? 0 : high / total;
+    }
+
+    private static Item loot(Facts f) {
+        double cold = coldChance(f), base = Math.min(1.0, f.spawnChance());
+        String level = cold < base - 0.001 ? "偏低" : cold > base + 0.001 ? "偏高" : "標準";
+        double tot = f.weightLow() + f.weightMid() + f.weightHigh();
+        String tiers = tot <= 0 ? "" : "；出箱時低／中／高階約 " + pct(f.weightLow() / tot) + "／" + pct(f.weightMid() / tot) + "／" + pct(f.weightHigh() / tot);
+        String note = f.wasteland() && Math.abs(f.wastelandMultiplier() - 1.0) > 0.001
+            ? "（這張圖物資稀少，出箱率已乘 ×" + num(f.wastelandMultiplier()) + "）" : "";
+        return new Item("物資出箱率：" + level, "每個物資點約 " + pct(cold) + " 會出箱" + note + tiers + "。空投不受影響。");
+    }
+
+    private static Item hot(Facts f) {
+        if (f.hotCount() <= 0) {
+            return new Item("物資熱點", "這張地圖沒有物資熱點（手工匯入的地圖預設不設，或熱點功能已關閉、物資點太少）。各處出箱率一致。");
+        }
+        return new Item("物資熱點", "共 " + f.hotCount() + " 處，大地圖上以橘色圈標示（半徑約 " + num(f.hotRadius()) + " 格）。圈內每個物資點約 "
+            + pct(hotChance(f)) + " 會出箱，高階箱占比由 " + pct(highShare(f, false)) + " 提高到約 " + pct(highShare(f, true))
+            + "（不是必出）。想搶好東西就去熱點，但也會有更多人。");
+    }
+
+    // ── 格式 ────────────────────────────────────────────────────────────────
+
+    /** 整數不帶小數，否則最多一位小數。 */
+    static String num(double v) {
+        if (Math.abs(v - Math.rint(v)) < 0.005) return Long.toString(Math.round(v));
+        return String.format(java.util.Locale.ROOT, "%.1f", v);
+    }
+
+    /** 機率轉百分比文字（0.653 → 65%；很小的值保留一位小數）。 */
+    static String pct(double p) {
+        double v = p * 100;
+        if (v >= 10 || Math.abs(v - Math.rint(v)) < 0.05) return Math.round(v) + "%";
+        return String.format(java.util.Locale.ROOT, "%.1f%%", v);
+    }
+}

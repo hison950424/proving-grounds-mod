@@ -2939,6 +2939,11 @@ public class BattleRoyaleMode {
             drops.add(new MapMarkersPacket.Marker(ready ? MapMarkersPacket.ALTAR : MapMarkersPacket.ALTAR_COOLDOWN,
                 a.getX() + 0.5f, a.getZ() + 0.5f, 0, 0xB070FF, "", 0));
         }
+        // 緋櫻古城鐘樓（第 25 批）：全體標記，敲過的改標已敲響
+        for (com.provinggrounds.modes.br.MapBells.Point b : com.provinggrounds.modes.br.MapBells.mapPoints()) {
+            drops.add(new MapMarkersPacket.Marker(b.rung() ? MapMarkersPacket.BELL_RUNG : MapMarkersPacket.BELL,
+                b.x() + 0.5f, b.z() + 0.5f, 0, 0xFFC040, "", 0));
+        }
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             List<MapMarkersPacket.Marker> list = new ArrayList<>(drops);
             Participant self = participants.get(viewer.getUUID());

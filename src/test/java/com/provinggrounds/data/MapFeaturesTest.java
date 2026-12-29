@@ -1,0 +1,101 @@
+package com.provinggrounds.data;
+
+import com.provinggrounds.modes.br.MapHazards;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** 大地圖側欄「本地圖特色」文字（第 25 批）：數字讀自傳入的設定值，各種機制與沒機制的地圖都有合理內容。 */
+class MapFeaturesTest {
+
+    private static MapFeatures.Facts facts(String name, MapHazards.Kind kind, boolean on, boolean wasteland, int hot) {
+        return new MapFeatures.Facts(name, 450, 230, kind, on,
+            2.0,
+            1.0, 180, 120, 240, 30, 8,
+            2,
+            1.5, 1, 200, 100, 300, 40, 6,
+            3, 8,
+            0.65, wasteland, 0.75,
+            60, 30, 10,
+            hot, 72, 1.35, 3.0);
+    }
+
+    private static String all(List<MapFeatures.Item> items) {
+        StringBuilder sb = new StringBuilder();
+        for (MapFeatures.Item i : items) sb.append(i.title()).append('｜').append(i.text()).append('\n');
+        return sb.toString();
+    }
+
+    @Test
+    void noHazardMapStillHasContent() {
+        List<MapFeatures.Item> items = MapFeatures.describe(facts("經典", MapHazards.Kind.NONE, true, false, 0));
+        assertEquals(4, items.size());
+        String s = all(items);
+        assertTrue(s.contains("沒有特殊的地圖環境機制"));
+        assertTrue(s.contains("標準"));
+        assertTrue(s.contains("65%"));
+        assertTrue(s.contains("沒有物資熱點"));
+        assertTrue(s.contains("Y=230"));
+    }
+
+    @Test
+    void acidRainUsesConfiguredNumbers() {
+        String s = all(MapFeatures.describe(facts("腐蝕之地", MapHazards.Kind.ACID_RAIN, true, false, 0)));
+        assertTrue(s.contains("180～240"), s);   // 第一場：設定 180 + 隨機 0～60
+        assertTrue(s.contains("120～240"), s);
+        assertTrue(s.contains("30 秒"), s);
+        assertTrue(s.contains("8 秒先預警"), s);
+        assertTrue(s.contains("每秒受到 1 點"), s);
+    }
+
+    @Test
+    void blizzardShowsOptionalSlowOnlyWhenSet() {
+        String s = all(MapFeatures.describe(facts("極光要塞", MapHazards.Kind.BLIZZARD, true, false, 0)));
+        assertTrue(s.contains("1.5 點凍傷"), s);
+        assertTrue(s.contains("降低約 15%"), s);
+    }
+
+    @Test
+    void quicksandAndToxicWater() {
+        assertTrue(all(MapFeatures.describe(facts("赤砂帝國", MapHazards.Kind.QUICKSAND, true, false, 0))).contains("降低約 30%"));
+        assertTrue(all(MapFeatures.describe(facts("焦土廢城", MapHazards.Kind.TOXIC_WATER, true, true, 0))).contains("每秒受到 2 點"));
+    }
+
+    @Test
+    void bellExplainsOneShotAndGlobalReveal() {
+        String s = all(MapFeatures.describe(facts("緋櫻古城", MapHazards.Kind.BELL, true, false, 0)));
+        assertTrue(s.contains("3 座鐘樓"), s);
+        assertTrue(s.contains("損壞"), s);
+        assertTrue(s.contains("8 秒"), s);
+        assertTrue(s.contains("已敲響"), s);
+    }
+
+    @Test
+    void hazardsOffIsStated() {
+        String s = all(MapFeatures.describe(facts("緋櫻古城", MapHazards.Kind.BELL, false, false, 0)));
+        assertTrue(s.contains("已關閉"), s);
+    }
+
+    @Test
+    void wastelandIsLowerAndHotspotsRaiseRates() {
+        MapFeatures.Facts f = facts("焦土廢城", MapHazards.Kind.TOXIC_WATER, true, true, 3);
+        assertEquals(0.4875, MapFeatures.coldChance(f), 1e-9);
+        assertEquals(Math.min(1.0, 0.4875 * 1.35), MapFeatures.hotChance(f), 1e-9);
+        assertEquals(0.10, MapFeatures.highShare(f, false), 1e-9);   // 60/30/10
+        assertEquals(30.0 / 120.0, MapFeatures.highShare(f, true), 1e-9);
+        String s = all(MapFeatures.describe(f));
+        assertTrue(s.contains("偏低"), s);
+        assertTrue(s.contains("共 3 處"), s);
+        assertTrue(s.contains("提高到約 25%"), s);
+    }
+
+    @Test
+    void numberFormatting() {
+        assertEquals("65%", MapFeatures.pct(0.65));
+        assertEquals("2.5%", MapFeatures.pct(0.025));
+        assertEquals("2", MapFeatures.num(2.0));
+        assertEquals("1.5", MapFeatures.num(1.5));
+    }
+}

@@ -151,7 +151,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue hazardQuicksandSlowLevel;
     public final ForgeConfigSpec.DoubleValue hazardBlizzardDamage;
     public final ForgeConfigSpec.IntValue hazardBlizzardFirstDelay, hazardBlizzardIntervalMin, hazardBlizzardIntervalMax, hazardBlizzardDuration, hazardBlizzardWarning, hazardBlizzardSlowLevel;
-    public final ForgeConfigSpec.IntValue hazardBellCount, hazardBellRadius, hazardBellGlowSeconds, hazardBellCooldown;
+    public final ForgeConfigSpec.IntValue hazardBellCount, hazardBellGlowSeconds;
 
     // BR 復活牌 / 祭壇
     public final ForgeConfigSpec.IntValue brCardGroundSeconds;
@@ -483,12 +483,8 @@ public class PGConfig {
             .defineInRange("blizzard_slow_level_v1", 0, 0, 5);
         hazardBellCount = builder.comment("緋櫻古城：開局時在地圖上蓋幾座鐘樓（對局結束還原；0＝不蓋）")
             .defineInRange("bell_tower_count_v1", 3, 0, 8);
-        hazardBellRadius = builder.comment("緋櫻古城：敲鐘後，鐘周圍幾格內的敵人會被暴露")
-            .defineInRange("bell_expose_radius_v1", 40, 5, 128);
-        hazardBellGlowSeconds = builder.comment("緋櫻古城：敲鐘後，被暴露的敵人對敲鐘者整隊發光幾秒（外框穿牆看得到，不顯示在地圖）")
+        hazardBellGlowSeconds = builder.comment("緋櫻古城：敲鐘後，全圖所有存活的敵人對敲鐘者整隊發光幾秒（外框穿牆看得到，不顯示在地圖；每座鐘只能敲一次，敲了就損壞）")
             .defineInRange("bell_expose_seconds_v1", 8, 1, 60);
-        hazardBellCooldown = builder.comment("緋櫻古城：同一座鐘敲過後的冷卻秒數")
-            .defineInRange("bell_cooldown_seconds_v1", 90, 5, 3600);
         builder.pop();
 
         builder.push("downed");

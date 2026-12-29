@@ -167,6 +167,12 @@ public final class MapRender {
             switch (m.kind()) {
                 case MapMarkersPacket.AIRDROP -> airdropBox(g, sx, sz);
                 case MapMarkersPacket.ALTAR, MapMarkersPacket.ALTAR_COOLDOWN -> altarIcon(g, sx, sz, m.kind() == MapMarkersPacket.ALTAR);
+                case MapMarkersPacket.BELL, MapMarkersPacket.BELL_RUNG -> {
+                    boolean rung = m.kind() == MapMarkersPacket.BELL_RUNG;
+                    bellIcon(g, sx, sz, rung);
+                    if (names) g.drawString(font, rung ? "已敲響" : "鐘樓", sx - font.width(rung ? "已敲響" : "鐘樓") / 2, sz + 6,
+                        rung ? 0xFFB0B0B0 : 0xFFFFD060, true);
+                }
                 case MapMarkersPacket.AIRDROP_FALLING -> { if ((now / 300) % 2 == 0) airdropBox(g, sx, sz); }
                 case MapMarkersPacket.ENEMY -> {
                     float alpha = 1f - Math.min(1f, m.age() / 60f) * 0.7f;
@@ -350,6 +356,23 @@ public final class MapRender {
         g.fill(x - 3, z - 2, x + 4, z + 1, 0xFF000000);
         g.fill(x, z - 3, x + 1, z + 3, c);
         g.fill(x - 2, z - 1, x + 3, z, c);
+    }
+
+    /** 鐘樓圖示（第 25 批）：金色小鐘；已敲響（損壞）改灰色並畫紅叉。 */
+    private static void bellIcon(GuiGraphics g, int x, int z, boolean rung) {
+        int c = rung ? 0xFF8A8A8A : 0xFFFFC040;
+        g.fill(x - 1, z - 5, x + 2, z - 4, 0xFF000000);   // 頂環
+        g.fill(x - 3, z - 4, x + 4, z + 3, 0xFF000000);   // 外框
+        g.fill(x - 4, z + 2, x + 5, z + 4, 0xFF000000);
+        g.fill(x - 2, z - 3, x + 3, z + 2, c);            // 鐘身
+        g.fill(x - 3, z + 2, x + 4, z + 3, c);            // 鐘口
+        g.fill(x, z + 4, x + 1, z + 5, 0xFF000000);       // 鐘舌
+        if (rung) {
+            for (int i = -3; i <= 3; i++) {
+                g.fill(x + i, z + i - 1, x + i + 1, z + i, 0xFFE04040);
+                g.fill(x + i, z - i - 1, x + i + 1, z - i, 0xFFE04040);
+            }
+        }
     }
 
     /** 自己：綠色箭頭、四周加黑色邊框（計畫書 5 的 E1，比較好認）。 */

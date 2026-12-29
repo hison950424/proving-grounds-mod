@@ -68,6 +68,14 @@ public class BigMapScreen extends Screen {
     private static final int MAX_DROP_ROWS = 10;
     private double lastMouseX = -1, lastMouseY = -1;
 
+    // ── 本地圖特色側欄（第 25 批）──────────────────────────────────────────
+    /** 側欄最小寬度；地圖最小邊長（縮小地圖讓出側欄的下限）。 */
+    private static final int FEAT_MIN_W = 110, FEAT_MIN_MAP = 170;
+    /** 側欄靠在地圖右邊（不蓋住地圖）；畫面太窄放不下時改成「特色」按鈕開關的浮層。 */
+    private boolean featDock, featOverlay, featOverlayOpen;
+    private int featX, featY, featW, featH;
+    private int featScroll, featMaxScroll;
+
     public BigMapScreen() {
         this(-1);
     }
@@ -79,7 +87,14 @@ public class BigMapScreen extends Screen {
 
     @Override
     protected void init() {
-        mapSize = Math.max(64, Math.min(width - 20, height - 44));
+        int avail = Math.max(64, Math.min(width - 20, height - 44));
+        // 右邊要留側欄：兩側空間夠就照舊；不夠就把地圖縮小讓出來（地圖不可被蓋住）；縮到太小才改用按鈕開關的浮層
+        featDock = false;
+        featOverlay = false;
+        int need = FEAT_MIN_W + 22;
+        if ((width - avail) / 2 >= need) { mapSize = avail; featDock = true; }
+        else if (width - 2 * need >= FEAT_MIN_MAP) { mapSize = width - 2 * need; featDock = true; }
+        else { mapSize = avail; featOverlay = true; }
         mapX = (width - mapSize) / 2;
         mapY = 28;
         ctxOpen = false;
@@ -123,6 +138,14 @@ public class BigMapScreen extends Screen {
             }
         }
 
+        if (featOverlay) { // 畫面太窄：特色說明用按鈕開關（開著才會蓋在地圖上）
+            addRenderableWidget(new PGButton(mapX, mapY + mapSize + 2, 46, 13,
+                Component.literal(featOverlayOpen ? "特色 ✕" : "特色"), featOverlayOpen, false, () -> {
+                    featOverlayOpen = !featOverlayOpen;
+                    featScroll = 0;
+                    rebuildWidgets();
+                }));
+        }
         addRenderableWidget(new PGButton(mapX + mapSize - 126, 5, 60, 18, Tr.c("map.clear_mark"), false, false, ClientPing::clearOwnMark));
         addRenderableWidget(new PGButton(mapX + mapSize - 60, 5, 60, 18, Tr.c("map.close"), false, false, this::onClose));
     }
@@ -236,6 +259,10 @@ public class BigMapScreen extends Screen {
             return true;
         }
         ctxOpen = false;
+        if (featVisible() && mx >= featX && mx < featX + featW && my >= featY && my < featY + featH) { // 滑鼠在側欄上：捲側欄，不縮放地圖
+            featScroll = Math.max(0, Math.min(featMaxScroll, featScroll - (int) Math.signum(delta) * 14));
+            return true;
+        }
         if (!inMap(mx, my)) return super.mouseScrolled(mx, my, delta);
         double wx = viewX + (mx - mapX) / mapSize * span, wz = viewZ + (my - mapY) / mapSize * span;
         double newSpan = Math.max(48, Math.min(fullSpan, span * (delta > 0 ? 0.8 : 1.25)));
@@ -459,11 +486,72 @@ public class BigMapScreen extends Screen {
             int wz = ctxOpen ? tpWorldZ : (int) Math.floor(viewZ + (mouseY - mapY) / (double) mapSize * span);
             help = "X " + wx + "  Z " + wz + "｜" + help;
         }
-        g.drawString(font, help, (width - font.width(help)) / 2, mapY + mapSize + 5, TEXT_DIM, false);
+        int helpX = (width - font.width(help)) / 2;
+        if (featOverlay) { // 左下角有「特色」按鈕：說明文字讓開並裁短
+            helpX = Math.max(helpX, mapX + 52);
+            help = font.plainSubstrByWidth(help, Math.max(0, width - helpX - 4));
+        }
+        g.drawString(font, help, helpX, mapY + mapSize + 5, TEXT_DIM, false);
+        if (featDock) {
+            featX = mapX + mapSize + 10;
+            featW = Math.min(width - featX - 8, 230);
+            featY = mapY;
+            featH = mapSize;
+        } else if (featOverlay && featOverlayOpen) {
+            featX = mapX + 8;
+            featY = mapY + 8;
+            featW = Math.min(mapSize - 16, 230);
+            featH = mapSize - 16;
+        }
+        if (featVisible()) renderFeatures(g, curId, featOverlay);
         super.render(g, mouseX, mouseY, partialTick);
 
         if (ctxOpen) renderContextMenu(g, mouseX, mouseY);
         if (mapDropOpen) renderMapDropdown(g, mouseX, mouseY);
+    }
+
+    private boolean featVisible() {
+        return (featDock || (featOverlay && featOverlayOpen)) && featW >= 60 && featH >= 60;
+    }
+
+    /** 本地圖特色側欄：標題與內文（內文依側欄寬度自動換行，內容超過高度可用滾輪捲動）。文字由伺服器依實際設定組好。 */
+    private void renderFeatures(GuiGraphics g, int mapId, boolean overlay) {
+        int x = featX, y = featY, w = featW, h = featH;
+        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, BORDER);
+        g.fill(x, y, x + w, y + h, overlay ? 0xF4121824 : BG);
+        g.drawString(font, "本地圖特色", x + 6, y + 5, ACCENT, false);
+        g.fill(x + 4, y + 16, x + w - 4, y + 17, BORDER);
+        int top = y + 20, viewH = h - 24;
+        List<com.provinggrounds.data.MapFeatures.Item> items = mapId >= 0 ? ClientMapData.features(mapId) : null;
+        if (items == null || items.isEmpty()) {
+            g.drawString(font, items == null ? "載入中…" : "（這張地圖沒有說明）", x + 6, top, TEXT_DIM, false);
+            featMaxScroll = 0;
+            featScroll = 0;
+            return;
+        }
+        int innerW = Math.max(40, w - 18);
+        g.enableScissor(x + 1, top - 2, x + w - 1, y + h - 2);
+        int cy = top - featScroll;
+        for (com.provinggrounds.data.MapFeatures.Item it : items) {
+            g.drawString(font, it.title(), x + 6, cy, ACCENT, false);
+            cy += 11;
+            for (FormattedCharSequence line : font.split(Component.literal(it.text()), innerW)) {
+                g.drawString(font, line, x + 6, cy, 0xFFD8DEE9, false);
+                cy += 10;
+            }
+            cy += 7;
+        }
+        g.disableScissor();
+        int contentH = cy + featScroll - top;
+        featMaxScroll = Math.max(0, contentH - viewH);
+        featScroll = Math.max(0, Math.min(featMaxScroll, featScroll));
+        if (featMaxScroll > 0) { // 捲軸
+            int trackH = viewH;
+            int barH = Math.max(10, trackH * viewH / contentH);
+            int barY = top + (trackH - barH) * featScroll / featMaxScroll;
+            g.fill(x + w - 5, top, x + w - 3, top + trackH, 0x35FFFFFF);
+            g.fill(x + w - 5, barY, x + w - 3, barY + barH, ACCENT);
+        }
     }
 
     private void renderMapDropdown(GuiGraphics g, int mouseX, int mouseY) {
