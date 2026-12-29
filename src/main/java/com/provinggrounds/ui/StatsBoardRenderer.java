@@ -148,7 +148,7 @@ public class StatsBoardRenderer implements BlockEntityRenderer<StatsBoardBlockEn
         int queue = ClientStatsBoard.sort().queue;
         if (queue >= 0) {
             int rp = e.ranks()[queue * 3];
-            return new String[] { rank + ".", name, com.provinggrounds.modes.br.RankSystem.Tier.forRp(rp).displayName, String.valueOf(rp),
+            return new String[] { rank + ".", name, com.provinggrounds.modes.br.RankLevel.nameOf(rp), String.valueOf(rp),
                 String.valueOf(e.ranks()[queue * 3 + 1]), String.valueOf(e.ranks()[queue * 3 + 2]), "" };
         }
         return new String[] { rank + ".", name, String.valueOf(e.wins()), String.valueOf(e.games()), String.valueOf(e.kills()),

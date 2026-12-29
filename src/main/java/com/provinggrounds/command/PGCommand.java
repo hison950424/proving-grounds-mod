@@ -119,6 +119,16 @@ public class PGCommand {
                         .executes(ctx -> stats(ctx.getSource(), EntityArgument.getPlayer(ctx, "player")))))
                 .then(Commands.literal("rank")
                     .executes(ctx -> showRank(ctx.getSource(), ctx.getSource().getPlayerOrException()))
+                    // 管理員：不用打一場就能看結算動畫（只播給自己看，不改任何分數）
+                    .then(Commands.literal("preview").requires(OP)
+                        .then(Commands.argument("before", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 9999))
+                            .then(Commands.argument("after", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 9999))
+                                .executes(ctx -> {
+                                    com.provinggrounds.network.PGNetwork.sendTo(ctx.getSource().getPlayerOrException(), new com.provinggrounds.network.RankResultPacket("動畫預覽",
+                                        com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "before"),
+                                        com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "after"), false));
+                                    return 1;
+                                }))))
                     .then(Commands.argument("player", EntityArgument.player())
                         .executes(ctx -> showRank(ctx.getSource(), EntityArgument.getPlayer(ctx, "player")))))
 
@@ -931,7 +941,7 @@ public class PGCommand {
             PlayerDataManager.RankStats rs = s.rank(q);
             var tier = rs.tier();
             src.sendSuccess(() -> Component.literal(String.format("  %s：%s（%d RP｜最高 %d｜%d 勝 / %d 場）",
-                q.displayName, tier.displayName, rs.rp, rs.peakRp, rs.wins, rs.games))
+                q.displayName, com.provinggrounds.modes.br.RankLevel.nameOf(rs.rp), rs.rp, rs.peakRp, rs.wins, rs.games))
                 .withStyle(tier.color), false);
         }
         return 1;

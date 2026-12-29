@@ -84,4 +84,20 @@ class RankSystemTest {
         assertEquals(0, d.combatScore());
         assertEquals(RankSystem.ABANDON_PENALTY, d.abandonPenalty());
     }
+
+    @Test
+    void entryFeeAndDemotionShieldFollowEveryTierBoundary() {
+        RankSystem.Tier[] all = RankSystem.Tier.values();
+        for (int i = 0; i < all.length; i++) {
+            assertEquals(i * 500, all[i].minRp);
+            assertEquals(i * 10, RankSystem.calculateDuel(RankSystem.Track.DOM, all[i].minRp, true, RankSystem.Result.LOSS, 0, 0, false).entryFee());
+            if (i == 0) continue;
+            var kept = RankSystem.calculateDuel(RankSystem.Track.DOM, all[i].minRp + 5, true, RankSystem.Result.LOSS, 0, 0, false);
+            assertTrue(kept.shieldUsed());
+            assertEquals(all[i].minRp, kept.afterRp());
+            var down = RankSystem.calculateDuel(RankSystem.Track.DOM, kept.afterRp(), kept.nextShield(), RankSystem.Result.LOSS, 0, 0, false);
+            assertEquals(all[i - 1], down.afterTier());
+            assertTrue(down.nextShield());
+        }
+    }
 }

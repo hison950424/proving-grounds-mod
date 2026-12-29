@@ -55,6 +55,7 @@ public class MatchResultScreen extends Screen {
     public static void receive(MatchResult result, boolean open) {
         last = result;
         if (!open) return;
+        if (ClientRankResult.defer(() -> receive(result, true))) return; // 排位動畫播完才開
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen == null || mc.screen instanceof MatchResultScreen) {
             mc.setScreen(new MatchResultScreen(result, ClientBRState.active()));

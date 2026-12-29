@@ -1383,6 +1383,7 @@ public abstract class ArenaMode {
             var rd = PlayerDataManager.get().applyRankedDuel(ap.id, ap.name, track, result, ap.kills, ap.assists, quit);
             ServerPlayer sp = server.getPlayerList().getPlayer(ap.id);
             if (sp == null) continue;
+            com.provinggrounds.network.RankResultPacket.send(sp, rd); // 結算動畫
             String outcome = quit ? "中途退出" : result == com.provinggrounds.modes.br.RankSystem.Result.WIN ? "勝利"
                 : result == com.provinggrounds.modes.br.RankSystem.Result.DRAW ? "平手" : "落敗";
             String tierChange = rd.afterTier().ordinal() > rd.beforeTier().ordinal() ? " ▲ 升段至 " + rd.afterTier().displayName + "！"
@@ -1391,7 +1392,7 @@ public abstract class ArenaMode {
             sp.sendSystemMessage(Component.literal(String.format("[競技排位・%s] %s｜勝負 +%d｜戰鬥 +%d｜門票 -%d%s → %s%d RP｜%s（%d RP）%s",
                 rd.label(), outcome, rd.placementScore(), rd.combatScore(), rd.entryFee(),
                 rd.abandonPenalty() > 0 ? "｜中途退出 -" + rd.abandonPenalty() : "",
-                rd.delta() >= 0 ? "+" : "", rd.delta(), rd.afterTier().displayName, rd.afterRp(), tierChange))
+                rd.delta() >= 0 ? "+" : "", rd.delta(), com.provinggrounds.modes.br.RankLevel.nameOf(rd.afterRp()), rd.afterRp(), tierChange))
                 .withStyle(rd.delta() >= 0 ? ChatFormatting.GOLD : ChatFormatting.RED));
         }
     }

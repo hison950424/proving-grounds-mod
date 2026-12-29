@@ -7,7 +7,7 @@ import net.minecraft.ChatFormatting;
  * 目的: 競技排位的段位與積分（RP）計算規則（純函式，有單元測試）。
  *   - 大逃殺競技：四種獨立排位（單排／雙排／三排／四排）。
  *   - 團隊死鬥競技、佔點競技：各自一條排位（Track），兩隊對戰（勝／平／敗）。
- *   - 7 大段位：青銅(0)、白銀(500)、黃金(1000)、白金(1600)、鑽石(2300)、大師(3100)、戰神(4000+)；
+ *   - 7 大段位：青銅(0)、白銀(500)、黃金(1000)、白金(1500)、鑽石(2000)、大師(2500)、戰神(3000+)，每段 500 分＝5 小階（RankLevel）；
  *     入場門票依序為 0 / 10 / 20 / 30 / 40 / 50 / 60，且降段有 1 場保護。
  *   大逃殺：
  *     - 自適應本場總隊數：>= 4 隊為 100% 正常積分；3 隊 75%；2 隊 50%；<= 1 隊不計分。
@@ -64,10 +64,10 @@ public final class RankSystem {
         BRONZE("青銅", 0, 0, ChatFormatting.GOLD),
         SILVER("白銀", 500, 10, ChatFormatting.GRAY),
         GOLD("黃金", 1000, 20, ChatFormatting.YELLOW),
-        PLATINUM("白金", 1600, 30, ChatFormatting.AQUA),
-        DIAMOND("鑽石", 2300, 40, ChatFormatting.BLUE),
-        MASTER("大師", 3100, 50, ChatFormatting.LIGHT_PURPLE),
-        LEGEND("戰神", 4000, 60, ChatFormatting.RED);
+        PLATINUM("白金", 1500, 30, ChatFormatting.AQUA),
+        DIAMOND("鑽石", 2000, 40, ChatFormatting.BLUE),
+        MASTER("大師", 2500, 50, ChatFormatting.LIGHT_PURPLE),
+        LEGEND("戰神", 3000, 60, ChatFormatting.RED);
 
         public final String displayName;
         public final int minRp;

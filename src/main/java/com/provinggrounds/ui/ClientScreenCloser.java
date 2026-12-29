@@ -8,6 +8,7 @@ public final class ClientScreenCloser {
     private ClientScreenCloser() {}
 
     public static void closeAll() {
+        ClientRankResult.clear(); // 上一場的排位動畫還沒播完就開新的一場：取消
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen == null) return;
         if (mc.screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) mc.player.closeContainer(); // 同時通知伺服器關閉容器

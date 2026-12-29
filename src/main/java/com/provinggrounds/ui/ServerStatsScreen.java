@@ -1,6 +1,6 @@
 package com.provinggrounds.ui;
 
-import com.provinggrounds.modes.br.RankSystem;
+import com.provinggrounds.modes.br.RankLevel;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.ServerStatsRequestPacket;
 import net.minecraft.client.gui.GuiGraphics;
@@ -128,7 +128,7 @@ public final class ServerStatsScreen extends Screen {
         }
         if (m.type() == 1 || m.type() == 4) {
             out.add(num("積分", p -> stats(p, m), "rp"));
-            out.add(new Col("段位", p -> stats(p, m).getInt("rp"), p -> RankSystem.Tier.forRp(stats(p, m).getInt("rp")).displayName, false));
+            out.add(new Col("段位", p -> stats(p, m).getInt("rp"), p -> RankLevel.nameOf(stats(p, m).getInt("rp")), false));
             out.add(num("最高分", p -> stats(p, m), "peak_rp"));
             out.add(num("場數", p -> stats(p, m), "games"));
             out.add(num("勝場", p -> stats(p, m), "wins"));

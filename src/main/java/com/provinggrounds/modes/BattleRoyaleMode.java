@@ -2486,6 +2486,7 @@ public class BattleRoyaleMode {
                 rpDelta = rd.delta();
                 ServerPlayer sp = player(part.id);
                 if (sp != null) {
+                    com.provinggrounds.network.RankResultPacket.send(sp, rd); // 結算動畫
                     String sign = rd.delta() >= 0 ? "+" : "";
                     String scaleNote = rd.teamScale() < 1.0 && rd.teamScale() > 0.0
                         ? String.format("（%d 隊 %.0f%%）", startTeamCount, rd.teamScale() * 100.0) : "";
@@ -2498,7 +2499,7 @@ public class BattleRoyaleMode {
                         "[競技排位・%s]%s 名次 +%d｜戰鬥 +%d｜門票 -%d%s → %s%d RP｜%s（%d RP）%s",
                         rd.label(), scaleNote, rd.placementScore(), rd.combatScore(), rd.entryFee(),
                         rd.abandonPenalty() > 0 ? "｜中途退出 -" + rd.abandonPenalty() : "",
-                        sign, rd.delta(), rd.afterTier().displayName, rd.afterRp(), tierChange))
+                        sign, rd.delta(), com.provinggrounds.modes.br.RankLevel.nameOf(rd.afterRp()), rd.afterRp(), tierChange))
                         .withStyle(rd.delta() >= 0 ? ChatFormatting.GOLD : ChatFormatting.RED));
                 }
             }

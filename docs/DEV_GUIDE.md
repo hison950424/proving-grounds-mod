@@ -54,6 +54,8 @@
 - **貨輪靠港與偵查氣球（第 29 批）**：細節在 CLAUDE.md §3。慣例：①碼頭位置、航線、船與吊臂時間表都是純函式（`data/HarborPort`、`data/HarborWorks`），伺服器放方塊與客戶端畫船共用同一份，改船型或吊臂要跑 `HarborPortTest`（會檢查重疊與吊運路徑）；②在對局中臨時蓋東西又要還原的機制，放在 `BlockLedger.beginMatch` 之後 `begin`、`clearState` 裡 `stop`，不要自己記原狀；③貨櫃就是空投箱方塊（`AirdropCrateBlock.CARGO`），新增「會出現的大箱子」照 `AirdropManager.placeCargo` 做，AI、附近欄、爆炸搬移、清理都會自動適用；④會消失的方塊（船、橋）要擋墓碑（`CargoShip.blocksTombstone`）與空投（`AirdropManager` 的 `bad`）；⑤可被打的非玩家實體照 `ReconBalloonEntity`：`isPickable`／`isAttackable` 為真、`hurt` 自己扣耐久、註冊時 `noSave`。
 - **機關城山吹城（第 27 批）**：細節在 CLAUDE.md §3。慣例：①「過不去」的屏障一律用 `SlickBlock` 類方塊，高低差至少 4 格；改了地形、城牆或機關位置要跑 `CastleWorksTest`（走訪模型會抓出漏洞）；②機關格子與機關台位置只由 `CastleWorks.mechanisms` 依地圖種子算出，執行期不存檔；新增機關接在後面（id 連號）、同步 `CastleRoutes.passages` 與 `MapFeatures`；③會在對局中改地圖方塊的機制要在方塊紀錄開始後才動手，並走 `BlockBudget`；④空投落點規則在 `AirdropSpot`（純函式有單測），不要在 `AirdropManager` 另寫搜尋；⑤測純 AI 對局：AI 名單只能從大廳選單加，而且沒有真人在線時 `AiManager` 會立刻結束對局（無人驗證時要暫時繞過，驗完還原）。
 
+- **排位結算動畫與段位小階（第 31 批）**：細節在 CLAUDE.md §3。慣例：①顯示段位名稱一律 `RankLevel.nameOf(rp)`，不要直接印 `Tier.displayName`；②新的競技模式結算後呼叫 `RankResultPacket.send(本人, MatchDelta)` 就有動畫；③改節奏只動 `RankTimeline` 並跑 `RankTimelineTest`；④結算後要自動開的畫面先過 `ClientRankResult.defer`；⑤改勳章只改 `tools/make_rank_badges.py` 再重跑（測試會檢查每張都在而且各不相同）。
+
 ## 4. 使用者長期規則
 - **TACZ 相容**：不得破壞 TACZ 本身的槍械行為；槍的資料、動畫、彈道只透過 `compat/` 存取；槍包資料不改。
 - 素材原創，不使用 lrtactical／TaCZ 素材（自製手榴彈、醫療品等）。
