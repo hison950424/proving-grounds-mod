@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "facing=north,leaf=left": {
+      "model": "provinggrounds:block/elevator_door_left"
+    },
+    "facing=north,leaf=right": {
+      "model": "provinggrounds:block/elevator_door_right"
+    },
+    "facing=north,leaf=both": {
+      "model": "provinggrounds:block/elevator_door_both"
+    },
+    "facing=east,leaf=left": {
+      "model": "provinggrounds:block/elevator_door_left",
+      "y": 90
+    },
+    "facing=east,leaf=right": {
+      "model": "provinggrounds:block/elevator_door_right",
+      "y": 90
+    },
+    "facing=east,leaf=both": {
+      "model": "provinggrounds:block/elevator_door_both",
+      "y": 90
+    },
+    "facing=south,leaf=left": {
+      "model": "provinggrounds:block/elevator_door_left",
+      "y": 180
+    },
+    "facing=south,leaf=right": {
+      "model": "provinggrounds:block/elevator_door_right",
+      "y": 180
+    },
+    "facing=south,leaf=both": {
+      "model": "provinggrounds:block/elevator_door_both",
+      "y": 180
+    },
+    "facing=west,leaf=left": {
+      "model": "provinggrounds:block/elevator_door_left",
+      "y": 270
+    },
+    "facing=west,leaf=right": {
+      "model": "provinggrounds:block/elevator_door_right",
+      "y": 270
+    },
+    "facing=west,leaf=both": {
+      "model": "provinggrounds:block/elevator_door_both",
+      "y": 270
+    }
+  }
+}

@@ -38,7 +38,50 @@ public final class Lift {
     @Nullable BlockPos panelCell;
     Direction panelSide = Direction.NORTH;
 
+    /** 一道門（同一層、同一面、左右相連）：從走道看最左邊的最下面那格、朝外的方向、寬、高。 */
+    public static final class Row {
+        public final BlockPos start;
+        public final Direction facing;
+        public final int width, height;
+        /** 客戶端動畫：0＝全關、1＝全開；shutTicks＝全關後過了幾 tick。 */
+        float open, prevOpen;
+        int shutTicks = 100;
+        boolean fresh = true;
+
+        Row(BlockPos start, Direction facing, int width, int height) {
+            this.start = start;
+            this.facing = facing;
+            this.width = width;
+            this.height = height;
+        }
+
+        /** 從左邊數第 i 格、第 h 層的位置。 */
+        public BlockPos cell(int i, int h) { return start.relative(facing.getCounterClockWise(), i).above(h); }
+        public float open(float partial) { return prevOpen + (open - prevOpen) * partial; }
+        /** 方塊模型沒在畫、要另外畫門板的時候（剛關好多畫幾 tick，等區塊重建）。 */
+        public boolean animated() { return open < 1 && (shutTicks < 4 || open > 0 || prevOpen > 0); }
+
+        boolean same(Row o) { return start.equals(o.start) && facing == o.facing && width == o.width && height == o.height; }
+    }
+
+    /** 伺服器：一個停靠高度的所有門一起開關。 */
+    static final class Gate {
+        final int stop;
+        final List<BlockPos> cells = new java.util.ArrayList<>();
+        final List<Row> rows = new java.util.ArrayList<>();
+        LiftDoor door = new LiftDoor();
+        long shutAt = Long.MIN_VALUE / 2;
+        boolean opened;
+        /** 上次寫進世界的門方塊狀態。 */
+        LiftDoor.Phase written = LiftDoor.Phase.SHUT;
+
+        Gate(int stop) { this.stop = stop; }
+    }
+
+    List<Row> rows = List.of();
+
     // ── 只有伺服器用 ──
+    final java.util.Map<Integer, Gate> gates = new java.util.TreeMap<>();
     final LiftQueue queue = new LiftQueue();
     final Set<Integer> riders = new HashSet<>();
     int dwell, idle, stuck, ready, sinceCheck;
@@ -77,6 +120,12 @@ public final class Lift {
     @Nullable public BlockPos panelCell() { return panelCell; }
     public Direction panelSide() { return panelSide; }
     public boolean removed() { return removed; }
+    /** 每一層的門（客戶端與伺服器都有）。 */
+    public List<Row> rows() { return rows; }
+    public boolean hasDoor(int stop) {
+        for (Row r : rows) if (r.start.getY() == stop) return true;
+        return false;
+    }
     public int heading() { return goal > y + 1.0e-6 ? 1 : goal < y - 1.0e-6 ? -1 : 0; }
 
     public boolean lit(int stop) {
@@ -142,6 +191,19 @@ public final class Lift {
         t.putDouble("speed", maxSpeed);
         t.putInt("snap", snap);
         t.putByte("status", (byte) status.ordinal());
+        if (!rows.isEmpty()) {
+            int[] d = new int[rows.size() * 6];
+            int i = 0;
+            for (Row r : rows) {
+                d[i++] = r.start.getX();
+                d[i++] = r.start.getY();
+                d[i++] = r.start.getZ();
+                d[i++] = r.facing.get2DDataValue();
+                d[i++] = r.width;
+                d[i++] = r.height;
+            }
+            t.putIntArray("doors", d);
+        }
         if (panelCell != null) {
             t.putLong("panel", panelCell.asLong());
             t.putByte("side", (byte) panelSide.get2DDataValue());
@@ -160,6 +222,14 @@ public final class Lift {
         status = Status.values()[Math.floorMod(t.getByte("status"), Status.values().length)];
         panelCell = t.contains("panel") ? BlockPos.of(t.getLong("panel")) : null;
         panelSide = Direction.from2DDataValue(t.getByte("side"));
+        int[] d = t.getIntArray("doors");
+        java.util.ArrayList<Row> doors = new java.util.ArrayList<>();
+        for (int i = 0; i + 5 < d.length; i += 6) {
+            Row r = new Row(new BlockPos(d[i], d[i + 1], d[i + 2]), Direction.from2DDataValue(d[i + 3]), d[i + 4], d[i + 5]);
+            for (Row old : rows) if (old.same(r)) { r = old; break; } // 動到一半的門接著動
+            doors.add(r);
+        }
+        rows = List.copyOf(doors);
         goal = t.getDouble("goal");
         double sy = t.getDouble("y");
         int s = t.getInt("snap");

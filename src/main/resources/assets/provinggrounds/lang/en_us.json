@@ -44,6 +44,7 @@
   "block.provinggrounds.zipline_anchor": "Zipline Motor Mount",
   "block.provinggrounds.elevator": "電梯底座",
   "block.provinggrounds.elevator_button": "電梯呼叫按鈕",
+  "block.provinggrounds.elevator_door": "電梯滑門",
   "block.provinggrounds.crate_low": "物資箱（低階）",
   "block.provinggrounds.crate_mid": "物資箱（中階）",
   "block.provinggrounds.crate_high": "物資箱（高階）",

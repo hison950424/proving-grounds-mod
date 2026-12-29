@@ -162,7 +162,7 @@ final class JapaneseBuildings {
         c.windowZ(-6, 7, 17, 23, 7, Blocks.DARK_OAK_FENCE);
         c.windowZ(6, 13, 15, 21, 13, Blocks.DARK_OAK_FENCE);
         c.windowZ(-3, 19, 14, 20, 19, Blocks.DARK_OAK_FENCE);
-        c.elevator(5, 20, 0, 6, 12, 18);
+        c.elevator(4, 19, 5, 20, Direction.WEST, Blocks.WHITE_CONCRETE, Blocks.OCHRE_FROGLIGHT, 0, 6, 12, 18);
 
         c.ceilingLights(-10, 10, 5, 5, 25, 6, 6, Blocks.OCHRE_FROGLIGHT);
         c.ceilingLights(-9, 9, 11, 6, 23, 6, 6, Blocks.OCHRE_FROGLIGHT);

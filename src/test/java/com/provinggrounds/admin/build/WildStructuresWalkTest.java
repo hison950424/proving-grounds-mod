@@ -140,9 +140,9 @@ class WildStructuresWalkTest {
         assertTrue(bad.isEmpty(), String.join("\n", bad));
     }
 
-    /** 升降電梯（第 28 批）：四種朝向都要井道淨空、每層一顆按鈕，按鈕前與井口都站得到、從外面走得到。 */
+    /** 封閉式電梯（第 32 批）：四種朝向都要井內淨空、四面只有門能進出、每層一道門與一顆按鈕，門關著時門口、按鈕前與井外四周走得到。 */
     @Test
-    void everyElevatorHasAClearShaftAndReachableButtons() {
+    void everyElevatorIsEnclosedAndReachable() {
         List<String> bad = new ArrayList<>();
         int wells = 0;
         for (BuildingBlueprint b : BuildingCatalog.all()) {
@@ -152,15 +152,27 @@ class WildStructuresWalkTest {
                 b.builder().build(c);
                 c.finalizeShapes();
                 if (c.wells().isEmpty()) break;
+                if (c.lootPoints().size() < b.lootCount()) bad.add(b.id() + " 物資點 " + c.lootPoints().size() + "，宣告 " + b.lootCount());
                 c.addExtraLoot(b.lootCount() / 2, 7);
                 Set<BlockPos> seen = walk(w, new BlockPos(0, 65, 0).relative(facing.getOpposite(), 25));
                 for (BuildingCanvas.Well well : c.wells()) {
                     wells++;
-                    String at = b.id() + " " + facing + " 電梯 " + well.lx() + "," + well.lz() + "：";
+                    String at = b.id() + " " + facing + " 電梯 " + well.x0() + "," + well.z0() + "：";
                     int[] f = well.floorYs();
-                    for (int y = f[0] + 1; y <= f[f.length - 1] + 2; y++) {
-                        BlockPos p = c.toWorld(well.lx(), y, well.lz());
-                        if (!w.getBlockState(p).isAir() || c.lootPoints().contains(p)) bad.add(at + "井道 y=" + y + " 有障礙 " + w.getBlockState(p));
+                    for (int y = f[0] + 1; y <= f[f.length - 1] + 3; y++) {
+                        boolean doorRow = false;
+                        for (int floor : f) doorRow |= y == floor + 1 || y == floor + 2;
+                        for (int x = well.x0() - 1; x <= well.x1() + 1; x++) for (int z = well.z0() - 1; z <= well.z1() + 1; z++) {
+                            BlockPos p = c.toWorld(x, y, z);
+                            BlockState st = w.getBlockState(p);
+                            if (c.lootPoints().contains(p)) bad.add(at + "物資點在井裡 " + p);
+                            if (well.inside(x, z)) {
+                                if (!st.isAir()) bad.add(at + "井道 y=" + y + " 有障礙 " + st);
+                                if (seen.contains(p)) bad.add(at + "不開門就走得進井道 y=" + y);
+                            } else if (doorRow && well.doorway(x, z)) {
+                                if (!st.is(Blocks.IRON_BARS)) bad.add(at + "門不見了 y=" + y + " " + st);
+                            } else if (!st.isCollisionShapeFullBlock(w, p)) bad.add(at + "井壁破洞 " + x + "," + y + "," + z + " " + st);
+                        }
                     }
                     if (well.buttons().size() != f.length) { bad.add(at + "按鈕 " + well.buttons().size() + " 顆，應有 " + f.length); continue; }
                     for (int i = 0; i < f.length; i++) {
@@ -171,12 +183,10 @@ class WildStructuresWalkTest {
                         BlockPos back = button.relative(st.getValue(net.minecraft.world.level.block.ButtonBlock.FACING).getOpposite());
                         if (!w.getBlockState(back).isCollisionShapeFullBlock(w, back)) bad.add(at + "按鈕背後沒有牆 y=" + f[i]);
                         if (!seen.contains(button.below()) || c.lootPoints().contains(button.below())) bad.add(at + "走不到按鈕 y=" + f[i]);
-                        boolean entry = false;
-                        for (Direction d : Direction.Plane.HORIZONTAL) {
-                            BlockPos e = c.toWorld(well.lx(), f[i] + 1, well.lz()).relative(d);
-                            entry |= seen.contains(e) && !c.lootPoints().contains(e);
+                        for (int x = well.x0() - 2; x <= well.x1() + 2; x++) for (int z = well.z0() - 2; z <= well.z1() + 2; z++) {
+                            BlockPos e = c.toWorld(x, f[i] + 1, z);
+                            if (well.front(x, z) && (!seen.contains(e) || c.lootPoints().contains(e))) bad.add(at + "門口走不到 y=" + f[i]);
                         }
-                        if (!entry) bad.add(at + "井口走不到 y=" + f[i]);
                     }
                 }
             }

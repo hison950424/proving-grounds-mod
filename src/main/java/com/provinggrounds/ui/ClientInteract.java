@@ -185,6 +185,7 @@ public final class ClientInteract {
     static String label(BlockState s, Minecraft mc, BlockPos pos) {
         Block b = s.getBlock();
         if (b instanceof com.provinggrounds.block.ElevatorButtonBlock) return "呼叫電梯";
+        if (b instanceof com.provinggrounds.block.ElevatorDoorBlock) return mc.player != null && com.provinggrounds.lift.Lifts.canOpenFromInside(mc.player, pos, s) ? "開門" : null;
         if (b instanceof AltarBlock) return "復活";
         if (b instanceof com.provinggrounds.block.MechanismConsoleBlock) return "操作機關";
         if (b instanceof com.provinggrounds.block.BalloonStationBlock) return "啟動偵查氣球";

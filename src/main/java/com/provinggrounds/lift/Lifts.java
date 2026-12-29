@@ -4,6 +4,7 @@ import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.block.ElevatorBlock;
 import com.provinggrounds.block.ElevatorBlockEntity;
 import com.provinggrounds.block.ElevatorButtonBlockEntity;
+import com.provinggrounds.block.ElevatorDoorBlock;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.WallClimb;
 import com.provinggrounds.modes.br.ai.AiPlayer;
@@ -58,6 +59,8 @@ import java.util.function.Predicate;
  *   - 平台不是實體也不是方塊：碰撞由 {@link #slab} 提供（BlockCollisionMixin 與 ElevatorBlock 呼叫）。
  *   - 真人的移動由自己的客戶端計算，所以伺服器端的平台對真人沒有碰撞（只有 AI、生物、掉落物有），
  *     真人站在平台上由客戶端的 {@link #carry} 帶著走；伺服器只負責不誤判飛行與摔落。
+ *   - 每層的滑門（ElevatorDoorBlock，第 32 批）：平台停在那層才開，開一段時間自動關，關好才會開走；
+ *     關門後平台還在這層時再按一次呼叫按鈕（或面板選目前樓層、從井道內側按門）就會再開。沒有門的電梯照舊。
  *   - 井道（底座頂到最高停靠層上方 2 格）有任何障礙物就不運行；下方有人就停在他頭上，不往下壓。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
@@ -318,6 +321,7 @@ public final class Lifts {
         for (Lift l : w.lifts.values()) {
             if (kept.contains(l)) continue;
             l.removed = true;
+            for (Lift.Gate g : l.gates.values()) setCells(level, g, LiftDoor.Phase.SHUT); // 沒有電梯了：門留在關著
             resend(level, l.master);
         }
         w.lifts.clear();
@@ -401,10 +405,12 @@ public final class Lifts {
             if (!surroundingsLoaded(level, l)) { l.ready = 0; return; }
             l.ready++;
             if (l.ready < 5) return;
+            scanDoors(level, l);
         }
         randomize(l);
         if (l.dwell > 0) l.dwell--;
         if (level.getGameTime() % 10 == 0) keepSteady(level, l);
+        boolean held = tickDoors(level, l);
         if (l.v == 0 && l.queue.isEmpty() && l.atStop()) {
             l.riders.clear();
             l.idle = 0;
@@ -420,7 +426,7 @@ public final class Lifts {
         l.maxSpeed = PGConfig.SERVER.elevatorSpeed.get() / 20.0;
         boolean riding = updateRiders(level, l);
         Lift.Status status = Lift.Status.OK;
-        Integer want = l.dwell > 0 && l.v == 0 ? null : l.queue.next(l.y, l.v, riding);
+        Integer want = (l.dwell > 0 || held) && l.v == 0 ? null : l.queue.next(l.y, l.v, riding);
         double goal = l.y;
         if (want != null) {
             goal = want;
@@ -479,6 +485,8 @@ public final class Lifts {
             l.queue.served(want);
             l.dwell = (int) Math.round(PGConfig.SERVER.elevatorStopSeconds.get() * 20);
             sound(l, SoundEvents.NOTE_BLOCK_BELL.value(), 0.7f, 1.3f);
+            Lift.Gate g = l.gates.get(want);
+            if (g != null) g.door.open(l.dwell);
             save(level, l);
         }
         if (status != Lift.Status.OK && status != l.status) tellRiders(level, l, status);
@@ -711,6 +719,181 @@ public final class Lifts {
         }
     }
 
+    // ── 樓層的門（第 32 批）──────────────────────────────────────────────────
+
+    /** 從井道內側把門打開後開多久。 */
+    private static final int INSIDE_TICKS = 60;
+    private static final int MAX_DOOR_HEIGHT = 4;
+
+    /** 有門放下或拆掉：重新組成。 */
+    public static void doorsChanged(Level level) {
+        World w = level.isClientSide ? null : world(level);
+        if (w != null) w.dirty = true;
+    }
+
+    /** 找出每一層貼著井道、朝外的門；已經在動的門接著動。 */
+    private static void scanDoors(ServerLevel level, Lift l) {
+        Map<Integer, Lift.Gate> old = new HashMap<>(l.gates);
+        l.gates.clear();
+        List<Lift.Row> rows = new ArrayList<>();
+        for (int stop : l.stops) {
+            Lift.Gate g = new Lift.Gate(stop);
+            for (BlockPos c : l.cells) for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos p = new BlockPos(c.getX() + d.getStepX(), stop, c.getZ() + d.getStepZ());
+                if (l.overColumn(p.getX(), p.getZ()) || !door(level, p, d)) continue;
+                BlockPos left = p.relative(d.getClockWise());
+                if (door(level, left, d) && l.overColumn(left.getX() - d.getStepX(), left.getZ() - d.getStepZ())) continue; // 從最左邊那格開始算
+                int width = 1, height = 1;
+                for (BlockPos n = p.relative(d.getCounterClockWise()); door(level, n, d) && l.overColumn(n.getX() - d.getStepX(), n.getZ() - d.getStepZ()); n = n.relative(d.getCounterClockWise())) width++;
+                while (height < MAX_DOOR_HEIGHT && door(level, p.above(height), d)) height++;
+                Lift.Row r = new Lift.Row(p, d, width, height);
+                g.rows.add(r);
+                for (int i = 0; i < width; i++) for (int h = 0; h < height; h++) if (door(level, r.cell(i, h), d)) g.cells.add(r.cell(i, h));
+            }
+            if (g.rows.isEmpty()) continue;
+            Lift.Gate before = old.remove(stop);
+            if (before != null) {
+                g.door = before.door;
+                g.shutAt = before.shutAt;
+            } else g.door.resume(level.getBlockState(g.cells.get(0)).getValue(ElevatorDoorBlock.PHASE));
+            setCells(level, g, g.door.cells());
+            l.gates.put(stop, g);
+            rows.addAll(g.rows);
+        }
+        for (Lift.Gate g : old.values()) setCells(level, g, LiftDoor.Phase.SHUT); // 這一層的按鈕拆掉了
+        boolean same = rows.size() == l.rows.size();
+        for (int i = 0; same && i < rows.size(); i++) same = rows.get(i).same(l.rows.get(i));
+        l.rows = List.copyOf(rows);
+        if (!same) {
+            choosePanel(l);
+            sync(l);
+        }
+    }
+
+    private static boolean door(Level level, BlockPos p, Direction facing) {
+        BlockState st = level.getBlockState(p);
+        return st.getBlock() instanceof ElevatorDoorBlock && st.getValue(ElevatorDoorBlock.FACING) == facing;
+    }
+
+    private static void setCells(ServerLevel level, Lift.Gate g, LiftDoor.Phase phase) {
+        g.written = phase;
+        for (BlockPos p : g.cells) {
+            if (!level.hasChunk(p.getX() >> 4, p.getZ() >> 4)) continue;
+            BlockState st = level.getBlockState(p);
+            if (st.getBlock() instanceof ElevatorDoorBlock && st.getValue(ElevatorDoorBlock.PHASE) != phase)
+                level.setBlock(p, st.setValue(ElevatorDoorBlock.PHASE, phase), net.minecraft.world.level.block.Block.UPDATE_CLIENTS | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE);
+        }
+    }
+
+    /** 推進每一層的門。回傳 true＝平台所在這層的門還沒關好，不能開走。 */
+    private static boolean tickDoors(ServerLevel level, Lift l) {
+        if (l.gates.isEmpty()) return false;
+        boolean recheck = level.getGameTime() % 20 == 0; // 賽後復原等外力改過門的狀態：改回來
+        for (Lift.Gate g : l.gates.values()) {
+            if (g.door.shut()) {
+                if (recheck) setCells(level, g, LiftDoor.Phase.SHUT);
+                continue;
+            }
+            LiftDoor.Phase phase = g.door.phase();
+            boolean again = g.door.tick((phase == LiftDoor.Phase.OPEN || phase == LiftDoor.Phase.CLOSING) && doorwayBusy(level, g));
+            if (g.door.cells() != g.written || recheck) setCells(level, g, g.door.cells());
+            if (g.door.shut()) g.shutAt = level.getGameTime();
+            if (g.door.phase() == LiftDoor.Phase.CLOSING && phase != LiftDoor.Phase.CLOSING) doorSound(level, g, SoundEvents.IRON_DOOR_CLOSE);
+            else if (again) doorSound(level, g, SoundEvents.IRON_DOOR_OPEN);
+        }
+        Lift.Gate here = l.v == 0 && l.atStop() ? l.gates.get((int) l.y) : null;
+        if (here != null && here.door.phase() == LiftDoor.Phase.OPENING && !here.opened) doorSound(level, here, SoundEvents.IRON_DOOR_OPEN);
+        for (Lift.Gate g : l.gates.values()) g.opened = !g.door.shut();
+        return here != null && !here.door.shut();
+    }
+
+    private static void doorSound(ServerLevel level, Lift.Gate g, SoundEvent s) {
+        Vec3 c = Vec3.atCenterOf(g.cells.get(0));
+        level.playSound(null, c.x, c.y, c.z, s, SoundSource.BLOCKS, 0.35f, 0.7f);
+    }
+
+    /** 有活人（含倒地、AI、生物）壓在門板會關上的位置。 */
+    private static boolean doorwayBusy(ServerLevel level, Lift.Gate g) {
+        for (Lift.Row r : g.rows) {
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, doorway(r))) if (e.isAlive() && !e.isSpectator() && !e.noPhysics) return true;
+        }
+        return false;
+    }
+
+    /** 門板全關時佔的範圍（走道側多留一點）。 */
+    static AABB doorway(Lift.Row r) {
+        AABB all = new AABB(r.cell(0, 0)).minmax(new AABB(r.cell(r.width - 1, r.height - 1)));
+        double in = 1e-4, deep = 0.4; // 從井道那一面往走道算
+        return switch (r.facing) {
+            case NORTH -> new AABB(all.minX, all.minY, all.maxZ - deep, all.maxX, all.maxY, all.maxZ - in);
+            case SOUTH -> new AABB(all.minX, all.minY, all.minZ + in, all.maxX, all.maxY, all.minZ + deep);
+            case WEST -> new AABB(all.maxX - deep, all.minY, all.minZ, all.maxX - in, all.maxY, all.maxZ);
+            default -> new AABB(all.minX + in, all.minY, all.minZ, all.minX + deep, all.maxY, all.maxZ);
+        };
+    }
+
+    /** 這格門剛關上不到 1 秒。 */
+    public static boolean justShut(BlockGetter getter, BlockPos pos) {
+        if (!(getter instanceof ServerLevel level)) return false;
+        for (Direction d : Direction.Plane.HORIZONTAL) for (Lift l : at(level, pos.getX() + d.getStepX(), pos.getZ() + d.getStepZ())) {
+            for (Lift.Gate g : l.gates.values()) if (level.getGameTime() - g.shutAt < 20 && g.cells.contains(pos)) return true;
+        }
+        return false;
+    }
+
+    /** 這格門屬於哪部電梯（門背後那格就是井道）；沒有回傳 null。 */
+    @Nullable
+    private static Lift doorLift(Level level, BlockPos pos, BlockState door) {
+        BlockPos in = pos.relative(door.getValue(ElevatorDoorBlock.FACING).getOpposite());
+        for (Lift l : at(level, in.getX(), in.getZ())) if (pos.getY() > l.baseY && pos.getY() <= l.topStop() + MAX_DOOR_HEIGHT) return l;
+        return null;
+    }
+
+    /** 人在井道裡、電梯沒在動：可以直接從內側把門打開（不會被關在井裡）。 */
+    public static boolean canOpenFromInside(Player p, BlockPos pos, BlockState door) {
+        Lift l = doorLift(p.level(), pos, door);
+        return l != null && !l.moving() && l.overColumn(p.getBlockX(), p.getBlockZ()) && p.isAlive() && !p.isSpectator() && !p.hasEffect(SpecialRegistry.DOWNED_MARK.get());
+    }
+
+    public static void openFromInside(ServerPlayer p, BlockPos pos, BlockState door) {
+        Lift l = doorLift(p.level(), pos, door);
+        if (l == null) return;
+        for (Lift.Gate g : l.gates.values()) {
+            if (!g.cells.contains(pos)) continue;
+            if (!g.door.phase().wide()) {
+                click(p);
+                if (l.y != g.stop) doorSound(p.serverLevel(), g, SoundEvents.IRON_DOOR_OPEN);
+            }
+            g.door.open(INSIDE_TICKS);
+        }
+    }
+
+    /** 人在有門的井道裡（平台上、井底，或還站在門框裡沒走出去）：回傳那部電梯，否則 null。給 AI 用。 */
+    @Nullable
+    public static Lift enclosing(Entity e) {
+        for (Lift l : at(e.level(), e.getBlockX(), e.getBlockZ()))
+            if (!l.gates.isEmpty() && e.getY() > l.baseY + 0.5 && e.getY() < l.topStop() + 2) return l;
+        // 門框那一格：停在這裡會擋著門關不上，要一路走到門外
+        for (Direction d : Direction.Plane.HORIZONTAL) for (Lift l : at(e.level(), e.getBlockX() + d.getStepX(), e.getBlockZ() + d.getStepZ()))
+            for (Lift.Gate g : l.gates.values()) if (g.cells.contains(e.blockPosition())) return l;
+        return null;
+    }
+
+    /** AI 在井道裡：把同高度的門打開，門可以通過後回傳門外的位置；還不能走回傳 null。 */
+    @Nullable
+    public static Vec3 letOut(Lift l, Entity e) {
+        if (l.moving()) return null;
+        for (Lift.Gate g : l.gates.values()) {
+            if (Math.abs(g.stop - e.getY()) > 1.2) continue;
+            g.door.open(20);
+            if (g.door.cells().solid()) return null;
+            Lift.Row r = g.rows.get(0);
+            return Vec3.atBottomCenterOf(r.cell(0, 0)).add(Vec3.atBottomCenterOf(r.cell(r.width - 1, 0))).scale(0.5)
+                .add(r.facing.getStepX() * 1.3, 0, r.facing.getStepZ() * 1.3);
+        }
+        return null;
+    }
+
     // ── 呼叫 ────────────────────────────────────────────────────────────────
 
     /** 按下樓層旁的呼叫按鈕。 */
@@ -737,13 +920,17 @@ public final class Lifts {
     }
 
     private static void request(ServerPlayer p, Lift l, int stop, boolean car) {
-        if (!obstacles(l, 1).isEmpty()) {
-            tell(p, "電梯井裡有東西擋住，電梯停止運行", ChatFormatting.RED);
+        if (l.v == 0 && l.y == stop) { // 要在檢查井道之前：井道有東西時裡面的人才出得來
+            l.dwell = Math.max(l.dwell, (int) Math.round(PGConfig.SERVER.elevatorStopSeconds.get() * 20)); // 人還在進出，多等一下
+            Lift.Gate g = l.gates.get(stop);
+            boolean closed = g != null && !g.door.phase().wide();
+            if (g != null) g.door.open(l.dwell);
+            if (closed) click(p);
+            tell(p, closed ? "電梯門打開" : "電梯就在這一層", closed ? ChatFormatting.AQUA : ChatFormatting.GRAY);
             return;
         }
-        if (l.v == 0 && l.y == stop) {
-            l.dwell = Math.max(l.dwell, (int) Math.round(PGConfig.SERVER.elevatorStopSeconds.get() * 20)); // 人還在進出，多等一下
-            tell(p, "電梯就在這一層", ChatFormatting.GRAY);
+        if (!obstacles(l, 1).isEmpty()) {
+            tell(p, "電梯井裡有東西擋住，電梯停止運行", ChatFormatting.RED);
             return;
         }
         int floor = LiftMath.nearest(l.stops, stop);
@@ -751,9 +938,13 @@ public final class Lifts {
             tell(p, "已經按過了，電梯會到 " + LiftMath.label(floor), ChatFormatting.GRAY);
             return;
         }
-        p.level().playSound(null, p.getX(), p.getY() + 1, p.getZ(), SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.BLOCKS, 0.5f, 1.2f);
+        click(p);
         tell(p, (car ? "前往 " : "已呼叫電梯到 ") + LiftMath.label(floor), ChatFormatting.AQUA);
         sync(l);
+    }
+
+    private static void click(ServerPlayer p) {
+        p.level().playSound(null, p.getX(), p.getY() + 1, p.getZ(), SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.BLOCKS, 0.5f, 1.2f);
     }
 
     private static void tell(ServerPlayer p, String text, ChatFormatting color) {
@@ -821,7 +1012,29 @@ public final class Lifts {
                 l.v = m.v();
             }
             step.accept(l, old);
+            for (Lift.Row r : l.rows) tickRow(level, r);
         }
+    }
+
+    private static void tickRow(Level level, Lift.Row r) {
+        r.prevOpen = r.open;
+        BlockState st = level.getBlockState(r.start);
+        if (!(st.getBlock() instanceof ElevatorDoorBlock)) { // 區塊還沒載入
+            r.fresh = true;
+            return;
+        }
+        LiftDoor.Phase phase = st.getValue(ElevatorDoorBlock.PHASE);
+        if (r.fresh) { // 第一次看到：直接擺到該有的位置，不從頭播
+            r.fresh = false;
+            r.open = r.prevOpen = phase == LiftDoor.Phase.OPEN || phase == LiftDoor.Phase.CLOSING ? 1 : 0;
+        }
+        if (phase == LiftDoor.Phase.SHUT) {
+            r.open = 0;
+            if (r.shutTicks < 100) r.shutTicks++;
+            return;
+        }
+        r.shutTicks = 0;
+        r.open = phase.wide() ? Math.min(1, r.open + 1f / LiftDoor.OPEN_TICKS) : Math.max(0, r.open - 1f / LiftDoor.CLOSE_TICKS);
     }
 
     /** 別人的攀爬同步封包：判斷他是不是掛在（翻上）電梯平台。 */

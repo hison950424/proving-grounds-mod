@@ -227,11 +227,11 @@ final class CivicBuildings {
         c.doorwaySide(13, 7, 11, 3);
         c.doorwaySide(14, 7, 11, 3);
         c.deskUnit(16, 19, 10, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.SOUTH);
-        c.deskUnit(20, 19, 14, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.NORTH);
+        c.deskUnit(20, 19, 11, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_STAIRS, Direction.NORTH);
         c.staircaseZ(16, 17, 0, 6, 10, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(16, 17, 6, 12, 10, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(16, 17, 12, 18, 10, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS);
-        c.elevator(21, 16, 0, 6, 12, 18);
+        c.elevator(21, 16, 22, 17, Direction.SOUTH, Blocks.GRAY_CONCRETE, Blocks.SEA_LANTERN, 0, 6, 12, 18);
 
         c.ceilingLights(-19, 10, 5, 6, 25, 7, 7, Blocks.SEA_LANTERN);
         c.ceilingLights(-19, 10, 12, 6, 25, 7, 7, Blocks.SEA_LANTERN);
@@ -246,7 +246,7 @@ final class CivicBuildings {
         c.loot(-12, 7, 21); c.loot(-1, 7, 21); c.loot(-13, 7, 26); c.loot(4, 7, 26);
         c.loot(-14, 7, 30); c.loot(-12, 7, 33); c.loot(4, 7, 30);  c.loot(6, 7, 33);
         c.loot(18, 7, 9);   c.loot(18, 13, 9);  c.loot(18, 13, 16);
-        c.loot(15, 19, 8);  c.loot(21, 19, 8);  c.loot(15, 19, 17); c.loot(21, 19, 17);
+        c.loot(15, 19, 8);  c.loot(21, 19, 8);  c.loot(15, 19, 17); c.loot(22, 19, 12);
         c.loot(-19, 14, 6); c.loot(11, 14, 6);  c.loot(-19, 14, 25); c.loot(11, 14, 25);
         c.loot(-5, 14, 5);  c.loot(5, 14, 5);   c.loot(-5, 14, 26);  c.loot(5, 14, 26);
         c.loot(-11, 1, 14); c.loot(-1, 1, 14);  c.loot(9, 1, 14);   c.loot(-6, 7, 26);  c.loot(0, 7, 11);

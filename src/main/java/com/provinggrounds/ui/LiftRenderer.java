@@ -45,6 +45,11 @@ public final class LiftRenderer {
 
     public static final ResourceLocation PLATFORM = new ResourceLocation(ProvingGroundsMod.MOD_ID, "block/elevator_platform"),
         PANEL = new ResourceLocation(ProvingGroundsMod.MOD_ID, "block/elevator_panel");
+    /** 會動的門板：左整片、右整片、左半片、右半片。 */
+    public static final ResourceLocation[] DOOR = {
+        new ResourceLocation(ProvingGroundsMod.MOD_ID, "block/elevator_door_left"), new ResourceLocation(ProvingGroundsMod.MOD_ID, "block/elevator_door_right"),
+        new ResourceLocation(ProvingGroundsMod.MOD_ID, "block/elevator_door_half_left"), new ResourceLocation(ProvingGroundsMod.MOD_ID, "block/elevator_door_half_right") };
+    private static final double DOOR_VIEW = 64;
     private static final double VIEW = 160, HINT_VIEW = 48;
 
     private record Scan(long tick, List<BlockPos> blocks) {}
@@ -68,6 +73,7 @@ public final class LiftRenderer {
         float partial = mc.isPaused() ? 1f : event.getPartialTick();
         boolean any = false;
         for (Lift l : Lifts.all(mc.level)) {
+            any |= doors(event, mc, l, ps, buf, cam, partial);
             double y = l.surface(partial);
             AABB box = l.bounds(y - LiftMath.SLAB, y + 1.6);
             if (box.getCenter().distanceToSqr(cam) > VIEW * VIEW || !event.getFrustum().isVisible(box)) continue;
@@ -98,6 +104,37 @@ public final class LiftRenderer {
         if (any) buf.endBatch();
     }
 
+    /** 正在開關的門：左右門板各自往兩側滑進牆裡。回傳有沒有畫東西。 */
+    private static boolean doors(RenderLevelStageEvent event, Minecraft mc, Lift l, PoseStack ps, MultiBufferSource buf, Vec3 cam, float partial) {
+        boolean any = false;
+        for (Lift.Row r : l.rows()) {
+            if (!r.animated() || Vec3.atCenterOf(r.start).distanceToSqr(cam) > DOOR_VIEW * DOOR_VIEW
+                || !event.getFrustum().isVisible(new AABB(r.cell(0, 0)).minmax(new AABB(r.cell(r.width - 1, r.height - 1))).inflate(1))) continue;
+            any = true;
+            float open = r.open(partial);
+            double slide = open * open * (3 - 2 * open) * r.width / 2.0;
+            Direction left = r.facing.getClockWise();
+            BlockPos front = r.start.relative(r.facing);
+            for (int i = 0; i < r.width; i++) for (int h = 0; h < r.height; h++) {
+                BlockPos c = r.cell(i, h);
+                int light = LevelRenderer.getLightColor(mc.level, front.relative(left.getOpposite(), i).above(h));
+                boolean middle = r.width % 2 == 1 && i == r.width / 2;
+                if (middle || i < r.width / 2) leaf(mc, ps, buf, cam, c, r.facing, left, slide, middle ? 2 : 0, light);
+                if (middle || i >= r.width / 2) leaf(mc, ps, buf, cam, c, r.facing, left, -slide, middle ? 3 : 1, light);
+            }
+        }
+        return any;
+    }
+
+    private static void leaf(Minecraft mc, PoseStack ps, MultiBufferSource buf, Vec3 cam, BlockPos c, Direction facing, Direction left, double slide, int model, int light) {
+        ps.pushPose();
+        ps.translate(c.getX() + 0.5 + left.getStepX() * slide - cam.x, c.getY() - cam.y, c.getZ() + 0.5 + left.getStepZ() * slide - cam.z);
+        ps.mulPose(Axis.YP.rotationDegrees(180 - facing.toYRot())); // 模型朝北
+        ps.translate(-0.5, 0, -0.5);
+        model(mc, ps, buf, mc.getModelManager().getModel(DOOR[model]), light);
+        ps.popPose();
+    }
+
     private static void model(Minecraft mc, PoseStack ps, MultiBufferSource buf, BakedModel m, int light) {
         mc.getBlockRenderer().getModelRenderer().renderModel(ps.last(), buf.getBuffer(Sheets.cutoutBlockSheet()), null, m, 1f, 1f, 1f, light, OverlayTexture.NO_OVERLAY);
     }
@@ -112,7 +149,7 @@ public final class LiftRenderer {
 
     // ── 創造模式提示範圍 ────────────────────────────────────────────────────
 
-    private static boolean holds(ItemStack s) { return s.is(PGBlocks.ELEVATOR_ITEM.get()) || s.is(PGBlocks.ELEVATOR_BUTTON_ITEM.get()); }
+    private static boolean holds(ItemStack s) { return s.is(PGBlocks.ELEVATOR_ITEM.get()) || s.is(PGBlocks.ELEVATOR_BUTTON_ITEM.get()) || s.is(PGBlocks.ELEVATOR_DOOR_ITEM.get()); }
 
     private static void hints(RenderLevelStageEvent event, Minecraft mc) {
         var p = mc.player;
@@ -122,6 +159,7 @@ public final class LiftRenderer {
         PoseStack ps = event.getPoseStack();
         MultiBufferSource.BufferSource buf = mc.renderBuffers().bufferSource();
         long now = mc.level.getGameTime();
+        boolean door = p.getMainHandItem().is(PGBlocks.ELEVATOR_DOOR_ITEM.get()) || p.getOffhandItem().is(PGBlocks.ELEVATOR_DOOR_ITEM.get());
         for (Lift l : Lifts.all(mc.level)) {
             AABB shaft = l.bounds(l.baseY() + 1, l.topStop() + 2);
             if (shaft.distanceToSqr(cam) > HINT_VIEW * HINT_VIEW) continue;
@@ -134,7 +172,8 @@ public final class LiftRenderer {
             int[] stops = l.stops();
             for (int i = 0; i < stops.length; i++) {
                 box(ps, buf, cam, l.bounds(stops[i], stops[i] + 0.02).inflate(0.04, 0, 0.04), 0x40D0FF);
-                label(ps, buf, mc.font, camera, new Vec3(shaft.getCenter().x, stops[i] + 0.6, shaft.getCenter().z), LiftMath.label(i) + " 停靠", 0xFF80E8FF);
+                label(ps, buf, mc.font, camera, new Vec3(shaft.getCenter().x, stops[i] + 0.6, shaft.getCenter().z), LiftMath.label(i) + (l.hasDoor(stops[i]) ? " 停靠（有門）" : " 停靠"), 0xFF80E8FF);
+                if (door) box(ps, buf, cam, l.bounds(stops[i], stops[i] + 2).inflate(1, 0, 1), 0xC080FF); // 滑門要放在井道外圍這一圈、這兩格高
             }
             if (stops.length == 0) label(ps, buf, mc.font, camera, shaft.getCenter().add(0, 1.5, 0), "還沒有呼叫按鈕（放在水平 2 格內、地板上第 2 格）", 0xFFFFD040);
             if (!clear) label(ps, buf, mc.font, camera, new Vec3(shaft.getCenter().x, l.baseY() + 2.4, shaft.getCenter().z), "井道有障礙物，電梯不會運行", 0xFFFF6060);

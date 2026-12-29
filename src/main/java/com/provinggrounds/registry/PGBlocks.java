@@ -90,6 +90,13 @@ public final class PGBlocks {
         BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(1.5f, 3600000f).sound(SoundType.METAL)));
     public static final RegistryObject<Block> ELEVATOR_BUTTON = BLOCKS.register("elevator_button", () -> new com.provinggrounds.block.ElevatorButtonBlock(
         BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(1.0f, 3600000f).sound(SoundType.METAL).noOcclusion().noCollission()));
+    /** 電梯每層的滑門（第 32 批）：貼在井道旁，開關由 lift/Lifts 控制。 */
+    public static final RegistryObject<Block> ELEVATOR_DOOR = BLOCKS.register("elevator_door", () -> new com.provinggrounds.block.ElevatorDoorBlock(
+        BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(1.5f, 3600000f).sound(SoundType.METAL).noOcclusion()
+            .isViewBlocking((s, l, p) -> false).isSuffocating((s, l, p) -> false).isRedstoneConductor((s, l, p) -> false)
+            .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
+    public static final RegistryObject<Item> ELEVATOR_DOOR_ITEM = ITEMS.register("elevator_door",
+        () -> new BlockItem(ELEVATOR_DOOR.get(), new Item.Properties()));
     public static final RegistryObject<Item> ELEVATOR_BUTTON_ITEM = ITEMS.register("elevator_button",
         () -> new BlockItem(ELEVATOR_BUTTON.get(), new Item.Properties()));
     @SuppressWarnings("ConstantConditions")
@@ -347,7 +354,7 @@ public final class PGBlocks {
                 out.accept(CRATE_LOW.get()); out.accept(CRATE_MID.get()); out.accept(CRATE_HIGH.get()); out.accept(CRATE_AIRDROP.get());
                 out.accept(ALTAR_ITEM.get());
                 out.accept(MAZE_LEAVES_ITEM.get());
-                out.accept(ELEVATOR_ITEM.get()); out.accept(ELEVATOR_BUTTON_ITEM.get());
+                out.accept(ELEVATOR_ITEM.get()); out.accept(ELEVATOR_BUTTON_ITEM.get()); out.accept(ELEVATOR_DOOR_ITEM.get());
                 CASTLE_ITEMS.forEach(r -> out.accept(r.get()));
                 out.accept(HEAL_PACK_SPAWNER_ITEM.get());
                 out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());

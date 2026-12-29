@@ -1,7 +1,6 @@
 package com.provinggrounds.modes.arena;
 
 import com.provinggrounds.ProvingGroundsMod;
-import com.provinggrounds.registry.PGBlocks;
 import com.provinggrounds.core.GameManager;
 import com.provinggrounds.data.MapRegistry;
 import com.provinggrounds.modes.BattleRoyaleMode;
@@ -19,11 +18,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
-import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nullable;
@@ -281,15 +278,7 @@ public final class ArenaMapGenerator {
     }
 
     private static boolean needsShapeUpdate(ObsidianBunkerBlueprint.Cell c) {
-        return c == ObsidianBunkerBlueprint.Cell.GLASS_PANE
-            || c == ObsidianBunkerBlueprint.Cell.GLASS_CYAN
-            || c == ObsidianBunkerBlueprint.Cell.IRON_BARS
-            || c == ObsidianBunkerBlueprint.Cell.COVER_HALF
-            || c == ObsidianBunkerBlueprint.Cell.COVER_LAB
-            || c == ObsidianBunkerBlueprint.Cell.STAIR_E
-            || c == ObsidianBunkerBlueprint.Cell.STAIR_W
-            || c == ObsidianBunkerBlueprint.Cell.STAIR_N
-            || c == ObsidianBunkerBlueprint.Cell.STAIR_S;
+        return c == ObsidianBunkerBlueprint.Cell.IRON_BARS || c.isStair();
     }
 
     private static BlockState mapBlock(ObsidianBunkerBlueprint.Cell cell, int lx, int ly, int lz) {
@@ -297,20 +286,19 @@ public final class ArenaMapGenerator {
             case AIR -> Blocks.AIR.defaultBlockState();
             case WALL_OUTER -> Blocks.DEEPSLATE_TILES.defaultBlockState();
             case WALL_INNER -> {
-                if (ly == 1 || ly == 7) yield Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+                if (ly == 1 || ly == 5) yield Blocks.DEEPSLATE_BRICKS.defaultBlockState();
                 yield ((lx + lz) % 5 == 0) ? Blocks.STONE_BRICKS.defaultBlockState() : Blocks.POLISHED_DEEPSLATE.defaultBlockState();
             }
             case WALL_RED -> Blocks.RED_CONCRETE.defaultBlockState();
             case WALL_BLUE -> Blocks.BLUE_CONCRETE.defaultBlockState();
             case WALL_LAB -> {
-                if (ly == 1 || ly == 4) yield Blocks.CYAN_TERRACOTTA.defaultBlockState();
+                if (ly == 1 || ly == 5) yield Blocks.CYAN_TERRACOTTA.defaultBlockState();
                 yield ((lx + lz) % 4 == 0) ? Blocks.QUARTZ_PILLAR.defaultBlockState() : Blocks.WHITE_CONCRETE.defaultBlockState();
             }
             case WALL_CARGO -> {
-                if (ly == 1) yield Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+                if (ly == 1 || ly == 5) yield Blocks.DEEPSLATE_BRICKS.defaultBlockState();
                 yield ((lx + lz) % 5 == 0) ? Blocks.OXIDIZED_COPPER.defaultBlockState() : Blocks.BRICKS.defaultBlockState();
             }
-            case CEILING -> Blocks.DEEPSLATE_BRICKS.defaultBlockState();
             case FLOOR_MAIN -> Blocks.SMOOTH_STONE.defaultBlockState();
             case FLOOR_CORRIDOR -> ((lx + lz) % 2 == 0) ? Blocks.POLISHED_ANDESITE.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState();
             case FLOOR_METAL -> Blocks.POLISHED_BLACKSTONE.defaultBlockState();
@@ -319,41 +307,23 @@ public final class ArenaMapGenerator {
             case FLOOR_UPPER -> ((lx + lz) % 2 == 0) ? Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState();
             case FLOOR_LAB -> ((lx + lz) % 2 == 0) ? Blocks.SMOOTH_QUARTZ.defaultBlockState() : Blocks.POLISHED_DIORITE.defaultBlockState();
             case FLOOR_CARGO -> ((lx + lz) % 3 == 0) ? Blocks.CRACKED_STONE_BRICKS.defaultBlockState() : Blocks.POLISHED_ANDESITE.defaultBlockState();
-            case HAZARD_STRIPE -> ((lx + lz) % 2 == 0) ? Blocks.YELLOW_CONCRETE.defaultBlockState() : Blocks.BLACK_CONCRETE.defaultBlockState();
-            case GLASS_FLOOR -> Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState();
             case POINT_FLOOR_A, POINT_FLOOR_B, POINT_FLOOR_C -> Blocks.IRON_BLOCK.defaultBlockState();
-            case CONTAINER_ORANGE -> ((lx + ly + lz) % 3 == 0) ? Blocks.COPPER_BLOCK.defaultBlockState() : Blocks.ORANGE_TERRACOTTA.defaultBlockState();
-            case CONTAINER_TEAL -> ((lx + ly + lz) % 3 == 0) ? Blocks.WAXED_OXIDIZED_COPPER.defaultBlockState() : Blocks.CYAN_CONCRETE.defaultBlockState();
-            case CONTAINER_YELLOW -> ((lx + ly + lz) % 3 == 0) ? Blocks.YELLOW_CONCRETE.defaultBlockState() : Blocks.YELLOW_TERRACOTTA.defaultBlockState();
-            case ELEVATOR -> PGBlocks.ELEVATOR.get().defaultBlockState();
-            case CALL_N -> callButton(Direction.NORTH);
-            case CALL_S -> callButton(Direction.SOUTH);
-            case CALL_W -> callButton(Direction.WEST);
-            case CALL_E -> callButton(Direction.EAST);
             case LIGHT -> Blocks.SEA_LANTERN.defaultBlockState();
             case LIGHT_WARM -> Blocks.OCHRE_FROGLIGHT.defaultBlockState();
             case REACTOR_CORE -> Blocks.SEA_LANTERN.defaultBlockState();
-            case GLASS_PANE -> Blocks.LIGHT_GRAY_STAINED_GLASS_PANE.defaultBlockState();
-            case GLASS_CYAN -> Blocks.CYAN_STAINED_GLASS_PANE.defaultBlockState();
-            case TINTED_GLASS -> Blocks.TINTED_GLASS.defaultBlockState();
+            case REACTOR_GLASS -> Blocks.TINTED_GLASS.defaultBlockState();
+            case REACTOR_SHELL -> Blocks.POLISHED_BASALT.defaultBlockState();
             case IRON_BARS -> Blocks.IRON_BARS.defaultBlockState();
-            case COVER_FULL -> ((lx + lz) % 2 == 0) ? Blocks.CRACKED_DEEPSLATE_BRICKS.defaultBlockState() : Blocks.POLISHED_BASALT.defaultBlockState();
-            case COVER_HALF -> Blocks.POLISHED_DEEPSLATE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
-            case COVER_CRATE -> (ly == 1) ? Blocks.SMITHING_TABLE.defaultBlockState() : Blocks.IRON_BLOCK.defaultBlockState();
-            case COVER_SANDBAG -> Blocks.SMOOTH_SANDSTONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
-            case COVER_SERVER -> (ly == 2) ? Blocks.OBSERVER.defaultBlockState() : Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
-            case COVER_PILLAR -> Blocks.POLISHED_BASALT.defaultBlockState();
-            case COVER_PIPE -> Blocks.OXIDIZED_COPPER.defaultBlockState();
-            case COVER_LAB -> Blocks.SMOOTH_QUARTZ_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
+            // 掩體：整格方塊，不用會開介面的方塊（例如鍛造台），避免對槍時誤觸
+            case COVER_SANDBAG -> Blocks.SMOOTH_SANDSTONE.defaultBlockState();
+            case COVER_LAB -> (ly == 2 || ly == 6) ? Blocks.CHISELED_QUARTZ_BLOCK.defaultBlockState() : Blocks.SMOOTH_QUARTZ.defaultBlockState();
+            case COVER_STEEL -> (ly == 2 || ly == 6) ? Blocks.CHISELED_POLISHED_BLACKSTONE.defaultBlockState() : Blocks.IRON_BLOCK.defaultBlockState();
+            case COVER_CRATE -> ((lx + lz) % 2 == 0) ? Blocks.WAXED_CUT_COPPER.defaultBlockState() : Blocks.WAXED_OXIDIZED_CUT_COPPER.defaultBlockState();
             case STAIR_E -> Blocks.POLISHED_DEEPSLATE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST).setValue(StairBlock.HALF, Half.BOTTOM);
             case STAIR_W -> Blocks.POLISHED_DEEPSLATE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.WEST).setValue(StairBlock.HALF, Half.BOTTOM);
             case STAIR_N -> Blocks.POLISHED_DEEPSLATE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH).setValue(StairBlock.HALF, Half.BOTTOM);
             case STAIR_S -> Blocks.POLISHED_DEEPSLATE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH).setValue(StairBlock.HALF, Half.BOTTOM);
         };
-    }
-
-    private static BlockState callButton(Direction face) {
-        return PGBlocks.ELEVATOR_BUTTON.get().defaultBlockState().setValue(com.provinggrounds.block.ElevatorButtonBlock.FACING, face);
     }
 
     private static void say(CommandSourceStack src, String msg, ChatFormatting color) {

@@ -349,7 +349,7 @@ final class ScifiBuildings {
         c.staircaseZ(10, 11, 0, 6, 11, 1, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(-11, -10, 6, 12, 20, -1, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.DEEPSLATE_BRICKS);
         c.staircaseZ(10, 11, 12, 18, 11, 1, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.DEEPSLATE_BRICKS);
-        c.elevator(0, 24, 0, 6, 12, 18);
+        c.elevator(-1, 23, 0, 24, Direction.SOUTH, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.SEA_LANTERN, 0, 6, 12, 18);
         c.bunkerCoverL(-4, 1, 6, 2, -2, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.STONE_BRICK_SLAB);
         c.bunkerCoverL(4, 1, 6, -2, -2, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.STONE_BRICK_SLAB);
 
@@ -361,9 +361,9 @@ final class ScifiBuildings {
         c.loot(-6, 1, 6);  c.loot(6, 1, 6);   c.loot(-6, 1, 22); c.loot(6, 1, 22); c.loot(0, 1, 11);
         c.loot(0, 1, 17);  c.loot(-7, 1, 14); c.loot(7, 1, 14);  c.loot(-3, 1, 14); c.loot(3, 1, 14);
         c.loot(-7, 7, 5);  c.loot(7, 7, 5);   c.loot(-7, 7, 23); c.loot(7, 7, 23); c.loot(0, 7, 8);
-        c.loot(0, 7, 20);  c.loot(-6, 7, 14); c.loot(6, 7, 14);  c.loot(-9, 7, 10); c.loot(9, 7, 10);
+        c.loot(3, 7, 20);  c.loot(-6, 7, 14); c.loot(6, 7, 14);  c.loot(-9, 7, 10); c.loot(9, 7, 10);
         c.loot(-6, 13, 8); c.loot(6, 13, 8);  c.loot(-6, 13, 20); c.loot(6, 13, 20);
-        c.loot(0, 13, 7);  c.loot(0, 13, 21); c.loot(-8, 13, 14); c.loot(8, 13, 14);
+        c.loot(0, 13, 7);  c.loot(3, 13, 21); c.loot(-8, 13, 14); c.loot(8, 13, 14);
         c.loot(-10, 13, 5); c.loot(10, 13, 5);
         c.loot(-6, 19, 14); c.loot(6, 19, 14); c.loot(0, 19, 11); c.loot(0, 19, 17); c.loot(-6, 19, 6); c.loot(6, 19, 22);
         c.loot(-6, 19, 22); c.loot(6, 19, 6);

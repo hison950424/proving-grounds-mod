@@ -653,94 +653,90 @@ public final class BuildingCanvas {
     }
 
     /**
-     * 升降電梯（第 28 批）：最低層的地板放電梯底座，往上整個井道淨空，每一層（地板 y）在井旁放一顆呼叫按鈕。
-     * floorYs 由低到高。這裡只登記，實際施工在 finalizeShapes 一開頭，之後放的傢俱才不會擋住井道或入口。
+     * 封閉式升降電梯（第 32 批）：井道內部 x0..x1 × z0..z1（底部鋪底座），外圍一圈牆（所以佔地各多 1 格），
+     * door 那一側每層一道滑門（跟井道同寬、2 格高），門外側邊的牆上放呼叫按鈕；每層後牆高處嵌一格燈。
+     * 局部方向：NORTH＝+lz、SOUTH＝-lz、EAST＝+lx、WEST＝-lx。floorYs 是各層地板 y，由低到高；門寬建議 2。
+     * 這裡只登記，實際施工在 finalizeShapes 一開頭，之後放的傢俱才不會擋住井道或入口。
      */
-    public void elevator(int lx, int lz, int... floorYs) { wells.add(new Well(lx, lz, floorYs.clone(), new ArrayList<>())); }
+    public void elevator(int x0, int z0, int x1, int z1, Direction door, Block wall, Block light, int... floorYs) {
+        wells.add(new Well(x0, z0, x1, z1, door, wall, light, floorYs.clone(), new ArrayList<>()));
+    }
 
     /** 一口電梯井；buttons 是每層按鈕的世界座標（由低到高），給單元測試檢查。 */
-    record Well(int lx, int lz, int[] floorYs, List<BlockPos> buttons) {}
-
-    /** 按鈕的一個候選位置：按鈕格、按鈕面朝的方向（局部座標）、要不要另外立柱子。 */
-    private record ButtonSpot(int lx, int lz, int fx, int fz, boolean post, double score) {}
-
-    private boolean inWell(int lx, int lz) {
-        for (Well w : wells) if (w.lx == lx && w.lz == lz) return true;
-        return false;
+    record Well(int x0, int z0, int x1, int z1, Direction door, Block wall, Block light, int[] floorYs, List<BlockPos> buttons) {
+        boolean inside(int x, int z) { return x >= x0 && x <= x1 && z >= z0 && z <= z1; }
+        int dx() { return door.getStepX(); }
+        int dz() { return -door.getStepZ(); }
+        /** 門所在的牆格（不含牆角）。 */
+        boolean doorway(int x, int z) { return !inside(x, z) && inside(x - dx(), z - dz()); }
+        /** 門外第一格（深 1）。 */
+        boolean front(int x, int z) { return doorway(x - dx(), z - dz()); }
     }
 
     private void buildWells() {
         for (Well w : wells) {
             int base = w.floorYs[0], top = w.floorYs[w.floorYs.length - 1];
-            for (int y = base + 1; y <= top + 2; y++) {
-                clearWorldAir(toWorld(w.lx, y, w.lz));
-                protectedStairs.add(toWorld(w.lx, y, w.lz));
+            for (int x = w.x0 - 1; x <= w.x1 + 1; x++) for (int z = w.z0 - 1; z <= w.z1 + 1; z++) {
+                boolean in = w.inside(x, z);
+                for (int y = base + 1; y <= top + 3; y++) {
+                    if (in) air(x, y, z);
+                    else if (!w.doorway(x, z) || !isFloor(w, y) || !level.getBlockState(toWorld(x, y, z)).isCollisionShapeFullBlock(level, toWorld(x, y, z))) set(x, y, z, w.wall); // 門檻保留原本的地板
+                    protectedStairs.add(toWorld(x, y, z));
+                }
+                set(x, top + 4, z, w.wall);
+                if (in) set(x, base, z, PGBlocks.ELEVATOR.isPresent() ? PGBlocks.ELEVATOR.get() : Blocks.IRON_BLOCK);
             }
-            // 單元測試沒有註冊本模組方塊，用原版方塊代替才蓋得完
-            set(w.lx, base, w.lz, PGBlocks.ELEVATOR.isPresent() ? PGBlocks.ELEVATOR.get() : Blocks.IRON_BLOCK);
-        }
-        for (Well w : wells) {
-            ButtonSpot last = null;
-            for (int y : w.floorYs) last = placeCallButton(w, y, last);
+            int side = 0;
+            for (int y : w.floorYs) {
+                for (int x = w.x0 - 2; x <= w.x1 + 2; x++) for (int z = w.z0 - 2; z <= w.z1 + 2; z++) {
+                    if (w.doorway(x, z)) for (int h = 1; h <= 2; h++) set(x, y + h, z, doorState(w, x, z));
+                    else if (w.front(x, z)) openFront(x, y, z);
+                }
+                set(w.dx() != 0 ? (w.dx() > 0 ? w.x0 - 1 : w.x1 + 1) : (w.x0 + w.x1) / 2, y + 3, w.dz() != 0 ? (w.dz() > 0 ? w.z0 - 1 : w.z1 + 1) : (w.z0 + w.z1) / 2, w.light);
+                side = callButton(w, y, side);
+            }
         }
     }
 
-    /** 這一層走得到的地方裡挑一個放按鈕：優先貼現有的牆，沒有才在井角立一根 2 格高的柱子；跟下面那層同位置優先。 */
-    @Nullable
-    private ButtonSpot placeCallButton(Well w, int y, @Nullable ButtonSpot last) {
-        int[][] dirs = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-        // 從井口往外走得到、離井 2 格以內的站立格
-        Map<Long, int[]> open = new LinkedHashMap<>();
-        java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<>();
-        queue.add(new int[] { w.lx, w.lz });
-        while (!queue.isEmpty()) {
-            int[] at = queue.poll();
-            for (int[] d : dirs) {
-                int x = at[0] + d[0], z = at[1] + d[1];
-                if (Math.max(Math.abs(x - w.lx), Math.abs(z - w.lz)) > com.provinggrounds.lift.LiftMath.BUTTON_REACH || inWell(x, z)) continue;
-                if (!canStand(toWorld(x, y + 1, z)) || open.putIfAbsent(((long) x << 32) ^ (z & 0xffffffffL), new int[] { x, z }) != null) continue;
-                queue.add(new int[] { x, z });
-            }
+    private static boolean isFloor(Well w, int y) {
+        for (int f : w.floorYs) if (f == y) return true;
+        return false;
+    }
+
+    private void openFront(int x, int y, int z) {
+        for (int h = 1; h <= 2; h++) {
+            air(x, y + h, z);
+            protectedStairs.add(toWorld(x, y + h, z)); // 門口與按鈕前不放物資箱
         }
-        ButtonSpot best = null;
-        for (int[] c : open.values()) {
-            BlockPos cell = toWorld(c[0], y + 2, c[1]);
-            if (!level.getBlockState(cell).isAir()) continue;
-            double near = Math.abs(c[0] - w.lx) + Math.abs(c[1] - w.lz);
-            for (int[] d : dirs) {
-                int bx = c[0] - d[0], bz = c[1] - d[1]; // 按鈕背後
-                if (inWell(bx, bz)) continue;
-                BlockPos back = toWorld(bx, y + 2, bz);
-                double score;
-                boolean post = false;
-                if (level.getBlockState(back).isCollisionShapeFullBlock(level, back)) {
-                    score = 10 - near;
-                } else {
-                    // 立柱：只在井的四個對角，不佔入口也不佔樓梯與物資點
-                    if (Math.abs(bx - w.lx) != 1 || Math.abs(bz - w.lz) != 1) continue;
-                    BlockPos foot = toWorld(bx, y + 1, bz);
-                    if (!canStand(foot) || !level.getBlockState(foot).isAir() || !level.getBlockState(back).isAir()
-                        || protectedStairs.contains(foot) || protectedStairs.contains(back) || protectedStairs.contains(foot.below()) || rawLootPoints.contains(foot)) continue;
-                    post = true;
-                    score = -near + countAdjacentCover(foot) + Math.abs(bx) * 0.01;
-                }
-                if (last != null && last.lx == c[0] && last.lz == c[1] && last.fx == d[0] && last.fz == d[1]) score += 1.5;
-                if (best == null || score > best.score) best = new ButtonSpot(c[0], c[1], d[0], d[1], post, score);
-            }
+    }
+
+    private BlockState doorState(Well w, int x, int z) {
+        if (!PGBlocks.ELEVATOR_DOOR.isPresent()) return Blocks.IRON_BARS.defaultBlockState(); // 單元測試沒有註冊本模組的方塊
+        Direction cw = w.door.getClockWise();
+        boolean left = w.doorway(x + cw.getStepX(), z - cw.getStepZ()), right = w.doorway(x - cw.getStepX(), z + cw.getStepZ());
+        return PGBlocks.ELEVATOR_DOOR.get().defaultBlockState().setValue(com.provinggrounds.block.ElevatorDoorBlock.FACING, w.door)
+            .setValue(com.provinggrounds.block.ElevatorDoorBlock.LEAF, left == right ? com.provinggrounds.block.ElevatorDoorBlock.Leaf.BOTH
+                : right ? com.provinggrounds.block.ElevatorDoorBlock.Leaf.LEFT : com.provinggrounds.block.ElevatorDoorBlock.Leaf.RIGHT);
+    }
+
+    /** 門外側邊、貼著井道牆角放按鈕；兩側挑本來就站得到的那側，跟下面那層同側優先。回傳選了哪一側（-1／1）。 */
+    private int callButton(Well w, int y, int last) {
+        int best = 0, bestScore = -1, bx = 0, bz = 0;
+        for (int s : new int[] { 1, -1 }) {
+            int x = w.dx() != 0 ? (w.dx() > 0 ? w.x1 + 2 : w.x0 - 2) : s > 0 ? w.x1 + 1 : w.x0 - 1;
+            int z = w.dz() != 0 ? (w.dz() > 0 ? w.z1 + 2 : w.z0 - 2) : s > 0 ? w.z1 + 1 : w.z0 - 1;
+            int score = (canStand(toWorld(x, y + 1, z)) && !protectedStairs.contains(toWorld(x, y + 1, z)) ? 2 : 0) + (s == last ? 1 : 0);
+            if (score <= bestScore) continue;
+            bestScore = score;
+            best = s;
+            bx = x;
+            bz = z;
         }
-        if (best == null) return last;
-        if (best.post) {
-            for (int h = 1; h <= 2; h++) set(best.lx - best.fx, y + h, best.lz - best.fz, foundationBlock);
-        }
-        // 局部座標的 +lz 是「北」（set 會依建築朝向旋轉）
-        Direction face = best.fx > 0 ? Direction.EAST : best.fx < 0 ? Direction.WEST : best.fz > 0 ? Direction.NORTH : Direction.SOUTH;
-        set(best.lx, y + 2, best.lz, PGBlocks.ELEVATOR_BUTTON.isPresent()
-            ? PGBlocks.ELEVATOR_BUTTON.get().defaultBlockState().setValue(com.provinggrounds.block.ElevatorButtonBlock.FACING, face)
-            : Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACING, face));
-        w.buttons.add(toWorld(best.lx, y + 2, best.lz));
-        // 入口與按鈕前不放物資箱
-        protectedStairs.add(toWorld(best.lx, y + 1, best.lz));
-        for (int[] d : dirs) protectedStairs.add(toWorld(w.lx + d[0], y + 1, w.lz + d[1]));
+        openFront(bx, y, bz);
+        set(bx, y + 2, bz, PGBlocks.ELEVATOR_BUTTON.isPresent()
+            ? PGBlocks.ELEVATOR_BUTTON.get().defaultBlockState().setValue(com.provinggrounds.block.ElevatorButtonBlock.FACING, w.door)
+            : Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACING, w.door));
+        w.buttons.add(toWorld(bx, y + 2, bz));
         return best;
     }
 

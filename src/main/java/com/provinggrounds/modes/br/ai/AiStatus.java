@@ -155,6 +155,21 @@ final class AiStatus {
     /** 電梯平台正往自己頭上降：走出井道。回傳 true = 這 tick 在處理。 */
     boolean tickLift() {
         var level = self.serverLevel();
+        var inside = com.provinggrounds.lift.Lifts.enclosing(self);
+        if (inside != null && inside.moving()) {
+            liftExit = null; // 平台還在動：先照常行動
+        } else if (inside != null) { // 人在封閉的井道裡（被擊退、傳送進來）：開門直走出去
+            Vec3 out = com.provinggrounds.lift.Lifts.letOut(inside, self);
+            if (out != null) {
+                Vec3 d = out.subtract(self.position());
+                brain.nav.stop();
+                brain.move = new Vec3(d.x, 0, d.z).normalize();
+                brain.jump = false;
+                brain.sprint = false;
+                brain.state = "走出電梯";
+                return true;
+            }
+        }
         if (!com.provinggrounds.lift.Lifts.descendingOnto(self)) {
             liftExit = null;
             return false;

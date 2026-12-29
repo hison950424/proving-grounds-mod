@@ -121,6 +121,7 @@ public final class ClientModEvents {
     public static void onRegisterModels(net.minecraftforge.client.event.ModelEvent.RegisterAdditional event) {
         event.register(LiftRenderer.PLATFORM);
         event.register(LiftRenderer.PANEL);
+        for (net.minecraft.resources.ResourceLocation m : LiftRenderer.DOOR) event.register(m);
         event.register(ReconBalloonRenderer.MODEL);
         event.register(ParachuteRenderer.FP_MODEL);
     }

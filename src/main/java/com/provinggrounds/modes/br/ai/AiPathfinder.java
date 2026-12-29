@@ -562,6 +562,7 @@ final class AiPathfinder {
     /** 碰撞形狀（AI 規劃用）：原版樹葉對生物沒有碰撞（BlockCollisionMixin），但方塊狀態的預設形狀仍是整格，AI 必須當成空氣，否則身在樹葉裡或旁邊有樹葉時找不到路而卡住。
      *  樹葉不能站（會緩降穿過）也不能當牆攀爬；迷宮樹葉不在樹葉標籤內，維持實心。 */
     static VoxelShape shape(BlockState s, net.minecraft.world.level.BlockGetter level, BlockPos p) {
+        if (s.getBlock() instanceof com.provinggrounds.block.ElevatorDoorBlock) return net.minecraft.world.phys.shapes.Shapes.block(); // 電梯門開著也不走進去（AI 不搭電梯）
         return s.is(BlockTags.LEAVES) ? net.minecraft.world.phys.shapes.Shapes.empty() : s.getCollisionShape(level, p);
     }
 

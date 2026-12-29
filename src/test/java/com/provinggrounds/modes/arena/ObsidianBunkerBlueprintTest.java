@@ -131,7 +131,7 @@ class ObsidianBunkerBlueprintTest {
             assertFalse(reachesPoint(blueClosed, pt), "屏障關閉時藍隊不應能走到據點 " + pt.name());
         }
 
-        // 2. 屏障開啟：從紅隊重生點可走到藍隊基地、三個據點以及全部 44 個槍王重生點（含 2F）
+        // 2. 屏障開啟：從紅隊重生點可走到藍隊基地、三個據點以及全部槍王重生點（含 2F）
         boolean[][][] open = bfs(b, (int) Math.floor(r0.x()), (int) Math.floor(r0.y()), (int) Math.floor(r0.z()), false);
         for (var s : b.redSpawns) {
             assertTrue(open[(int) Math.floor(s.x())][(int) Math.floor(s.y())][(int) Math.floor(s.z())],
@@ -150,55 +150,87 @@ class ObsidianBunkerBlueprintTest {
         }
     }
 
+    /** 使用者的建築通則：室內越寬掩體要越多。寬敞處（落在 5×5 沒有牆的範圍裡）任何可站位置 3 格內都要有掩體。 */
     @Test
-    void distinctDistrictsVerticalityAndCoverDensity() {
-        ObsidianBunkerBlueprint.Built b = ObsidianBunkerBlueprint.build();
-        var g = b.grid;
-        int coverCount = 0;
-        int labFloor = 0;
-        int cargoFloor = 0;
-        int containerBlocks = 0;
-        int glassFloor = 0;
-        int lifts = 0;
-        for (int x = 0; x < ObsidianBunkerBlueprint.WIDTH; x++) {
-            for (int z = 0; z < ObsidianBunkerBlueprint.DEPTH; z++) {
-                for (int y = 0; y < ObsidianBunkerBlueprint.HEIGHT; y++) {
-                    var c = g[x][y][z];
-                    if (c.isCover()) coverCount++;
-                    if (c == ObsidianBunkerBlueprint.Cell.FLOOR_LAB) labFloor++;
-                    if (c == ObsidianBunkerBlueprint.Cell.FLOOR_CARGO) cargoFloor++;
-                    if (c == ObsidianBunkerBlueprint.Cell.CONTAINER_ORANGE
-                        || c == ObsidianBunkerBlueprint.Cell.CONTAINER_TEAL
-                        || c == ObsidianBunkerBlueprint.Cell.CONTAINER_YELLOW) containerBlocks++;
-                    if (c == ObsidianBunkerBlueprint.Cell.GLASS_FLOOR) glassFloor++;
-                    if (c != ObsidianBunkerBlueprint.Cell.ELEVATOR) continue;
-                    lifts++;
-                    for (int up = y + 1; up <= 8; up++) assertTrue(g[x][up][z] == ObsidianBunkerBlueprint.Cell.AIR, "電梯井要淨空 " + x + "," + up + "," + z);
-                    for (int by : new int[] { 2, 8 }) {
-                        int buttons = 0;
-                        for (int bx = x - 2; bx <= x + 2; bx++) for (int bz = z - 2; bz <= z + 2; bz++)
-                            if (g[bx][by][bz].name().startsWith("CALL_")) buttons++;
-                        assertTrue(buttons == 1, "每一層要有一顆呼叫按鈕 " + x + "," + by + "," + z + "：" + buttons);
-                    }
+    void wideSpacesAlwaysHaveCoverNearby() {
+        var g = ObsidianBunkerBlueprint.build().grid;
+        java.util.Set<String> bad = new java.util.TreeSet<>();
+        for (int y : new int[] { ObsidianBunkerBlueprint.LOWER, ObsidianBunkerBlueprint.UPPER })
+            for (int x = 1; x + 5 < ObsidianBunkerBlueprint.WIDTH; x++) for (int z = 1; z + 5 < ObsidianBunkerBlueprint.DEPTH; z++) {
+                boolean wall = false;
+                for (int i = 0; i < 25 && !wall; i++) {
+                    var c = g[x + i % 5][y + 1][z + i / 5];
+                    wall = !c.isPassable() && !c.isCover();
+                }
+                for (int i = 0; i < 25 && !wall; i++) {
+                    int px = x + i % 5, pz = z + i / 5;
+                    if (g[px][y][pz] == ObsidianBunkerBlueprint.Cell.AIR && g[px][y - 1][pz].isWalkableFloor() && !coverNear(g, px, y, pz, 3)) bad.add(px + "," + y + "," + pz);
                 }
             }
-        }
-        assertTrue(coverCount >= 100, "掩體方塊數不足（預期至少 100）: " + coverCount);
-        assertTrue(labFloor >= 150, "北區潔淨實驗室地板不足: " + labFloor);
-        assertTrue(cargoFloor >= 200, "南區工業貨運碼頭地板不足: " + cargoFloor);
-        assertTrue(containerBlocks >= 150, "南區集裝箱方塊數不足: " + containerBlocks);
-        assertTrue(glassFloor >= 20, "中區懸空玻璃天橋地板不足: " + glassFloor);
-        assertTrue(lifts == 2, "應有 2 座電梯: " + lifts);
+        assertTrue(bad.isEmpty(), "寬敞處 3 格內沒有掩體：" + bad);
+    }
 
-        // 確認玩家步行（不靠電梯）即可到達 y=1 (一樓)、y=4 (中層觀測台／貨櫃頂)、y=7 (懸空天橋／天車)
+    private static boolean coverNear(ObsidianBunkerBlueprint.Cell[][][] g, int x, int y, int z, int r) {
+        for (int i = Math.max(0, x - r); i <= Math.min(ObsidianBunkerBlueprint.WIDTH - 1, x + r); i++)
+            for (int k = Math.max(0, z - r); k <= Math.min(ObsidianBunkerBlueprint.DEPTH - 1, z + r); k++) if (g[i][y][k].isCover()) return true;
+        return false;
+    }
+
+    /** 走得到的地方只能放掩體，走道與掩體旁至少 2 格寬；全圖每一格都走得到，夠亮。 */
+    @Test
+    void onlyCoversInsideAndNothingBlocksTheWay() {
+        ObsidianBunkerBlueprint.Built b = ObsidianBunkerBlueprint.build();
+        var g = b.grid;
         var r0 = b.redSpawns.get(0);
-        boolean[][][] open = bfs(b, (int) Math.floor(r0.x()), (int) Math.floor(r0.y()), (int) Math.floor(r0.z()), false);
-        assertTrue(open[42][4][19], "應可步行抵達北區實驗室 y=4 觀測夾層");
-        assertTrue(open[30][4][32], "應可步行抵達中區反應爐 y=4 西側平台");
-        assertTrue(open[33][4][51], "應可步行抵達南區橘色貨櫃 y=4 頂端");
-        assertTrue(open[51][4][55], "應可步行抵達南區青色貨櫃 y=4 頂端");
-        assertTrue(open[42][7][27], "應可步行抵達中區 y=7 懸空玻璃天橋");
-        assertTrue(open[42][7][49], "應可步行抵達南區 y=7 裝卸天車桁架");
+        boolean[][][] open = bfs(b, (int) r0.x(), (int) r0.y(), (int) r0.z(), false);
+        int[][][] light = ObsidianBunkerBlueprint.blockLight(g);
+        boolean[][][] none = new boolean[ObsidianBunkerBlueprint.WIDTH][ObsidianBunkerBlueprint.HEIGHT][ObsidianBunkerBlueprint.DEPTH];
+        List<String> bad = new java.util.ArrayList<>();
+        int covers = 0;
+        for (int x = 1; x < ObsidianBunkerBlueprint.WIDTH - 1; x++) for (int z = 1; z < ObsidianBunkerBlueprint.DEPTH - 1; z++) for (int y = 1; y < 10; y++) {
+            if (canStandAt(g, none, x, y, z)) {
+                if (!open[x][y][z]) bad.add("走不到 " + x + "," + y + "," + z);
+                if (g[x][y][z] == ObsidianBunkerBlueprint.Cell.AIR && light[x][y][z] < ObsidianBunkerBlueprint.MIN_LIGHT) bad.add("太暗 " + x + "," + y + "," + z);
+            }
+            // 走道至少 2 格寬：每一格走道都要屬於某個 2×2 的淨空，掩體旁邊也不可以留 1 格窄縫
+            if ((y == ObsidianBunkerBlueprint.LOWER || y == ObsidianBunkerBlueprint.UPPER) && canStandAt(g, none, x, y, z)) {
+                boolean wide = false;
+                for (int i = 0; i < 4 && !wide; i++) {
+                    wide = true;
+                    for (int k = 0; k < 4; k++) {
+                        int px = x - i % 2 + k % 2, pz = z - i / 2 + k / 2;
+                        wide &= g[px][y][pz].isPassable() && g[px][y + 1][pz].isPassable();
+                    }
+                }
+                if (!wide) bad.add("只有 1 格寬 " + x + "," + y + "," + z);
+            }
+            if (!g[x][y][z].isCover() || g[x][y - 1][z].isCover()) continue;
+            covers++;
+        }
+        assertTrue(bad.isEmpty(), bad.toString());
+        assertTrue(covers >= 100, "掩體太少：" + covers);
+    }
+
+    /** 東西兩半完全鏡射，兩隊條件相同。 */
+    @Test
+    void eastMirrorsWest() {
+        ObsidianBunkerBlueprint.Built b = ObsidianBunkerBlueprint.build();
+        int w = ObsidianBunkerBlueprint.WIDTH;
+        for (int x = 0; x < w / 2; x++) for (int y = 0; y < ObsidianBunkerBlueprint.HEIGHT; y++) for (int z = 0; z < ObsidianBunkerBlueprint.DEPTH; z++)
+            assertEquals(b.grid[x][y][z].mirrored(), b.grid[w - 1 - x][y][z], "不對稱 " + x + "," + y + "," + z);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(w - b.redSpawns.get(i).x(), b.blueSpawns.get(i).x(), 1e-9);
+            assertEquals(b.redSpawns.get(i).z(), b.blueSpawns.get(i).z(), 1e-9);
+        }
+    }
+
+    @Test
+    void upperFloorIsReachableOnFoot() {
+        ObsidianBunkerBlueprint.Built b = ObsidianBunkerBlueprint.build();
+        var r0 = b.redSpawns.get(0);
+        boolean[][][] open = bfs(b, (int) r0.x(), (int) r0.y(), (int) r0.z(), false);
+        for (int[] p : new int[][] { { 36, 5, 16 }, { 42, 5, 21 }, { 42, 5, 27 }, { 21, 5, 32 }, { 42, 5, 37 }, { 42, 5, 43 }, { 36, 5, 48 } })
+            assertTrue(open[p[0]][p[1]][p[2]], "二樓走不到 " + java.util.Arrays.toString(p));
     }
 
     private static boolean reachesPoint(boolean[][][] vis, ObsidianBunkerBlueprint.LocalPoint pt) {

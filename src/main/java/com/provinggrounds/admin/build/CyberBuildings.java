@@ -23,7 +23,7 @@ import static com.provinggrounds.admin.build.BuildingStyle.CYBER;
  *   - 兩座樓梯在對角的兩個象限（雙跑折返、每層 5 階，兩條梯段中間有玻璃欄杆，通到屋頂）；
  *   - 另外兩個象限是房間，依樓層類型擺掩體與物資點。
  *   不使用木頭儲物箱與門（全部開放門洞），AI 與玩家都走得過。
- *   電梯（第 26 批）：每棟兩口井（前通道 (2,2)、後通道 (-2,D-3)），一樓放底座，每層與屋頂各一顆呼叫按鈕（第 28 批起是升降平台）。
+ *   電梯：每棟兩部封閉式升降梯（第 32 批），各在一個房間象限靠十字廳的角落（見 shaft()），門開向主通道，不佔通道寬度。
  */
 final class CyberBuildings {
 
@@ -176,7 +176,7 @@ final class CyberBuildings {
         for (int k = 0; k < F; k++) {
             for (int[] q : rooms) {
                 int[] r = quadrant(g, q[0], q[1]);
-                furnish(c, s.kinds[k], y(k) + 1, r, cw, hash(s.variant, k, q[0] * 2 + q[1]), lootCandidates, k);
+                furnish(c, s.kinds[k], y(k) + 1, r, shaft(g, q[0], q[1]), cw, hash(s.variant, k, q[0] * 2 + q[1]), lootCandidates, k);
             }
             // 有樓梯的象限：樓梯旁剩下的窄條放綠植或矮牆，當掩體
             for (int[] b : banks) {
@@ -197,12 +197,13 @@ final class CyberBuildings {
 
         roof(c, g, cw, s);
 
-        // 電梯（第 28 批起是升降平台）：兩口井，一樓放底座，每層（含屋頂）井旁一顆呼叫按鈕，
-        // 貼著十字廳的前通道與後通道邊角，不擋路也不占物資位置（lift/Lifts）。
+        // 電梯：兩部，一樓放底座，每層（含屋頂）一道滑門與一顆呼叫按鈕（lift/Lifts）
         int[] floorYs = new int[F + 1];
         for (int k = 0; k <= F; k++) floorYs[k] = y(k);
-        c.elevator(2, 2, floorYs);
-        c.elevator(-2, D - 3, floorYs);
+        for (int[] q : rooms) {
+            int[] a = shaft(g, q[0], q[1]);
+            c.elevator(a[0], a[2], a[1], a[3], q[0] > 0 ? Direction.WEST : Direction.EAST, cw.wall, cw.neonB, floorYs);
+        }
 
         // 物資點：依序分配（一樓與頂層、中間各層平均），每層至少抽到一個
         placeLoot(c, lootCandidates, s.loot, F, hash(s.variant, 5, 5));
@@ -268,17 +269,24 @@ final class CyberBuildings {
         return new int[] { x0, x1, z0, z1 };
     }
 
-    private static void furnish(BuildingCanvas c, Kind kind, int y, int[] r, Colorway cw, long h,
+    /** 房間象限裡的電梯井內部 {x0, x1, z0, z1}（2x2）：外牆一圈後，門那面剛好在十字廳邊上（|x|=3）。 */
+    private static int[] shaft(Geo g, int sx, int back) {
+        int z0 = back == 0 ? g.zm() - 5 : g.zm() + 4;
+        return new int[] { sx > 0 ? 4 : -5, sx > 0 ? 5 : -4, z0, z0 + 1 };
+    }
+
+    private static void furnish(BuildingCanvas c, Kind kind, int y, int[] r, int[] lift, Colorway cw, long h,
                                 List<int[]> loot, int floor) {
         // 以 4 格為間距的格點，每格放一個 2x2 的擺設，中間留 2 寬的通道
         int pieces = 0;
         for (int px = r[0] + 1; px + 1 <= r[1]; px += 4) {
             for (int pz = r[2] + 1; pz + 1 <= r[3]; pz += 4) {
+                if (px + 1 >= lift[0] - 2 && px <= lift[1] + 2 && pz + 1 >= lift[2] - 2 && pz <= lift[3] + 2) continue; // 電梯井外留 1 格走道
                 if (roll(h, px * 31 + pz, 0.22)) continue;
                 piece(c, kind, y, px, pz, cw, hash(h, px, pz));
                 pieces++;
-                if (roll(h, px * 17 + pz, 0.5)) loot.add(new int[] { px - 1, y, pz, floor });
-                else loot.add(new int[] { px, y, pz + 2, floor });
+                int[] at = roll(h, px * 17 + pz, 0.5) ? new int[] { px - 1, y, pz, floor } : new int[] { px, y, pz + 2, floor };
+                if (at[0] < lift[0] - 1 || at[0] > lift[1] + 1 || at[2] < lift[2] - 1 || at[2] > lift[3] + 1) loot.add(at);
             }
         }
     }
@@ -402,9 +410,11 @@ final class CyberBuildings {
                 c.box(5, top + 1, z - 1, 5, top + 3, z - 1, cw.trim);
             }
             case GARDEN -> {
-                c.planter(-6, zm - 5, -2, zm - 3, top + 1, cw.trim, Blocks.COARSE_DIRT, Blocks.AZALEA);
-                c.planter(2, zm + 3, 6, zm + 5, top + 1, cw.trim, Blocks.COARSE_DIRT, Blocks.FLOWERING_AZALEA);
-                c.tallCover(-6, zm + 4, -4, zm + 4, top + 1, cw.cover, cw.coverTop);
+                // 花圃放在沒有電梯井的那兩個象限（有樓梯的，寬 3 才不會壓到樓梯護欄）
+                int m = (s.variant & 1) == 0 ? 1 : -1;
+                c.planter(m > 0 ? 2 : -4, zm - 5, m > 0 ? 4 : -2, zm - 3, top + 1, cw.trim, Blocks.COARSE_DIRT, Blocks.AZALEA);
+                c.planter(m > 0 ? -4 : 2, zm + 3, m > 0 ? -2 : 4, zm + 5, top + 1, cw.trim, Blocks.COARSE_DIRT, Blocks.FLOWERING_AZALEA);
+                c.tallCover(-1, zm + 6, 1, zm + 6, top + 1, cw.cover, cw.coverTop);
             }
         }
         // 冷氣室外機掩體

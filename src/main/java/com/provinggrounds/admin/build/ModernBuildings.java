@@ -167,7 +167,7 @@ final class ModernBuildings {
         c.windowZ(-11, 7, 18, 24, 7, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
         c.windowZ(-11, 13, 17, 23, 13, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
         c.windowZ(-11, 19, 18, 24, 19, Blocks.IRON_BARS);
-        c.elevator(12, 22, 0, 6, 12, 18);
+        c.elevator(11, 22, 12, 23, Direction.WEST, Blocks.GRAY_CONCRETE, Blocks.SEA_LANTERN, 0, 6, 12, 18);
 
         // === 天台：白色 H 停機坪＋四角信號燈＋天線塔與裝甲小屋 ===
         c.parapet(-14, 19, 3, 14, 26, Blocks.DEEPSLATE_BRICK_WALL, true);

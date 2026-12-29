@@ -913,6 +913,12 @@ public class GuideBookScreen extends Screen {
             "放在電梯井旁 2 格內、地板上第 2 格；一顆按鈕就是一層，平台會停到跟那層地板一樣高。",
             "按鈕上的數字是電梯目前所在樓層；亮黃燈＝已經有人叫車。",
             List.of("垂直移動", "機關方塊")));
+        out.add(new ItemEntry("elevator_door", "電梯滑門", "Elevator Door", Category.GEAR,
+            new ItemStack(PGBlocks.ELEVATOR_DOOR_ITEM.get()), 0xFF9CC4D8,
+            "地圖內高樓或建築配置",
+            "放在井道旁邊、跟地板上第 1 格同高，一次放兩格高，左右相連就是同一道門（建議 1～2 格寬，兩側要有實心牆讓門板滑進去）。",
+            "平台停在這一層才會開，過幾秒自動關；關門後再按一次呼叫按鈕就會再開。被關在井道裡時，從內側對著門按互動鍵可以開門。",
+            List.of("機關方塊", "擋子彈")));
         out.add(new ItemEntry("stats_board", "數據看板", "Stats Board", Category.GEAR,
             new ItemStack(PGBlocks.STATS_BOARD_ITEM.get()), 0xFFE8D060,
             "大廳展示（管理員放置）",
