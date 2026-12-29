@@ -20,7 +20,11 @@ public record MapMarkersPacket(List<Marker> markers) {
         /** 緋櫻古城鐘樓（第 25 批）：未敲、已敲響（損壞）。所有玩家都看得到。 */
         BELL = 8, BELL_RUNG = 9,
         /** 山吹城機關（第 27 批）：通行中、關閉中。所有玩家都看得到。 */
-        GATE_OPEN = 10, GATE_CLOSED = 11;
+        GATE_OPEN = 10, GATE_CLOSED = 11,
+        /** 鐵灣港城（第 29 批）：碼頭、貨輪進港或停靠中的碼頭、卸到碼頭的物資貨櫃。所有玩家都看得到。 */
+        PORT = 12, PORT_BUSY = 13, CARGO = 14,
+        /** 萬象大陸偵查氣球站（第 29 批）：可用、升空或冷卻中。所有玩家都看得到。 */
+        BALLOON_READY = 15, BALLOON_BUSY = 16;
 
     /** color：隊伍顏色（RGB）；yaw：面向（度）；age：敵人標記距離最後看到幾 tick。 */
     public record Marker(byte kind, float x, float z, float yaw, int color, String name, int age) {}

@@ -124,7 +124,11 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
     protected void setItems(NonNullList<ItemStack> list) { items = list; }
 
     @Override
-    protected Component getDefaultName() { return getBlockState().getBlock().getName(); }
+    protected Component getDefaultName() {
+        BlockState st = getBlockState();
+        if (st.hasProperty(AirdropCrateBlock.CARGO) && st.getValue(AirdropCrateBlock.CARGO)) return Component.translatable("block.provinggrounds.cargo_supply");
+        return st.getBlock().getName();
+    }
 
     @Override
     protected AbstractContainerMenu createMenu(int id, Inventory inv) {

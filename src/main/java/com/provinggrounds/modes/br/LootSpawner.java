@@ -39,6 +39,8 @@ public class LootSpawner {
     public static final ResourceLocation TABLE_MID     = new ResourceLocation("br", "crates/mid");
     public static final ResourceLocation TABLE_HIGH    = new ResourceLocation("br", "crates/high");
     public static final ResourceLocation TABLE_AIRDROP = new ResourceLocation("br", "crates/airdrop");
+    /** 鐵灣港城貨輪的物資貨櫃（第 29 批）：高階箱的內容，抽的次數較多。 */
+    public static final ResourceLocation TABLE_CARGO   = new ResourceLocation("br", "crates/cargo");
 
     private final ServerLevel level;
     private final MapRegistry.BRMap map;

@@ -1,6 +1,16 @@
 {
   "variants": {
-    "open=false": { "model": "provinggrounds:block/crate_airdrop" },
-    "open=true": { "model": "provinggrounds:block/crate_airdrop" }
+    "cargo=false,open=false": {
+      "model": "provinggrounds:block/crate_airdrop"
+    },
+    "cargo=false,open=true": {
+      "model": "provinggrounds:block/crate_airdrop"
+    },
+    "cargo=true,open=false": {
+      "model": "provinggrounds:block/crate_cargo"
+    },
+    "cargo=true,open=true": {
+      "model": "provinggrounds:block/crate_cargo"
+    }
   }
 }

@@ -187,6 +187,7 @@ public final class ClientInteract {
         if (b instanceof com.provinggrounds.block.ElevatorButtonBlock) return "呼叫電梯";
         if (b instanceof AltarBlock) return "復活";
         if (b instanceof com.provinggrounds.block.MechanismConsoleBlock) return "操作機關";
+        if (b instanceof com.provinggrounds.block.BalloonStationBlock) return "啟動偵查氣球";
         if (b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock) return "開關";
         if (b instanceof ButtonBlock || b instanceof LeverBlock) return "使用";
         if (b instanceof TombstoneBlock || b instanceof CrateBlock || b instanceof com.provinggrounds.block.AirdropPartBlock || b instanceof ChestBlock || b instanceof BarrelBlock

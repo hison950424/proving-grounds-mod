@@ -181,6 +181,20 @@ public final class MapRender {
                         g.drawString(font, t, sx - font.width(t) / 2, sz + 6, open ? 0xFF80F080 : 0xFFFF7060, true);
                     }
                 }
+                case MapMarkersPacket.CARGO -> cargoIcon(g, sx, sz);
+                case MapMarkersPacket.PORT, MapMarkersPacket.PORT_BUSY -> {
+                    boolean busy = m.kind() == MapMarkersPacket.PORT_BUSY;
+                    shipIcon(g, sx, sz, busy && (now / 400) % 2 == 0 ? 0xFFFFD040 : 0xFF50C8F0);
+                    if (names) g.drawString(font, m.name(), sx - font.width(m.name()) / 2, sz + 7, busy ? 0xFFFFE070 : 0xFF90DCF8, true);
+                }
+                case MapMarkersPacket.BALLOON_READY, MapMarkersPacket.BALLOON_BUSY -> {
+                    boolean ready = m.kind() == MapMarkersPacket.BALLOON_READY;
+                    balloonIcon(g, sx, sz, ready ? 0xFFFF8030 : 0xFF8A8A8A);
+                    if (names) {
+                        String t = ready ? "氣球站" : "氣球站（使用／冷卻中）";
+                        g.drawString(font, t, sx - font.width(t) / 2, sz + 7, ready ? 0xFFFFB070 : 0xFFB0B0B0, true);
+                    }
+                }
                 case MapMarkersPacket.AIRDROP_FALLING -> { if ((now / 300) % 2 == 0) airdropBox(g, sx, sz); }
                 case MapMarkersPacket.ENEMY -> {
                     float alpha = 1f - Math.min(1f, m.age() / 60f) * 0.7f;
@@ -379,6 +393,32 @@ public final class MapRender {
             for (int i = -4; i <= 4; i += 2) g.fill(x + i, z - 2, x + i + 1, z + 4, c);
             g.fill(x - 4, z, x + 5, z + 1, c);
         }
+    }
+
+    /** 物資貨櫃：橘色小長方形。 */
+    private static void cargoIcon(GuiGraphics g, int x, int z) {
+        g.fill(x - 3, z - 2, x + 4, z + 3, 0xFF000000);
+        g.fill(x - 2, z - 1, x + 3, z + 2, 0xFFFF9020);
+        g.fill(x, z - 1, x + 1, z + 2, 0xFFB05808);
+    }
+
+    private static void shipIcon(GuiGraphics g, int x, int z, int c) {
+        g.fill(x - 6, z, x + 7, z + 2, 0xFF000000);   // 甲板
+        g.fill(x - 5, z + 1, x + 6, z + 5, 0xFF000000);
+        g.fill(x - 4, z - 5, x + 1, z + 1, 0xFF000000); // 船艛
+        g.fill(x - 5, z + 1, x + 6, z + 2, c);
+        g.fill(x - 4, z + 2, x + 5, z + 4, c);
+        g.fill(x - 3, z - 4, x, z + 1, c);
+        g.fill(x + 2, z - 1, x + 5, z + 1, c);
+    }
+
+    private static void balloonIcon(GuiGraphics g, int x, int z, int c) {
+        g.fill(x - 2, z - 6, x + 3, z + 2, 0xFF000000);
+        g.fill(x - 4, z - 5, x + 5, z, 0xFF000000);
+        g.fill(x - 1, z - 5, x + 2, z + 1, c);
+        g.fill(x - 3, z - 4, x + 4, z - 1, c);
+        g.fill(x - 1, z + 2, x + 2, z + 5, 0xFF000000);
+        g.fill(x, z + 3, x + 1, z + 4, 0xFFE0C080);
     }
 
     private static void bellIcon(GuiGraphics g, int x, int z, boolean rung) {

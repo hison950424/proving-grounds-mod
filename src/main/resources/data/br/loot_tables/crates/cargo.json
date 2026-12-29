@@ -1,0 +1,43 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": {
+        "min": 5,
+        "max": 9
+      },
+      "entries": [
+        {
+          "type": "minecraft:loot_table",
+          "name": "br:pools/guns_high",
+          "weight": 35
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "br:pools/ammo_high",
+          "weight": 10
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "br:pools/med_high",
+          "weight": 15
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "br:pools/battery_high",
+          "weight": 20
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "br:pools/attach_high",
+          "weight": 12
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "br:pools/other_high",
+          "weight": 10
+        }
+      ]
+    }
+  ]
+}

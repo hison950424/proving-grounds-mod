@@ -18,6 +18,8 @@ class MapFeaturesTest {
             1.5, 1, 200, 100, 300, 40, 6,
             3, 8,
             30, 60, 0.5,
+            31, 151, 32, 46, 3, true,
+            6, 11, 121, 12, 61.0, 91,
             0.65, wasteland, 0.75,
             60, 30, 10,
             hot, 72, 1.35, 3.0);
@@ -55,6 +57,14 @@ class MapFeaturesTest {
     void castleListsMechanismNumbers() {
         String s = all(MapFeatures.describe(facts("山吹城", MapHazards.Kind.CASTLE, true, false, 2)));
         assertTrue(s.contains("機關城") && s.contains("30 秒後自動打開") && s.contains("冷卻 60") && s.contains("50%"), s);
+    }
+
+    @Test
+    void harborAndBalloonListNumbers() {
+        String s = all(MapFeatures.describe(facts("鐵灣港城", MapHazards.Kind.CARGO, true, false, 0)));
+        for (String t : new String[] { "貨輪靠港", "約 31 秒", "航行 32 秒", "3 個高階", "停 46 秒", "隔 151 秒" }) assertTrue(s.contains(t), t + "\n" + s);
+        s = all(MapFeatures.describe(facts("萬象大陸", MapHazards.Kind.BALLOON, true, false, 0)));
+        for (String t : new String[] { "6 座偵查氣球站", "上升 11 秒", "12 秒內", "半徑 121 格", "61 點耐久", "冷卻 91 秒" }) assertTrue(s.contains(t), t + "\n" + s);
     }
 
     @Test

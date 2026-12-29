@@ -311,6 +311,7 @@ public final class ClientForgeEvents {
         com.provinggrounds.client.ArenaCampPreview.clear();
         com.provinggrounds.core.WallClimb.clearClient();
         ClientLift.clear();
+        com.provinggrounds.client.ClientCargoShip.clear();
         com.provinggrounds.core.DiveLock.clearClient();
         com.provinggrounds.special.client.ClientSpecial.clear();
         FORCED_CRAWL.clear();

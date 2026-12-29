@@ -31,6 +31,8 @@ public final class MapFeatures {
         int blizzardDuration, int blizzardWarning,
         int bellCount, int bellGlowSeconds,
         int castleCloseSeconds, int castleCooldownSeconds, double castleClosedChance,
+        int cargoFirst, int cargoInterval, int cargoSail, int cargoStay, int cargoContainers, boolean cargoPort,
+        int balloonStations, int balloonRise, int balloonRange, int balloonExpose, double balloonHealth, int balloonCooldown,
         double spawnChance, boolean wasteland, double wastelandMultiplier,
         int weightLow, int weightMid, int weightHigh,
         int hotCount, double hotRadius, double hotSpawnMultiplier, double hotHighMultiplier) {}
@@ -50,6 +52,9 @@ public final class MapFeatures {
             c.hazardBlizzardIntervalMin.get(), c.hazardBlizzardIntervalMax.get(), c.hazardBlizzardDuration.get(), c.hazardBlizzardWarning.get(),
             c.hazardBellCount.get(), c.hazardBellGlowSeconds.get(),
             c.castleCloseSeconds.get(), c.castleCooldownSeconds.get(), c.castleClosedChance.get(),
+            c.cargoFirstDelay.get(), c.cargoIntervalSeconds.get(), c.cargoSailSeconds.get(), c.cargoStaySeconds.get(), c.cargoContainers.get(),
+            com.provinggrounds.modes.br.CargoShip.available(map),
+            c.balloonStations.get(), c.balloonRiseSeconds.get(), c.balloonRange.get(), c.balloonExposeSeconds.get(), c.balloonHealth.get(), c.balloonCooldownSeconds.get(),
             c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(),
             c.lootWeightLow.get(), c.lootWeightMid.get(), c.lootWeightHigh.get(),
             hot.size(), hot.isEmpty() ? 0 : hot.get(0).r(), c.hotSpawnMultiplier.get(), c.hotHighWeightMultiplier.get()));
@@ -79,6 +84,8 @@ public final class MapFeatures {
             case BLIZZARD -> "暴風雪";
             case BELL -> "鐘樓";
             case CASTLE -> "機關城";
+            case CARGO -> "貨輪靠港";
+            case BALLOON -> "偵查氣球";
             default -> "環境機制";
         };
         if (!f.hazardsOn()) return new Item(title, "這張地圖原本有「" + title + "」機制，但目前伺服器已關閉地圖機制。");
@@ -109,6 +116,16 @@ public final class MapFeatures {
                 + f.castleCloseSeconds() + " 秒後自動打開，再冷卻 " + f.castleCooldownSeconds()
                 + " 秒才能再關；開場就關著的拉一下就打開。縮圈開始時全部打開，縮圈期間不能關。"
                 + "岩壁與城牆爬不上去；西邊的淺灘永遠能過河，只是比較遠。");
+            case CARGO -> !f.cargoPort()
+                ? new Item(title, "這張地圖原本有貨輪靠港機制，但目前的地形找不到能蓋碼頭的海岸，所以沒有貨輪（管理員重新生成這張地圖就會有）。")
+                : new Item(title, "海岸邊有一座碼頭，大地圖上看得到。第 1 階段開始約 " + f.cargoFirst() + " 秒後貨輪第一次進港，會向全場廣播，航行 " + f.cargoSail()
+                    + " 秒後靠妥，吊臂逐個卸下 " + f.cargoContainers() + " 個高階物資貨櫃（每個約 8 秒），卸完再停 " + f.cargoStay()
+                    + " 秒離港，離港後隔 " + f.cargoInterval() + " 秒再來。停靠時可以上船；離港時船上的人會落水。碼頭在圈外或進入決賽圈後就不再來。");
+            case BALLOON -> f.balloonStations() <= 0
+                ? new Item(title, "這張地圖原本有偵查氣球機制，但目前設定的氣球站數量為 0，所以沒有氣球站。")
+                : new Item(title, "地圖上有 " + f.balloonStations() + " 座偵查氣球站，位置每局不同，大地圖上看得到能不能用。按互動鍵啟動後氣球上升 " + f.balloonRise()
+                    + " 秒，接著 " + f.balloonExpose() + " 秒內，半徑 " + f.balloonRange() + " 格裡的敵人會對你的整隊發光（外框穿牆看得到，不顯示在地圖），被發現的人會收到提示。"
+                    + "氣球所有人都看得到，敵人打掉 " + num(f.balloonHealth()) + " 點耐久就會墜毀並立刻停止偵查；之後該站冷卻 " + f.balloonCooldown() + " 秒。");
             default -> new Item(title, "");
         };
     }

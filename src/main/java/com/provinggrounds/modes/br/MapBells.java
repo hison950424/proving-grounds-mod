@@ -119,7 +119,7 @@ public final class MapBells {
      * 這個位置適不適合蓋：3×3 地面高度差最多 1、地面不是流體且頂面穩固、上方 4 層只有空氣／可取代的植物／樹葉。
      * 回傳平台上方第一層的 Y（鐘樓牆柱底），不合適回 {@link Integer#MIN_VALUE}。
      */
-    private static int flatBase(ServerLevel level, int cx, int cz) {
+    static int flatBase(ServerLevel level, int cx, int cz) {
         int hi = Integer.MIN_VALUE, lo = Integer.MAX_VALUE;
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
             int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx + dx, cz + dz);

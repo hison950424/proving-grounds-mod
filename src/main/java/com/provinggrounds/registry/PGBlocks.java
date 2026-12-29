@@ -153,6 +153,20 @@ public final class PGBlocks {
     public static final RegistryObject<Block> YAMABUKI_FLOWER = castle("yamabuki_flower", () -> new net.minecraft.world.level.block.FlowerBlock(
         () -> net.minecraft.world.effect.MobEffects.SATURATION, 0, BlockBehaviour.Properties.copy(net.minecraft.world.level.block.Blocks.DANDELION).noLootTable()));
 
+    /** 鐵灣港城碼頭與貨輪（第 29 批）：打不壞、炸不壞，可以攀爬。 */
+    public static final java.util.Map<com.provinggrounds.block.PortBlocks.Part, RegistryObject<Block>> PORT = new java.util.EnumMap<>(com.provinggrounds.block.PortBlocks.Part.class);
+    static {
+        for (com.provinggrounds.block.PortBlocks.Part p : com.provinggrounds.block.PortBlocks.Part.values()) {
+            PORT.put(p, castle(p.id, () -> new com.provinggrounds.block.PortBlocks.PortBlock(BlockBehaviour.Properties.of().mapColor(p.color)
+                .strength(-1f, 3600000f).sound(p == com.provinggrounds.block.PortBlocks.Part.CONCRETE ? SoundType.STONE : SoundType.METAL)
+                .noLootTable().lightLevel(s -> p == com.provinggrounds.block.PortBlocks.Part.LAMP ? 14 : 0))));
+        }
+    }
+    /** 萬象大陸偵查氣球站與氣球實體（第 29 批）。 */
+    public static final RegistryObject<Block> BALLOON_STATION = castle("balloon_station", () -> new com.provinggrounds.block.BalloonStationBlock(
+        BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_ORANGE).strength(-1f, 3600000f).sound(SoundType.METAL).noOcclusion().noLootTable()
+            .lightLevel(s -> 6)));
+
     private static RegistryObject<Block> slick(String id, MapColor color, SoundType sound, float hardness) {
         return castle(id, () -> new com.provinggrounds.block.CastleBlocks.SlickBlock(
             BlockBehaviour.Properties.of().mapColor(color).strength(hardness, 3600000f).sound(sound).noLootTable()));
@@ -192,6 +206,10 @@ public final class PGBlocks {
         ENTITIES.register("fire_field", () -> net.minecraft.world.entity.EntityType.Builder
             .<com.provinggrounds.item.FireFieldEntity>of(com.provinggrounds.item.FireFieldEntity::new, net.minecraft.world.entity.MobCategory.MISC)
             .sized(1f, 1f).clientTrackingRange(10).updateInterval(20).fireImmune().build("fire_field"));
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.special.entity.ReconBalloonEntity>> RECON_BALLOON =
+        ENTITIES.register("recon_balloon", () -> net.minecraft.world.entity.EntityType.Builder
+            .<com.provinggrounds.special.entity.ReconBalloonEntity>of(com.provinggrounds.special.entity.ReconBalloonEntity::new, net.minecraft.world.entity.MobCategory.MISC)
+            .sized(2.2f, 3.0f).clientTrackingRange(24).updateInterval(2).fireImmune().noSave().build("recon_balloon"));
     public static final RegistryObject<net.minecraft.world.entity.EntityType<com.provinggrounds.item.SmokeCloudEntity>> SMOKE_CLOUD =
         ENTITIES.register("smoke_cloud", () -> net.minecraft.world.entity.EntityType.Builder
             .<com.provinggrounds.item.SmokeCloudEntity>of(com.provinggrounds.item.SmokeCloudEntity::new, net.minecraft.world.entity.MobCategory.MISC)

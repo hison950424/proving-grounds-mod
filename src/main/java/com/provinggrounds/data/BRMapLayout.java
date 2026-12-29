@@ -658,7 +658,8 @@ public final class BRMapLayout {
     public static Plan rollPlan(Preset base, long seed, int centerX, int centerZ) {
         for (int attempt = 0; attempt < 40; attempt++) {
             Plan plan = buildPlan(base.withSeed(seed + attempt * 0x9E3779B97F4A7C15L), centerX, centerZ);
-            if (isComplete(plan) && altarsSpaced(plan)) return plan;
+            if (isComplete(plan) && altarsSpaced(plan)
+                && (plan.preset.theme() != Theme.HARBOR || !HarborPort.sites(plan).isEmpty())) return plan; // 鐵灣港城要有貨輪能靠的碼頭
         }
         return buildPlan(base, centerX, centerZ);
     }

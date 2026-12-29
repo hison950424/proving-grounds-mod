@@ -154,6 +154,7 @@ final class AiBrain {
         this.peek = new AiCornerPeek(this);
         this.movement = new AiMovementTacticsEvaluator(this);
         this.gadgets = new AiGadgets(this);
+        this.balloon = new AiBalloon(this);
         this.arena = new AiArena(this);
         this.orders = new AiOrders(this);
         this.nav.bindMovement(movement);
@@ -305,8 +306,8 @@ final class AiBrain {
         brOnly(this::doSoloRun), this::doCombat, brOnly(this::doBreachEscape), brOnly(this::doBreachRescue), this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
         arenaOnly(this::goalOrders), arenaOnly(this::goalObjective), brOnly(this::goalZone), brOnly(this::goalSoloCards), brOnly(this::goalRegroup), brOnly(this::goalGuerrilla),
-        this::goalHearing, this::goalThirdParty,
-        brOnly(this::goalCards), this::goalGuard, brOnly(this::goalMedic), brOnly(this::goalIntent), this::goalFinishDowned, brOnly(this::goalLoot), this::goalSupport,
+        this::goalHearing, this::goalThirdParty, brOnly(this::goalShootBalloon),
+        brOnly(this::goalCards), this::goalGuard, brOnly(this::goalMedic), brOnly(this::goalIntent), this::goalFinishDowned, brOnly(this::goalUseBalloon), brOnly(this::goalLoot), this::goalSupport,
         arenaOnly(this::goalRoam), brOnly(this::goalHighGround), brOnly(this::goalPatrol));
     @Nullable private BooleanSupplier tactic, goal;
     private long tacticTick, goalTick, tacticStart, goalStart;
@@ -332,6 +333,8 @@ final class AiBrain {
     final AiCornerPeek peek;
     final AiMovementTacticsEvaluator movement;
     final AiGadgets gadgets;
+    /** 萬象大陸的偵查氣球（第 29 批）。 */
+    final AiBalloon balloon;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
@@ -1384,6 +1387,22 @@ final class AiBrain {
     /** 沒有站著的威脅時，順手補掉看得到、附近安全的倒地敵人（規則在 AiPro.tickDowned；排在搜刮之前、交戰之後）。 */
     private boolean goalFinishDowned() {
         return pro.tickFinish();
+    }
+
+    /** 萬象大陸：打下看得到的敵方偵查氣球。 */
+    private boolean goalShootBalloon() {
+        if (rushing() || !balloon.tickShoot()) return false;
+        loot.interrupt();
+        state = "射擊偵查氣球";
+        return true;
+    }
+
+    /** 萬象大陸：有槍有護甲時順路啟動附近的偵查氣球站。 */
+    private boolean goalUseBalloon() {
+        if (rushing() || !balloon.tickUse()) return false;
+        loot.interrupt();
+        state = "啟動偵查氣球";
+        return true;
     }
 
     private boolean goalLoot() {

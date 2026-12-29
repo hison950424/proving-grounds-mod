@@ -873,6 +873,16 @@ public class PGCommand {
                 }
                 ok(ctx.getSource(), "已投下一個空投。", true);
                 return 1;
+            }))
+            .then(Commands.literal("ship").executes(ctx -> {
+                // 測試用：鐵灣港城的貨輪立刻進港（不看時間與縮圈）
+                String error = com.provinggrounds.modes.br.CargoShip.force();
+                if (error != null) {
+                    fail(ctx.getSource(), error);
+                    return 0;
+                }
+                ok(ctx.getSource(), "貨輪開始進港。", true);
+                return 1;
             }));
     }
 

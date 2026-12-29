@@ -1,0 +1,148 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "s": "provinggrounds:block/port_concrete",
+    "p": "provinggrounds:block/balloon_station_busy",
+    "e": "provinggrounds:block/recon_balloon",
+    "b": "provinggrounds:block/recon_balloon_basket",
+    "particle": "provinggrounds:block/port_concrete"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        4,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#s",
+          "uv": [
+            1.0,
+            6.0,
+            15.0,
+            10.0
+          ]
+        },
+        "south": {
+          "texture": "#s",
+          "uv": [
+            1.0,
+            6.0,
+            15.0,
+            10.0
+          ]
+        },
+        "east": {
+          "texture": "#s",
+          "uv": [
+            1.0,
+            6.0,
+            15.0,
+            10.0
+          ]
+        },
+        "west": {
+          "texture": "#s",
+          "uv": [
+            1.0,
+            6.0,
+            15.0,
+            10.0
+          ]
+        },
+        "up": {
+          "texture": "#s",
+          "uv": [
+            1.0,
+            1.0,
+            15.0,
+            15.0
+          ]
+        },
+        "down": {
+          "texture": "#s",
+          "uv": [
+            1.0,
+            1.0,
+            15.0,
+            15.0
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        3,
+        4,
+        3
+      ],
+      "to": [
+        13,
+        12,
+        13
+      ],
+      "faces": {
+        "north": {
+          "texture": "#p",
+          "uv": [
+            3.0,
+            4.0,
+            13.0,
+            12.0
+          ]
+        },
+        "south": {
+          "texture": "#p",
+          "uv": [
+            3.0,
+            4.0,
+            13.0,
+            12.0
+          ]
+        },
+        "east": {
+          "texture": "#p",
+          "uv": [
+            3.0,
+            4.0,
+            13.0,
+            12.0
+          ]
+        },
+        "west": {
+          "texture": "#p",
+          "uv": [
+            3.0,
+            4.0,
+            13.0,
+            12.0
+          ]
+        },
+        "up": {
+          "texture": "#p",
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ]
+        },
+        "down": {
+          "texture": "#p",
+          "uv": [
+            3.0,
+            3.0,
+            13.0,
+            13.0
+          ]
+        }
+      }
+    }
+  ]
+}

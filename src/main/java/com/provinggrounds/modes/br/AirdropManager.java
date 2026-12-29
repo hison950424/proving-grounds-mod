@@ -66,6 +66,8 @@ public class AirdropManager {
     @Nullable private Drop falling;
     /** 落地空投箱 → 煙霧持續到的時間。 */
     private final java.util.Map<BlockPos, Long> smoke = new java.util.HashMap<>();
+    /** 鐵灣港城貨輪卸下的物資貨櫃（空投箱方塊的另一種外觀，第 29 批）。 */
+    private final java.util.Set<BlockPos> cargo = new java.util.HashSet<>();
     /** 信號槍召喚的空投（不計入每場空投上限，可以和一般空投同時掉）。 */
     private final List<Drop> flares = new ArrayList<>();
 
@@ -106,17 +108,17 @@ public class AirdropManager {
     public boolean isFalling() { return falling != null; }
 
     /** 地圖標記用：已落地的空投箱位置（falling = false）與正在掉的空投落點（falling = true）。 */
-    public record MapPoint(int x, int z, boolean falling) {}
+    public record MapPoint(int x, int z, boolean falling, boolean cargo) {}
 
     public List<MapPoint> mapPoints() {
         List<MapPoint> list = new ArrayList<>();
         for (BlockPos pos : AirdropLedger.get(level.getServer()).entries()) {
             if (falling != null && pos.equals(falling.target)) continue;
             if (flares.stream().anyMatch(f -> pos.equals(f.target))) continue;
-            list.add(new MapPoint(pos.getX(), pos.getZ(), false));
+            list.add(new MapPoint(pos.getX(), pos.getZ(), false, cargo.contains(pos)));
         }
-        if (falling != null) list.add(new MapPoint(falling.x, falling.z, true));
-        for (Drop f : flares) list.add(new MapPoint(f.x, f.z, true));
+        if (falling != null) list.add(new MapPoint(falling.x, falling.z, true, false));
+        for (Drop f : flares) list.add(new MapPoint(f.x, f.z, true, false));
         return list;
     }
 
@@ -300,7 +302,7 @@ public class AirdropManager {
         ledger.remove(d.target);
         ledger.add(pos);
 
-        placeCrate(pos);
+        placeCrate(pos, false);
         if (level.getBlockEntity(pos) instanceof CrateBlockEntity crate) {
             if (d.fakeOwner != null) crate.makeFake(d.fakeOwner);
             else crate.setLootTable(LootSpawner.TABLE_AIRDROP, random.nextLong());
@@ -389,7 +391,7 @@ public class AirdropManager {
 
         @Override public boolean bad(int x, int groundY, int z) {
             net.minecraft.world.level.block.state.BlockState below = level.getBlockState(new BlockPos(x, groundY - 1, z));
-            return !below.getFluidState().isEmpty() || isAirdropBlock(below) || below.is(PGBlocks.GORGE_BRIDGE_DECK.get()); // 山吹城的橋面會收起來
+            return !below.getFluidState().isEmpty() || isAirdropBlock(below) || CargoShip.isPort(below) || below.is(PGBlocks.GORGE_BRIDGE_DECK.get()); // 山吹城的橋面會收起來
         }
 
         @Override public boolean free(int x, int y, int z) { return level.getBlockState(new BlockPos(x, y, z)).canBeReplaced(); }
@@ -407,13 +409,39 @@ public class AirdropManager {
     }
 
     /** 放下空投箱：先填 26 格填充方塊（只填可取代的格子），最後放中心。 */
-    private void placeCrate(BlockPos center) {
+    private void placeCrate(BlockPos center, boolean isCargo) {
         net.minecraft.world.level.block.state.BlockState part = PGBlocks.AIRDROP_PART.get().defaultBlockState();
         for (BlockPos q : cube(center)) {
             if (q.equals(center)) continue;
             if (level.getBlockState(q).canBeReplaced()) level.setBlock(q.immutable(), part, Block.UPDATE_ALL);
         }
-        level.setBlock(center, PGBlocks.CRATE_AIRDROP.get().defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(center, PGBlocks.CRATE_AIRDROP.get().defaultBlockState()
+            .setValue(com.provinggrounds.block.AirdropCrateBlock.CARGO, isCargo), Block.UPDATE_ALL);
+    }
+
+    /** 貨輪吊臂放下一個物資貨櫃（第 29 批）：開箱、AI 爭奪、爆炸搬移、清理都跟空投一樣，只有外觀與戰利品表不同。 */
+    public void placeCargo(BlockPos center) {
+        AirdropLedger.get(level.getServer()).add(center);
+        cargo.add(center.immutable());
+        placeCrate(center, true);
+        if (level.getBlockEntity(center) instanceof CrateBlockEntity crate) crate.setLootTable(LootSpawner.TABLE_CARGO, random.nextLong());
+        smoke.put(center.immutable(), level.getGameTime() + 1200);
+    }
+
+    /** 收走之前卸下的所有物資貨櫃（下一趟貨輪要用同一批卸貨位置）。 */
+    public void removeCargo() {
+        AirdropLedger ledger = AirdropLedger.get(level.getServer());
+        for (BlockPos pos : cargo) {
+            level.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
+            if (level.getBlockState(pos).is(PGBlocks.CRATE_AIRDROP.get())) {
+                if (level.getBlockEntity(pos) instanceof CrateBlockEntity crate) crate.wipe();
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            }
+            removeOrphanParts(level, pos);
+            ledger.remove(pos);
+            smoke.remove(pos);
+        }
+        cargo.clear();
     }
 
     /** 清掉中心周圍殘留的填充方塊（中心已經不在時）。 */
@@ -442,11 +470,13 @@ public class AirdropManager {
         CompoundTag data = level.getBlockEntity(pos) instanceof CrateBlockEntity be ? be.saveWithoutMetadata() : null;
         AirdropLedger ledger = AirdropLedger.get(level.getServer());
         ledger.remove(pos);
+        boolean isCargo = cargo.remove(pos);
         smoke.remove(pos);
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL); // CrateBlock.onRemove 會清空舊的，資料已先存起來
         if (h <= level.getMinBuildHeight() || data == null) return null; // 掉進虛空
         BlockPos np = spotFor(tx, tz);
-        placeCrate(np);
+        placeCrate(np, isCargo);
+        if (isCargo) cargo.add(np);
         if (level.getBlockEntity(np) instanceof CrateBlockEntity nb) { nb.load(data); nb.setChanged(); }
         ledger.add(np);
         smoke.put(np, level.getGameTime() + 1200);

@@ -507,6 +507,8 @@ public class BattleRoyaleMode {
             return dx * dx + dz * dz <= mr * mr;
         });
         com.provinggrounds.modes.br.CastleMechanisms.begin(level, m); // 山吹城機關（要在方塊紀錄開始之後，結束與當機才會還原）
+        com.provinggrounds.modes.br.CargoShip.begin(level, m); // 鐵灣港城碼頭與貨輪、萬象大陸氣球站：同樣靠方塊紀錄還原
+        com.provinggrounds.modes.br.ReconBalloons.begin(level, m);
         airdrops = new AirdropManager(level);
         loot = new LootSpawner(level, m, LootSpawner.Mode.SPAWN);
         planPlane();
@@ -622,6 +624,8 @@ public class BattleRoyaleMode {
         }
 
         if (phase == Phase.PLANE || phase == Phase.ACTIVE) com.provinggrounds.modes.br.CastleMechanisms.tick(circle != null && circle.isShrinking());
+        if (phase != Phase.IDLE && phase != Phase.ENDING && airdrops != null) com.provinggrounds.modes.br.CargoShip.tick(phase == Phase.ACTIVE ? circle : null, airdrops);
+        if (phase == Phase.PLANE || phase == Phase.ACTIVE) com.provinggrounds.modes.br.ReconBalloons.tick();
         int syncEvery = (phase == Phase.ACTIVE && circle != null && circle.isShrinking()) ? 2 : 5;
         if (phase != Phase.IDLE && tickCount % syncEvery == 0) syncClients(server);
         if (phase != Phase.IDLE && tickCount % 20 == 3) syncBoard(server); // 戰績面板（計畫書 6 B1）
@@ -2629,6 +2633,8 @@ public class BattleRoyaleMode {
         }
         com.provinggrounds.core.MapDeathMarks.clear(); // 正常結束與強制停止都會走到這裡
         com.provinggrounds.modes.br.CastleMechanisms.stop();
+        com.provinggrounds.modes.br.CargoShip.stop();
+        com.provinggrounds.modes.br.ReconBalloons.stop();
         com.provinggrounds.lift.Lifts.endMatch();
         com.provinggrounds.modes.br.MapHazards.stop(running); // 還原天氣設定並清掉地圖危害狀態
         phase = Phase.IDLE;
@@ -2940,7 +2946,7 @@ public class BattleRoyaleMode {
         List<MapMarkersPacket.Marker> drops = new ArrayList<>();
         if (airdrops != null) {
             for (AirdropManager.MapPoint d : airdrops.mapPoints()) {
-                drops.add(new MapMarkersPacket.Marker(d.falling() ? MapMarkersPacket.AIRDROP_FALLING : MapMarkersPacket.AIRDROP,
+                drops.add(new MapMarkersPacket.Marker(d.cargo() ? MapMarkersPacket.CARGO : d.falling() ? MapMarkersPacket.AIRDROP_FALLING : MapMarkersPacket.AIRDROP,
                     d.x() + 0.5f, d.z() + 0.5f, 0, 0xFFD040, "", 0));
             }
         }
@@ -2959,6 +2965,14 @@ public class BattleRoyaleMode {
         for (com.provinggrounds.modes.br.CastleMechanisms.Point c : com.provinggrounds.modes.br.CastleMechanisms.mapPoints()) {
             drops.add(new MapMarkersPacket.Marker(c.open() ? MapMarkersPacket.GATE_OPEN : MapMarkersPacket.GATE_CLOSED,
                 c.x() + 0.5f, c.z() + 0.5f, 0, 0x60D060, c.name(), 0));
+        }
+        // 鐵灣港城碼頭與貨輪、萬象大陸氣球站（第 29 批）：全體標記
+        com.provinggrounds.modes.br.CargoShip.Point port = com.provinggrounds.modes.br.CargoShip.mapPoint();
+        if (port != null) drops.add(new MapMarkersPacket.Marker(port.busy() ? MapMarkersPacket.PORT_BUSY : MapMarkersPacket.PORT,
+            port.x() + 0.5f, port.z() + 0.5f, 0, 0x50C8F0, port.name(), 0));
+        for (com.provinggrounds.modes.br.ReconBalloons.Point b : com.provinggrounds.modes.br.ReconBalloons.mapPoints()) {
+            drops.add(new MapMarkersPacket.Marker(b.ready() ? MapMarkersPacket.BALLOON_READY : MapMarkersPacket.BALLOON_BUSY,
+                b.x() + 0.5f, b.z() + 0.5f, 0, 0xFF8030, "", 0));
         }
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             List<MapMarkersPacket.Marker> list = new ArrayList<>(drops);

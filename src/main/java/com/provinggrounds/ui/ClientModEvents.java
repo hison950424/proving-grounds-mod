@@ -72,6 +72,7 @@ public final class ClientModEvents {
         event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.ROPE_LADDER_PROJECTILE.get(), net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.GRENADE_ENTITY.get(), GrenadeRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.SMOKE_CLOUD.get(), SmokeCloudRenderer::new);
+        event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.RECON_BALLOON.get(), ReconBalloonRenderer::new);
         event.registerEntityRenderer(com.provinggrounds.registry.PGBlocks.FIRE_FIELD.get(), FireFieldRenderer::new);
     }
 
@@ -120,6 +121,7 @@ public final class ClientModEvents {
     public static void onRegisterModels(net.minecraftforge.client.event.ModelEvent.RegisterAdditional event) {
         event.register(LiftRenderer.PLATFORM);
         event.register(LiftRenderer.PANEL);
+        event.register(ReconBalloonRenderer.MODEL);
         event.register(ParachuteRenderer.FP_MODEL);
     }
 

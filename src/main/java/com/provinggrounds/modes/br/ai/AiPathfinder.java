@@ -339,7 +339,7 @@ final class AiPathfinder {
                         cost += 3;
                     }
                     move = Move.CLIMB;
-                    cost += 5;
+                    cost += level.getFluidState(n.pos).is(FluidTags.WATER) ? 40 : 5; // 人在水裡抓不到牆緣，幾乎翻不上去：附近有斜坡或爬梯就走那邊
                 } else {
                     continue;
                 }
@@ -504,7 +504,8 @@ final class AiPathfinder {
             return posture == null ? NONE : new Cell(f, posture, true);
         }
         if (isStair(under)) return NONE; // 樓梯正上方由樓梯那一格代表
-        VoxelShape shape = openable(here) || (breakGlass && breakable(level, p)) ? null : AiPathfinder.shape(here, level, p);
+        boolean wetLadder = here.is(BlockTags.CLIMBABLE) && here.getFluidState().is(FluidTags.WATER); // 泡在水裡的爬梯只有薄薄一片，游得進去（碼頭邊爬回岸上用）
+        VoxelShape shape = wetLadder || openable(here) || (breakGlass && breakable(level, p)) ? null : AiPathfinder.shape(here, level, p);
         double f;
         if (shape != null && !shape.isEmpty()) {
             double top = shape.bounds().maxY;

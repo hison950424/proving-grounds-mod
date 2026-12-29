@@ -154,6 +154,9 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue hazardBellCount, hazardBellGlowSeconds;
     public final ForgeConfigSpec.IntValue castleCloseSeconds, castleCooldownSeconds;
     public final ForgeConfigSpec.DoubleValue castleClosedChance;
+    public final ForgeConfigSpec.IntValue cargoFirstDelay, cargoIntervalSeconds, cargoSailSeconds, cargoStaySeconds, cargoContainers;
+    public final ForgeConfigSpec.IntValue balloonStations, balloonRiseSeconds, balloonHeight, balloonRange, balloonExposeSeconds, balloonCooldownSeconds;
+    public final ForgeConfigSpec.DoubleValue balloonHealth;
 
     // BR 復活牌 / 祭壇
     public final ForgeConfigSpec.IntValue brCardGroundSeconds;
@@ -493,6 +496,30 @@ public class PGConfig {
             .defineInRange("castle_cooldown_seconds_v1", 60, 0, 600);
         castleClosedChance = builder.comment("山吹城機關：每局開場每座機關是關閉狀態的機率（0＝全開、1＝全關；開場關閉的拉一下就打開）")
             .defineInRange("castle_start_closed_chance_v1", 0.5, 0.0, 1.0);
+        cargoFirstDelay = builder.comment("鐵灣港城貨輪：進入第一階段後幾秒第一次進港（碼頭不在下一圈內、縮圈前來不及卸貨時會自動提早）")
+            .defineInRange("cargo_first_delay_seconds_v1", 30, 0, 3600);
+        cargoIntervalSeconds = builder.comment("鐵灣港城貨輪：離港後幾秒再來下一趟（碼頭在圈外或決賽圈就不再來）")
+            .defineInRange("cargo_interval_seconds_v1", 150, 10, 3600);
+        cargoSailSeconds = builder.comment("鐵灣港城貨輪：進港（從廣播到靠妥）與離港各航行幾秒")
+            .defineInRange("cargo_sail_seconds_v1", 30, 10, 120);
+        cargoStaySeconds = builder.comment("鐵灣港城貨輪：卸完貨後停靠幾秒才離港（離港前 10 秒會廣播）")
+            .defineInRange("cargo_stay_seconds_v1", 45, 10, 600);
+        cargoContainers = builder.comment("鐵灣港城貨輪：每趟卸下幾個物資貨櫃（每個約 8 秒；內容是戰利品表 br:crates/cargo＝高階箱的內容抽 5～9 次）")
+            .defineInRange("cargo_containers_v1", 3, 1, 4);
+        balloonStations = builder.comment("萬象大陸偵查氣球：開局放幾座氣球站（位置每局隨機，對局結束還原；0＝不放）")
+            .defineInRange("balloon_station_count_v1", 6, 0, 12);
+        balloonRiseSeconds = builder.comment("萬象大陸偵查氣球：啟動後幾秒升到頂、開始偵查")
+            .defineInRange("balloon_rise_seconds_v1", 10, 1, 60);
+        balloonHeight = builder.comment("萬象大陸偵查氣球：升到站台上方幾格")
+            .defineInRange("balloon_height_v1", 30, 5, 80);
+        balloonRange = builder.comment("萬象大陸偵查氣球：偵查半徑（格，以站台為中心的水平距離）")
+            .defineInRange("balloon_range_v1", 120, 10, 1000);
+        balloonExposeSeconds = builder.comment("萬象大陸偵查氣球：到頂後偵查幾秒（範圍內的敵人對啟動者整隊發光，氣球被打下就立刻停止）")
+            .defineInRange("balloon_expose_seconds_v1", 10, 1, 120);
+        balloonHealth = builder.comment("萬象大陸偵查氣球：耐久（被打掉這麼多傷害就墜毀）")
+            .defineInRange("balloon_health_v1", 60.0, 1.0, 1000.0);
+        balloonCooldownSeconds = builder.comment("萬象大陸偵查氣球：氣球結束或被打下後，該站幾秒後才能再用")
+            .defineInRange("balloon_cooldown_seconds_v1", 90, 0, 1800);
         builder.pop();
 
         builder.push("downed");

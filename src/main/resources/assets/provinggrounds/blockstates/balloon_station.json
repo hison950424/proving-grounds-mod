@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "ready=true": {
+      "model": "provinggrounds:block/balloon_station_ready"
+    },
+    "ready=false": {
+      "model": "provinggrounds:block/balloon_station_busy"
+    }
+  }
+}

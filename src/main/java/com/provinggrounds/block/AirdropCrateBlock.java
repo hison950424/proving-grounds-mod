@@ -13,8 +13,19 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class AirdropCrateBlock extends CrateBlock {
 
+    /** 鐵灣港城貨輪的物資貨櫃外觀（第 29 批）。 */
+    public static final net.minecraft.world.level.block.state.properties.BooleanProperty CARGO =
+        net.minecraft.world.level.block.state.properties.BooleanProperty.create("cargo");
+
     public AirdropCrateBlock(Properties props) {
         super(props);
+        registerDefaultState(defaultBlockState().setValue(CARGO, false));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<net.minecraft.world.level.block.Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(CARGO);
     }
 
     @Override
