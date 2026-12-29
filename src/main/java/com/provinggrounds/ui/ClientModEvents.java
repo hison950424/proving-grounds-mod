@@ -35,14 +35,6 @@ public final class ClientModEvents {
         GLFW.GLFW_KEY_C,
         "key.categories.provinggrounds");
 
-    /** 團隊死鬥、佔點開大地圖（預設 N；M 在這兩個模式是配槍／商店）。 */
-    public static final KeyMapping ARENA_MAP = new KeyMapping(
-        "key.provinggrounds.arena_map",
-        KeyConflictContext.IN_GAME,
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_N,
-        "key.categories.provinggrounds");
-
     private ClientModEvents() {}
 
     @SubscribeEvent
@@ -131,7 +123,6 @@ public final class ClientModEvents {
     public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
         event.register(OPEN_MENU);
         event.register(PRONE);
-        event.register(ARENA_MAP); // 團隊模式大地圖（預設 N）
         event.register(com.provinggrounds.special.client.ClientSpecial.USE_KEY); // 使用特殊物品（預設 Q）
         event.register(ClientMovement.QUIET_WALK); // 靜走（預設 Shift）
         event.register(ClientInteract.INTERACT); // 互動（預設 F；計畫書 5）

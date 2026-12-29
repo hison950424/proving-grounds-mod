@@ -238,10 +238,21 @@ public final class MapRender {
             if (sx < v.x() - 8 || sx > v.x() + v.w() + 8 || sz < v.y() - 8 || sz > v.y() + v.h() + 8) continue;
             int c = 0xFF000000 | (self ? 0xFFE040 : ClientTeamColors.MATE);
             boolean big = m == hovered;
-            int r = big ? 6 : 2;
-            diamond(g, sx, sz, r + 1, 0xFF000000);
-            diamond(g, sx, sz, r, c);
+            markGlyph(g, font, sx, sz, big ? 1.5f : 0.7f, c);
         }
+    }
+
+    /** 標點圖形：和 3D 畫面上的標點同一個「◆」字元，黑色描邊；scale 小＝平常、大＝滑鼠指到。 */
+    private static void markGlyph(GuiGraphics g, Font font, int cx, int cy, float scale, int color) {
+        g.pose().pushPose();
+        g.pose().translate(cx, cy, 0);
+        g.pose().scale(scale, scale, 1f);
+        int ox = -font.width("◆") / 2;
+        for (int[] d : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
+            g.drawString(font, "◆", ox + d[0], -4 + d[1], 0xFF000000, false);
+        }
+        g.drawString(font, "◆", ox, -4, color, false);
+        g.pose().popPose();
     }
 
     /** 滑鼠指到的標點（重疊時取最近的；沒有滑鼠或沒指到＝null）。 */
@@ -370,14 +381,6 @@ public final class MapRender {
             g.drawString(font, s, x + d[0], y + d[1], 0xFF000000, false);
         }
         g.drawString(font, s, x, y, color, false);
-    }
-
-    /** 菱形（填滿，半徑 r 個介面像素）：每列寬度隨距離中心遞減。 */
-    private static void diamond(GuiGraphics g, int cx, int cy, int r, int color) {
-        for (int dy = -r; dy <= r; dy++) {
-            int half = r - Math.abs(dy);
-            g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, color);
-        }
     }
 
     /** 空投標記：原本的方塊（半徑 3）縮成 35%（AIRDROP_SCALE）。像素不能切一半，所以用縮放畫。 */

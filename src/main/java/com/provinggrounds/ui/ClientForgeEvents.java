@@ -82,10 +82,6 @@ public final class ClientForgeEvents {
                 mc.setScreen(new MainMenuScreen());
             }
         }
-        while (ClientModEvents.ARENA_MAP.consumeClick()) { // 團隊死鬥、佔點：M 被配槍與商店佔用，大地圖改用這個鍵
-            if (mc.player == null || mc.screen != null || ClientBRState.isEliminatedWaitingResult()) continue;
-            if (com.provinggrounds.client.ClientArenaState.active() && com.provinggrounds.client.ClientCommandState.bounds() != null) mc.setScreen(new BigMapScreen());
-        }
         while (ClientModEvents.PRONE.consumeClick()) {
             if (mc.player == null || mc.screen != null || com.provinggrounds.special.ActionLock.piloting(mc.player)) continue;
             // 本地先擋一次冷卻（避免連按灌封包）；真正的判斷在伺服器
