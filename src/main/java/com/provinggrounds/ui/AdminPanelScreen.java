@@ -20,7 +20,7 @@ import java.util.List;
 /**
  * 檔案: AdminPanelScreen.java
  * 目的: 管理員控制台工具（右鍵開啟）。採四頁籤清晰分區：
- *   - 分頁 1「大逃殺地圖」：左側單選指定地圖（或全部 5 張），右側自由勾選重製區域。
+ *   - 分頁 1「大逃殺地圖」：左側單選指定地圖（或全部 7 張），右側自由勾選重製區域。
  *   - 分頁 2「團隊場地」：場地切換、生成／重建「黑曜地堡」，以及「重生點保護區」即時編輯器
  *     （支援圓形／方形、滾輪微調、以目前站位一鍵抓取邊界／半徑、世界 3D 預覽開關與 2D 即時俯視尺寸圖）。
  *   - 分頁 3「建圖工具」：整合浮空文字、物資點、建築放置與復原工具。
@@ -47,7 +47,7 @@ public class AdminPanelScreen extends Screen {
     private final AdminPanelPacket info;
     private String currentArenaId;
     private Tab tab = Tab.BR_MAP;
-    /** -1 = 全部 5 張預設地圖；>= 0 = info.brMaps() 索引。 */
+    /** -1 = 全部 7 張預設地圖；>= 0 = info.brMaps() 索引。 */
     private int selectedMapIdx;
     private int mapScroll = 0;
     private long deleteConfirmUntil = 0L;
@@ -200,7 +200,7 @@ public class AdminPanelScreen extends Screen {
             ? "all:" + mask
             : info.brMaps().get(Math.min(selectedMapIdx, info.brMaps().size() - 1)).id() + ":" + mask;
         String regenLabel = selectedMapIdx < 0
-            ? "重製全部 5 張圖"
+            ? "重製全部 7 張圖"
             : "重製 #" + currentMapId() + " 選定區域";
         int altarW = Math.min(76, w / 3);
         addBtn(x, y, w - altarW - 4, 20, regenLabel, true, hasSelection, () -> exec("br_regen_layers", targetArg));
@@ -243,7 +243,7 @@ public class AdminPanelScreen extends Screen {
         });
 
         y += 34;
-        addBtn(x, y, w, 18, "一鍵新建全部 5 張大逃殺地圖", false, true, () -> exec("br_gen_all", ""));
+        addBtn(x, y, w, 18, "一鍵新建全部 7 張大逃殺地圖", false, true, () -> exec("br_gen_all", ""));
         y += 22;
         int bw = (w - 16) / 5;
         String[] sizes = { "300", "400", "500", "600", "700" };
@@ -633,7 +633,7 @@ public class AdminPanelScreen extends Screen {
                     g.fill(listX + 2, ry, listX + listW - 2, ry + 22, ROW_HOV);
                 }
                 if (isAll) {
-                    g.drawString(font, "全部 5 張預設地圖", listX + 8, ry + 3, sel ? ACCENT : TEXT, false);
+                    g.drawString(font, "全部 7 張預設地圖", listX + 8, ry + 3, sel ? ACCENT : TEXT, false);
                     g.drawString(font, "依序批次重製", listX + 8, ry + 13, DIM, false);
                 } else {
                     MapPickPacket.Entry m = info.brMaps().get(i);

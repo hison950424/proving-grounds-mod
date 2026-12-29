@@ -34,6 +34,12 @@ record WildPalette(Block base, Block floor, Block wall, Block trim, Block deck, 
             case HARBOR_COAST -> new WildPalette(Blocks.STONE_BRICKS, Blocks.SPRUCE_PLANKS, Blocks.CYAN_TERRACOTTA, Blocks.WHITE_CONCRETE,
                 Blocks.OAK_PLANKS, Blocks.SPRUCE_STAIRS, Blocks.STRIPPED_OAK_WOOD, Blocks.SPRUCE_SLAB,
                 Blocks.LIGHT_BLUE_STAINED_GLASS_PANE, Blocks.SEA_LANTERN, Blocks.STONE_BRICK_WALL, Blocks.GRAVEL, Blocks.BLUE_WOOL);
+            case NEON_CITY, NEON_SLUM -> new WildPalette(Blocks.GRAY_CONCRETE, Blocks.POLISHED_BLACKSTONE, Blocks.BLACK_CONCRETE, Blocks.GRAY_CONCRETE,
+                Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.GRAY_CONCRETE, Blocks.POLISHED_BLACKSTONE_SLAB,
+                Blocks.MAGENTA_STAINED_GLASS_PANE, Blocks.PEARLESCENT_FROGLIGHT, Blocks.IRON_BARS, Blocks.BLACKSTONE, Blocks.PURPLE_WOOL);
+            case ASH_WASTE, SCORCHED_RUINS -> new WildPalette(Blocks.COBBLESTONE, Blocks.STONE, Blocks.GRAY_CONCRETE, Blocks.BLACKSTONE,
+                Blocks.COARSE_DIRT, Blocks.STONE_BRICK_STAIRS, Blocks.ANDESITE, Blocks.STONE_SLAB,
+                Blocks.GRAY_STAINED_GLASS_PANE, Blocks.SHROOMLIGHT, Blocks.COBBLESTONE_WALL, Blocks.COARSE_DIRT, Blocks.GRAY_WOOL);
             default -> new WildPalette(Blocks.COBBLESTONE, Blocks.SMOOTH_STONE, Blocks.BRICKS, Blocks.WHITE_CONCRETE,
                 Blocks.OAK_PLANKS, Blocks.OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.OAK_SLAB,
                 Blocks.GLASS_PANE, Blocks.SEA_LANTERN, Blocks.STONE_BRICK_WALL, Blocks.COARSE_DIRT, Blocks.GREEN_WOOL);

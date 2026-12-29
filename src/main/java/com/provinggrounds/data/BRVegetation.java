@@ -20,7 +20,7 @@ final class BRVegetation {
 
     /** 植物種類。 */
     enum Kind { OAK, BIRCH, SPRUCE, DARK_OAK, CHERRY, ACACIA, SNAG, CACTUS, BUSH, DEAD_BUSH, GRASS, FERN, FLOWER, CANE,
-        FIELD, CAMP, RUIN, BOULDER, FALLEN_LOG }
+        FIELD, CAMP, RUIN, BOULDER, FALLEN_LOG, CHARRED }
 
     /** 放在方塊上的材質（對照在 BRMapGenerator）。 */
     enum Mat {
@@ -163,6 +163,8 @@ final class BRVegetation {
         Plan plan = reg.plan();
         Preset p = plan.preset;
         if (Math.hypot(x - plan.centerX, z - plan.centerZ) > p.radius() - 6) return Surf.NONE;
+        if (p.theme() == Theme.NEON) return Surf.NONE;
+        if (p.theme() == Theme.WASTELAND && BRWasteland.puddle(p, x - plan.centerX, z - plan.centerZ)) return Surf.NONE;
         int sy = reg.sy(x, z);
         if (sy <= p.waterLevel() + 1 || plan.waterTop(x, z) != Plan.NO_WATER) return Surf.NONE;
         // 崖壁與陡坡露出岩石（規則同 BRMapGenerator.columnSpec 的岩壁），不種東西
@@ -175,6 +177,7 @@ final class BRVegetation {
             case DESERT_SAND -> Surf.SAND;
             case RED_CANYON -> sy >= 77 ? Surf.DRY : Surf.SAND;
             case ARCTIC_SNOW -> sy >= 81 ? Surf.NONE : Surf.SNOW;
+            case ASH_WASTE, SCORCHED_RUINS -> Surf.DRY; // 焦土：只有枯灌木與焦黑枯木
             default -> Surf.GRASS;
         };
     }
@@ -203,6 +206,8 @@ final class BRVegetation {
             case ARCTIC -> 0.47;
             case IMPERIAL -> 0.43;
             case CONTINENT -> 0.41;
+            case NEON -> 99.0; // 霓虹深城：沒有林地
+            case WASTELAND -> 0.62;
         };
     }
 
@@ -222,7 +227,7 @@ final class BRVegetation {
         double f0 = forest(p, x, z, false);
         if (f0 + 0.12 < threshold(p.theme())) return null; // 連水邊加成都不夠，便宜地先擋掉
         Surf surf = surfaceOf(reg, x, z);
-        if (surf == Surf.NONE || surf == Surf.DRY) return null;
+        if (surf == Surf.NONE || surf == Surf.DRY && p.theme() != Theme.WASTELAND) return null;
         boolean moist = moist(plan, x, z);
         // 沙漠只有水邊才有樹（綠洲），其餘地方的沙地見 smallAt 的仙人掌
         if (surf == Surf.SAND && !moist) return null;
@@ -248,11 +253,13 @@ final class BRVegetation {
                 : mix < 0.32 ? Kind.OAK : mix < 0.55 ? Kind.BIRCH : mix < 0.78 ? (moist ? Kind.DARK_OAK : Kind.OAK) : Kind.SPRUCE;
             case DESERT -> Kind.ACACIA;
             case ARCTIC -> Kind.SPRUCE;
+            case NEON -> Kind.SNAG;
+            case WASTELAND -> Kind.CHARRED; // 焦黑枯木
         };
         int h = switch (kind) {
             case SPRUCE -> 6 + (int) (r * 4);
             case BIRCH -> 5 + (int) (r * 3);
-            case SNAG -> 2 + (int) (r * 3);
+            case SNAG, CHARRED -> 2 + (int) (r * 3);
             case ACACIA -> 4 + (int) (r * 2);
             case DARK_OAK, CHERRY -> 4 + (int) (r * 2);
             default -> 4 + (int) (r * 3);
@@ -375,6 +382,10 @@ final class BRVegetation {
             case SNAG -> {
                 for (int y = 1; y <= h; y++) out.add(new Cell(x, g + y, z, Mat.SPRUCE_LOG));
                 if (h >= 3) out.add(new Cell(x + (pl.var() % 2 == 0 ? 1 : -1), g + h - 1, z, Mat.SPRUCE_LOG));
+            }
+            case CHARRED -> {
+                for (int y = 1; y <= h; y++) out.add(new Cell(x, g + y, z, Mat.DARK_OAK_LOG));
+                if (h >= 3) out.add(new Cell(x + (pl.var() % 2 == 0 ? 1 : -1), g + h - 1, z, Mat.DARK_OAK_LOG));
             }
             case CACTUS -> {
                 for (int y = 1; y <= h; y++) out.add(new Cell(x, g + y, z, Mat.CACTUS));

@@ -131,6 +131,14 @@ public final class WildStructures {
                 k(SmallKind.FISH_HUT, SmallKind.SHED, SmallKind.KIOSK, SmallKind.GUARD_POST),
                 k(SmallKind.WAREHOUSE, SmallKind.WORKSHOP, SmallKind.MARKET, SmallKind.GARAGE, SmallKind.HOUSE),
                 k(SmallKind.DEPOT, SmallKind.INN, SmallKind.ROWHOUSE));
+            case NEON_CITY, NEON_SLUM -> new SmallPalette(
+                k(SmallKind.KIOSK, SmallKind.GUARD_POST, SmallKind.SHED, SmallKind.KIOSK),
+                k(SmallKind.GARAGE, SmallKind.MARKET, SmallKind.GARAGE, SmallKind.MARKET),
+                k(SmallKind.ROWHOUSE, SmallKind.INN, SmallKind.DEPOT));
+            case ASH_WASTE, SCORCHED_RUINS -> new SmallPalette(
+                k(SmallKind.SHED, SmallKind.GUARD_POST, SmallKind.TENT, SmallKind.KIOSK),
+                k(SmallKind.GARAGE, SmallKind.BUNKER, SmallKind.WAREHOUSE, SmallKind.WATCHTOWER),
+                k(SmallKind.DEPOT, SmallKind.FORTLET, SmallKind.ROWHOUSE));
             default -> new SmallPalette(
                 k(SmallKind.CABIN, SmallKind.SHED, SmallKind.KIOSK, SmallKind.TENT),
                 k(SmallKind.HOUSE, SmallKind.CLINIC, SmallKind.GAS_STATION, SmallKind.GARAGE, SmallKind.BARN, SmallKind.GREENHOUSE),
@@ -155,6 +163,8 @@ public final class WildStructures {
             case MEDIEVAL_VALLEY -> new MicroKind[] { MicroKind.AQUEDUCT, MicroKind.BURNT_HOUSE, MicroKind.FARM_FIELD, MicroKind.WELL };
             case INDUSTRIAL_YARD -> new MicroKind[] { MicroKind.SCRAPYARD, MicroKind.CONTAINER_YARD, MicroKind.RADIO_MAST, MicroKind.ARTILLERY };
             case HARBOR_COAST -> new MicroKind[] { MicroKind.BOAT_WRECK, MicroKind.CONTAINER_YARD, MicroKind.SCRAPYARD, MicroKind.BOAT_WRECK };
+            case NEON_CITY, NEON_SLUM -> new MicroKind[] { MicroKind.SCRAPYARD, MicroKind.CONTAINER_YARD, MicroKind.RADIO_MAST, MicroKind.CRASHED_CONVOY };
+            case ASH_WASTE, SCORCHED_RUINS -> new MicroKind[] { MicroKind.BURNT_HOUSE, MicroKind.SCRAPYARD, MicroKind.PLANE_WRECK, MicroKind.CRASHED_CONVOY };
             default -> new MicroKind[] { MicroKind.BURNT_HOUSE, MicroKind.PLAYGROUND, MicroKind.FARM_FIELD, MicroKind.LUMBER_CAMP };
         };
         MicroKind[] common = roadside ? ROADSIDE : WILD;

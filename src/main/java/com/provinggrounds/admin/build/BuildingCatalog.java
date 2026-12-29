@@ -55,6 +55,8 @@ public final class BuildingCatalog {
         MedievalBuildings.register(BuildingCatalog::add);
         DesertBuildings.register(BuildingCatalog::add);
         MaritimeBuildings.register(BuildingCatalog::add);
+        CyberBuildings.register(BuildingCatalog::add);
+        WasteBuildings.register(BuildingCatalog::add);
     }
 
     private BuildingCatalog() {}

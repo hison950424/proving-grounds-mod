@@ -95,7 +95,7 @@ final class BRHydrology {
         outlet = new boolean[total];
         lakeLvl = new int[total];
         lakeNear = new boolean[total];
-        build();
+        if (!isDry(preset)) build();
     }
 
     /** 不經快取重新計算（測試用）。 */
@@ -103,7 +103,13 @@ final class BRHydrology {
         return choose(preset);
     }
 
+    /** 沒有河湖的主題（霓虹深城、焦土廢城）：不建水系，查詢一律回「沒水」。 */
+    static boolean isDry(Preset preset) {
+        return preset.theme() == Theme.NEON || preset.theme() == Theme.WASTELAND;
+    }
+
     private static BRHydrology choose(Preset preset) {
+        if (isDry(preset)) return new BRHydrology(preset, 0);
         BRHydrology best = null;
         for (int salt = 0; salt < SALTS; salt++) {
             BRHydrology h = new BRHydrology(preset, salt);
@@ -350,6 +356,7 @@ final class BRHydrology {
             case ARCTIC -> 0.022;
             case IMPERIAL -> 0.022;
             case CONTINENT -> 0.02;
+            case NEON, WASTELAND -> 0.0;
         };
     }
 

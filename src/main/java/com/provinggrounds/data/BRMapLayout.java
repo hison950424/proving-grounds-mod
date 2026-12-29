@@ -331,7 +331,7 @@ public final class BRMapLayout {
          * 目標每千格 4.41 點，取第 1 張與第 5 張手工地圖的中間值。
          */
         public double extraLootRatio() {
-            double target = LOOT_PER_BLOCK * Math.PI * preset.radius() * preset.radius();
+            double target = LOOT_PER_BLOCK * (preset.theme() == Theme.WASTELAND ? 0.4 : 1.0) * Math.PI * preset.radius() * preset.radius();
             int inside = 0, micro = 0;
             for (PlacedBuilding b : buildings) inside += b.bp().lootCount();
             for (SmallBuilding b : smallBuildings) inside += b.kind().lootCount;
@@ -457,6 +457,8 @@ public final class BRMapLayout {
         double r = Math.hypot(relX, relZ);
         double edgeR = preset.radius() - 10.0;
         Theme th = preset.theme();
+        // 霓虹深城：整張圖一個高度（天橋與道路才對得齊），沒有山丘、土丘與水
+        if (th == Theme.NEON) return 70.0;
 
         double cx = preset.canonX(relX, relZ);
         double cz = preset.canonZ(relX, relZ);
@@ -507,6 +509,7 @@ public final class BRMapLayout {
             case CONTINENT -> 15.0;
             case DESERT -> 11.0;
             case HARBOR -> 8.0;
+            case NEON, WASTELAND -> 0.0;
         };
         // 座標先用低頻雜訊扭曲，稜線才不會是方方正正的等高線
         double wpx = relX + (BRMapPresets.noise2D(relX * 0.007 + 11.0, relZ * 0.007 + 5.0, s ^ 0x5A5L) - 0.5) * 90.0;
@@ -538,6 +541,13 @@ public final class BRMapLayout {
             hill += (preset.waterLevel() - 5.0 - hill) * w * w * (3.0 - 2.0 * w);
         }
 
+        if (th == Theme.WASTELAND) {
+            // 焦土廢城：地勢平緩（起伏砍半、整體墊高，不會出現海），再疊上彈坑、地裂縫與乾河床
+            hill = 74.0 + (hill - 70.0) * 0.5;
+            double calm = roadCalm * smoothstep01((dDist - 45.0) / 45.0);
+            hill += BRWasteland.delta(preset, relX, relZ, calm, dDist);
+            hill = Math.max(hill, 67.0);
+        }
         if (rim && r > edgeR) {
             double k = Math.min(1.0, (r - edgeR) / 24.0);
             if (th == Theme.HARBOR || th == Theme.CONTINENT) hill -= k * 14.0;

@@ -68,6 +68,14 @@ public final class WildCovers {
                 k(CoverKind.CONTAINER, CoverKind.SPOOLS, CoverKind.ROCK, CoverKind.CAR),
                 k(CoverKind.BOAT_RACK, CoverKind.CRATES, CoverKind.BOULDERS, CoverKind.SANDBAG_L),
                 k(CoverKind.GROVE, CoverKind.RIDGE) };
+            case NEON_CITY, NEON_SLUM -> new CoverKind[][] {
+                k(CoverKind.CAR, CoverKind.CONTAINER, CoverKind.SPOOLS, CoverKind.LANTERNS),
+                k(CoverKind.PIPES, CoverKind.CRATES, CoverKind.SANDBAG_L, CoverKind.LOW_WALL, CoverKind.BROKEN_CORNER),
+                k(CoverKind.RIDGE, CoverKind.ROCK_ARCH) };
+            case ASH_WASTE, SCORCHED_RUINS -> new CoverKind[][] {
+                k(CoverKind.ROCK, CoverKind.CAR, CoverKind.CART, CoverKind.CONTAINER),
+                k(CoverKind.BROKEN_CORNER, CoverKind.LOW_WALL, CoverKind.ROCK_PILLARS, CoverKind.BOULDERS, CoverKind.PIPES),
+                k(CoverKind.RIDGE, CoverKind.ROCK_ARCH) };
             default -> new CoverKind[][] {
                 k(CoverKind.CAR, CoverKind.HAY, CoverKind.BUSHES, CoverKind.ROCK),
                 k(CoverKind.BIG_TREE, CoverKind.FALLEN_LOG, CoverKind.SANDBAG_L, CoverKind.LOW_WALL, CoverKind.BOULDERS),
@@ -129,6 +137,8 @@ public final class WildCovers {
             case RED_CANYON -> Blocks.RED_SANDSTONE;
             case ARCTIC_SNOW -> Blocks.PACKED_ICE;
             case MEDIEVAL_VALLEY, SAKURA_HIGHLAND -> Blocks.MOSSY_COBBLESTONE;
+            case NEON_CITY, NEON_SLUM -> Blocks.BLACKSTONE;
+            case ASH_WASTE, SCORCHED_RUINS -> Blocks.COBBLED_DEEPSLATE;
             default -> Blocks.ANDESITE;
         };
         Block rockSlab = switch (biome) {
@@ -136,6 +146,8 @@ public final class WildCovers {
             case RED_CANYON -> Blocks.RED_SANDSTONE_SLAB;
             case ARCTIC_SNOW -> Blocks.SMOOTH_QUARTZ_SLAB;
             case MEDIEVAL_VALLEY, SAKURA_HIGHLAND -> Blocks.MOSSY_COBBLESTONE_SLAB;
+            case NEON_CITY, NEON_SLUM -> Blocks.BLACKSTONE_SLAB;
+            case ASH_WASTE, SCORCHED_RUINS -> Blocks.COBBLED_DEEPSLATE_SLAB;
             default -> Blocks.ANDESITE_SLAB;
         };
         Block paint = new Block[] { Blocks.BLUE_CONCRETE, Blocks.ORANGE_CONCRETE, Blocks.CYAN_CONCRETE, Blocks.RED_CONCRETE }[v];

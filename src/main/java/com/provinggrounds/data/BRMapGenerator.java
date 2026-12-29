@@ -48,7 +48,7 @@ import java.util.*;
 /**
  * 檔案: BRMapGenerator.java
  * 目的: 伺服器端程序化大逃殺地圖生成器（指令 /pg map generate）。
- *   - 支援一次生成或原地重建 5 張三層高密度大逃殺地圖（300 / 400 / 500 / 600 / 700 格）：
+ *   - 支援一次生成或原地重建 7 張三層高密度大逃殺地圖（300 / 400 / 500 / 600 / 700 / 霓虹深城 300 / 焦土廢城 400 格）：
  *     1. 自然地景＋大小城區平台＋放射／環狀公路／支線小路＋跨河橋樑；
  *     2. 第一層大城區（52 棟無木箱建築）＋第二層小型衛星房區（2～3 棟小建築圍合＋低矮院牆）；
  *     3. 第三層路旁檢查哨／野戰營地微據點＋復活祭壇廣場（AltarBlock + AltarLedger）；
@@ -110,6 +110,9 @@ public final class BRMapGenerator {
         boolean altarsPlaced;
         int microIdx;
         int coverIdx;
+        /** 霓虹深城的天橋：大建築都蓋好、野區佈置完之後才一條一條接上。 */
+        java.util.List<CyberSkybridges.Bridge> bridges;
+        int bridgeIdx;
         boolean relightStarted;
         boolean renderStarted;
         Phase phase = Phase.TERRAIN;
@@ -240,7 +243,7 @@ public final class BRMapGenerator {
         return null;
     }
 
-    /** 自動找出目前已存在的 5 張主題地圖並在原地重建成高密度版本（保留編號與位置）。 */
+    /** 自動找出目前已存在的 7 張主題地圖並在原地重建成高密度版本（保留編號與位置）。 */
     @Nullable
     public static String startRegenAll(MinecraftServer server, CommandSourceStack src) {
         return startRegenAllLayers(server, LAYER_ALL, src);
@@ -262,7 +265,7 @@ public final class BRMapGenerator {
             }
         }
         if (matched.isEmpty()) {
-            return "找不到已生成的 5 張主題地圖；請先使用 /pg map generate all 生成，或指定編號 /pg map generate regen <編號> <預設>。";
+            return "找不到已生成的 7 張主題地圖；請先使用 /pg map generate all 生成，或指定編號 /pg map generate regen <編號> <預設>。";
         }
         if (mask != LAYER_ALL) {
             for (QueueItem q : matched) {
@@ -696,6 +699,13 @@ public final class BRMapGenerator {
             top = sill ? Blocks.GRAVEL.defaultBlockState() : naturalTopBlock(biome, sy, wx, wz, seed);
             sub = naturalSubBlock(biome);
             deep = naturalDeepBlock(biome, sy);
+            if (!sill && plan.preset.theme() == BRMapPresets.Theme.WASTELAND
+                && BRWasteland.puddle(plan.preset, wx - plan.centerX, wz - plan.centerZ)
+                && plan.surfaceY(wx + 1, wz) == sy && plan.surfaceY(wx - 1, wz) == sy
+                && plan.surfaceY(wx, wz + 1) == sy && plan.surfaceY(wx, wz - 1) == sy) {
+                // 輻射水窪：地面往下挖 1 格再灌水，底是萊姆色陶瓦
+                return new ColSpec(sy - 1, sy, Blocks.LIME_TERRACOTTA.defaultBlockState(), sub, deep, deckY, rail);
+            }
             if (!sill) {
                 // 陡坡與崖壁露出岩石（不是整面泥土草皮）：落差越大越確定
                 int d1 = Math.max(Math.max(Math.abs(plan.surfaceY(wx + 1, wz) - sy), Math.abs(plan.surfaceY(wx - 1, wz) - sy)),
@@ -850,6 +860,18 @@ public final class BRMapGenerator {
             if (job.coverIdx < job.coversToBuild.size()) return false;
         } else {
             job.coverIdx = job.coversToBuild.size();
+        }
+        if (job.preset.theme() == BRMapPresets.Theme.NEON && job.hasLayer(LAYER_MAJOR)) {
+            if (job.bridges == null) {
+                job.bridges = CyberSkybridges.plan(job.plan.buildings.stream().toList(), job.plan.centerX, job.plan.centerZ, job.preset.radius() - 14.0);
+            }
+            if (job.bridgeIdx < job.bridges.size()) {
+                progress(job, String.format("建造天橋 %d / %d", job.bridgeIdx, job.bridges.size()), 0.84f);
+                CyberSkybridges.Bridge br = job.bridges.get(job.bridgeIdx++);
+                CyberSkybridges.build((x, y, z, b) -> job.level.setBlock(new BlockPos(x, y, z), b.defaultBlockState(),
+                    Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE), List.of(br), job.plan.buildings);
+                return false;
+            }
         }
         BRLayoutStore.get(job.level.getServer()).put(job.mapId, job.plan);
         job.phase = Phase.RELIGHT;
@@ -1207,6 +1229,8 @@ public final class BRMapGenerator {
             case DESERT_SAND, RED_CANYON -> p < 0.55 ? Blocks.SANDSTONE.defaultBlockState() : Blocks.CUT_SANDSTONE.defaultBlockState();
             case ARCTIC_SNOW -> p < 0.55 ? Blocks.COBBLESTONE.defaultBlockState() : Blocks.GRAVEL.defaultBlockState();
             case INDUSTRIAL_YARD -> p < 0.55 ? Blocks.POLISHED_ANDESITE.defaultBlockState() : Blocks.GRAVEL.defaultBlockState();
+            case NEON_CITY, NEON_SLUM -> p < 0.6 ? Blocks.BLACKSTONE.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState();
+            case ASH_WASTE, SCORCHED_RUINS -> p < 0.5 ? Blocks.COARSE_DIRT.defaultBlockState() : Blocks.GRAVEL.defaultBlockState();
             default -> p < 0.5 ? Blocks.COBBLESTONE.defaultBlockState() : (p < 0.82 ? Blocks.GRAVEL.defaultBlockState() : Blocks.COARSE_DIRT.defaultBlockState());
         };
     }
@@ -1223,6 +1247,9 @@ public final class BRMapGenerator {
                 ? Blocks.MOSS_BLOCK.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState();
             case INDUSTRIAL_YARD -> patch < 0.25
                 ? Blocks.COARSE_DIRT.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState();
+            case NEON_CITY, NEON_SLUM -> patch < 0.3 ? Blocks.GRAY_CONCRETE.defaultBlockState() : Blocks.BLACKSTONE.defaultBlockState();
+            case ASH_WASTE, SCORCHED_RUINS -> patch < 0.18 ? Blocks.BLACKSTONE.defaultBlockState()
+                : patch < 0.55 ? Blocks.COARSE_DIRT.defaultBlockState() : patch < 0.8 ? Blocks.GRAVEL.defaultBlockState() : Blocks.SAND.defaultBlockState();
             default -> Blocks.GRASS_BLOCK.defaultBlockState();
         };
     }
@@ -1236,6 +1263,8 @@ public final class BRMapGenerator {
             case RED_CANYON -> band < 0.35 ? Blocks.RED_SANDSTONE.defaultBlockState()
                 : band < 0.6 ? Blocks.TERRACOTTA.defaultBlockState() : Blocks.ORANGE_TERRACOTTA.defaultBlockState();
             case ARCTIC_SNOW -> p < 0.65 ? Blocks.STONE.defaultBlockState() : p < 0.85 ? Blocks.ANDESITE.defaultBlockState() : Blocks.GRAVEL.defaultBlockState();
+            case NEON_CITY, NEON_SLUM -> p < 0.6 ? Blocks.BLACKSTONE.defaultBlockState() : Blocks.DEEPSLATE.defaultBlockState();
+            case ASH_WASTE, SCORCHED_RUINS -> p < 0.5 ? Blocks.BLACKSTONE.defaultBlockState() : p < 0.8 ? Blocks.STONE.defaultBlockState() : Blocks.COBBLESTONE.defaultBlockState();
             default -> p < 0.55 ? Blocks.STONE.defaultBlockState() : p < 0.8 ? Blocks.ANDESITE.defaultBlockState()
                 : p < 0.93 ? Blocks.COBBLESTONE.defaultBlockState() : Blocks.MOSSY_COBBLESTONE.defaultBlockState();
         };
@@ -1246,6 +1275,8 @@ public final class BRMapGenerator {
             case DESERT_SAND -> Blocks.SANDSTONE.defaultBlockState();
             case RED_CANYON -> Blocks.RED_SANDSTONE.defaultBlockState();
             case ARCTIC_SNOW -> Blocks.PACKED_ICE.defaultBlockState();
+            case NEON_CITY, NEON_SLUM -> Blocks.DEEPSLATE.defaultBlockState();
+            case ASH_WASTE, SCORCHED_RUINS -> Blocks.COARSE_DIRT.defaultBlockState();
             default -> Blocks.DIRT.defaultBlockState();
         };
     }
@@ -1260,7 +1291,8 @@ public final class BRMapGenerator {
     private static void buildCompoundLowWalls(ServerLevel level, CompoundBox c, long seed) {
         Block wallBlk = (c.biome() == RegionBiome.DESERT_SAND || c.biome() == RegionBiome.RED_CANYON)
             ? Blocks.SANDSTONE_WALL
-            : (c.biome() == RegionBiome.ARCTIC_SNOW ? Blocks.DEEPSLATE_BRICK_WALL : Blocks.STONE_BRICK_WALL);
+            : (c.biome() == RegionBiome.ARCTIC_SNOW || c.biome() == RegionBiome.NEON_CITY || c.biome() == RegionBiome.NEON_SLUM
+                ? Blocks.DEEPSLATE_BRICK_WALL : Blocks.STONE_BRICK_WALL);
         // 有的聚落沒有圍牆，有的是木柵欄，其餘用石牆
         double style = BRMapPresets.hash01(c.centerX(), c.centerZ(), seed ^ 0xD00L);
         if (style < 0.35) return;
@@ -1294,6 +1326,7 @@ public final class BRMapGenerator {
             case DESERT_SAND, RED_CANYON -> Blocks.SMOOTH_SANDSTONE;
             case ARCTIC_SNOW -> Blocks.QUARTZ_BLOCK;
             case SAKURA_HIGHLAND, MEDIEVAL_VALLEY -> Blocks.STONE_BRICKS;
+            case NEON_CITY, NEON_SLUM -> Blocks.POLISHED_BLACKSTONE;
             default -> Blocks.POLISHED_DEEPSLATE;
         };
         Block pillarBlk = switch (biome) {
@@ -1302,6 +1335,7 @@ public final class BRMapGenerator {
             default -> Blocks.DEEPSLATE_BRICKS;
         };
         Block slabBlk = switch (biome) {
+            case NEON_CITY, NEON_SLUM -> Blocks.POLISHED_BLACKSTONE_SLAB;
             case DESERT_SAND, RED_CANYON -> Blocks.SANDSTONE_SLAB;
             case ARCTIC_SNOW -> Blocks.SMOOTH_QUARTZ_SLAB;
             default -> Blocks.STONE_BRICK_SLAB;

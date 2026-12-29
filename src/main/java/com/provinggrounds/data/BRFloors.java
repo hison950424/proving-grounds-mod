@@ -123,6 +123,14 @@ final class BRFloors {
                 return c == 0 ? pick(f, natural, Blocks.POLISHED_DIORITE, 45.0, Blocks.SMOOTH_STONE, 28.0, Blocks.STONE_BRICKS, 17.0, Blocks.POLISHED_ANDESITE, 10.0)
                     : c == 1 ? pick(f, natural, Blocks.STONE, 24.0, Blocks.ANDESITE, 24.0, Blocks.COBBLESTONE, 20.0, Blocks.CRACKED_STONE_BRICKS, 20.0, Blocks.DIORITE, 12.0)
                     : pick(f, natural, Blocks.GRAVEL, 33.0, Blocks.SNOW_BLOCK, 28.0, Blocks.COARSE_DIRT, 9.0, null, 30.0);
+            case NEON_CITY, NEON_SLUM:
+                return c == 0 ? pick(f, natural, Blocks.POLISHED_BLACKSTONE, 40.0, Blocks.SMOOTH_BASALT, 22.0, Blocks.BLACK_CONCRETE, 22.0, Blocks.POLISHED_BLACKSTONE_BRICKS, 16.0)
+                    : c == 1 ? pick(f, natural, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS, 30.0, Blocks.GRAY_CONCRETE, 28.0, Blocks.BLACKSTONE, 22.0, Blocks.DEEPSLATE_TILES, 20.0)
+                    : pick(f, natural, Blocks.GRAVEL, 26.0, Blocks.COBBLED_DEEPSLATE, 28.0, Blocks.BLACKSTONE, 24.0, Blocks.GRAY_CONCRETE, 22.0);
+            case ASH_WASTE, SCORCHED_RUINS:
+                return c == 0 ? pick(f, natural, Blocks.GRAY_CONCRETE, 30.0, Blocks.STONE, 26.0, Blocks.ANDESITE, 24.0, Blocks.COARSE_DIRT, 20.0)
+                    : c == 1 ? pick(f, natural, Blocks.CRACKED_STONE_BRICKS, 24.0, Blocks.COBBLESTONE, 26.0, Blocks.GRAVEL, 26.0, Blocks.COARSE_DIRT, 24.0)
+                    : pick(f, natural, Blocks.BLACKSTONE, 22.0, Blocks.COARSE_DIRT, 26.0, Blocks.GRAVEL, 24.0, Blocks.SAND, 12.0, null, 16.0);
             case INDUSTRIAL_YARD:
                 return c == 0 ? pick(f, natural, Blocks.DEEPSLATE_TILES, 45.0, Blocks.POLISHED_ANDESITE, 24.0, Blocks.SMOOTH_STONE, 16.0, Blocks.DEEPSLATE_BRICKS, 15.0)
                     : c == 1 ? pick(f, natural, Blocks.CRACKED_DEEPSLATE_TILES, 30.0, Blocks.CRACKED_DEEPSLATE_BRICKS, 20.0, Blocks.ANDESITE, 20.0, Blocks.STONE, 15.0, Blocks.COBBLESTONE, 15.0)
@@ -143,6 +151,14 @@ final class BRFloors {
                 return c == 0 ? pick(f, natural, Blocks.SMOOTH_SANDSTONE, 26.0, Blocks.SANDSTONE, 28.0, Blocks.COARSE_DIRT, 20.0, Blocks.SAND, 20.0, null, 6.0)
                     : c == 1 ? pick(f, natural, Blocks.SANDSTONE, 24.0, Blocks.COARSE_DIRT, 26.0, Blocks.SAND, 24.0, Blocks.GRAVEL, 12.0, null, 14.0)
                     : pick(f, natural, Blocks.SAND, 40.0, Blocks.COARSE_DIRT, 20.0, null, 40.0);
+            case NEON_CITY, NEON_SLUM:
+                return c == 0 ? pick(f, natural, Blocks.GRAY_CONCRETE, 40.0, Blocks.POLISHED_BLACKSTONE_BRICKS, 30.0, Blocks.BLACKSTONE, 20.0, Blocks.SMOOTH_BASALT, 10.0)
+                    : c == 1 ? pick(f, natural, Blocks.BLACKSTONE, 34.0, Blocks.GRAVEL, 26.0, Blocks.COBBLED_DEEPSLATE, 24.0, Blocks.GRAY_CONCRETE, 16.0)
+                    : pick(f, natural, Blocks.COBBLED_DEEPSLATE, 40.0, Blocks.GRAVEL, 30.0, Blocks.BLACKSTONE, 30.0);
+            case ASH_WASTE, SCORCHED_RUINS:
+                return c == 0 ? pick(f, natural, Blocks.COARSE_DIRT, 34.0, Blocks.GRAVEL, 30.0, Blocks.COBBLESTONE, 20.0, Blocks.BLACKSTONE, 16.0)
+                    : c == 1 ? pick(f, natural, Blocks.GRAVEL, 34.0, Blocks.COARSE_DIRT, 30.0, Blocks.BLACKSTONE, 18.0, null, 18.0)
+                    : pick(f, natural, Blocks.COARSE_DIRT, 30.0, Blocks.GRAVEL, 20.0, null, 50.0);
             case ARCTIC_SNOW:
                 return c == 0 ? pick(f, natural, Blocks.COBBLESTONE, 30.0, Blocks.SNOW_BLOCK, 24.0, Blocks.GRAVEL, 24.0, Blocks.COARSE_DIRT, 12.0, null, 10.0)
                     : c == 1 ? pick(f, natural, Blocks.GRAVEL, 28.0, Blocks.SNOW_BLOCK, 28.0, Blocks.COARSE_DIRT, 14.0, null, 30.0)
@@ -174,8 +190,15 @@ final class BRFloors {
         if (roadDist > -0.55 && soft < (kind == BRRoadNet.BRANCH ? 0.35 : kind == BRRoadNet.LANE ? 0.30 : 0.25)) return natural;
         double patch = BRMapPresets.noise2D(wx * 0.09 + 9.0, wz * 0.09 - 4.0, seed ^ 0xA12L);
         double v = 0.55 * BRMapPresets.hash01(wx, wz, seed ^ 0xA13L) + 0.45 * patch;
-        boolean dry = biome == RegionBiome.DESERT_SAND || biome == RegionBiome.RED_CANYON;
+        boolean dry = biome == RegionBiome.DESERT_SAND || biome == RegionBiome.RED_CANYON
+            || biome == RegionBiome.ASH_WASTE || biome == RegionBiome.SCORCHED_RUINS;
         boolean cold = biome == RegionBiome.ARCTIC_SNOW;
+        if (biome == RegionBiome.NEON_CITY || biome == RegionBiome.NEON_SLUM) {
+            // 霓虹深城：街道一律是混凝土、黑石與碎石，不露出自然地面
+            Block nb = kind == BRRoadNet.BRANCH ? (v < 0.45 ? Blocks.GRAY_CONCRETE : v < 0.75 ? Blocks.BLACKSTONE : Blocks.POLISHED_BLACKSTONE_BRICKS)
+                : (v < 0.5 ? Blocks.BLACKSTONE : v < 0.8 ? Blocks.COBBLED_DEEPSLATE : Blocks.GRAVEL);
+            return nb.defaultBlockState();
+        }
         Block b;
         if (kind == BRRoadNet.BRANCH) {
             if (dry) b = v < 0.28 ? Blocks.SMOOTH_SANDSTONE : v < 0.52 ? Blocks.SANDSTONE : v < 0.80 ? Blocks.COARSE_DIRT : Blocks.CUT_SANDSTONE;

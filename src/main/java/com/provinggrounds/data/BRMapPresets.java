@@ -14,8 +14,10 @@ import java.util.Locale;
  */
 public final class BRMapPresets {
 
-    public enum Theme { HARBOR, DESERT, ARCTIC, IMPERIAL, CONTINENT }
+    /** 新主題只能加在最後面（存檔不依賴順序，但測試與選單依序列出）。 */
+    public enum Theme { HARBOR, DESERT, ARCTIC, IMPERIAL, CONTINENT, NEON, WASTELAND }
 
+    /** 順序會存進佈局紀錄（ordinal），新地區只能加在最後面。 */
     public enum RegionBiome {
         TEMPERATE,
         HARBOR_COAST,
@@ -24,7 +26,15 @@ public final class BRMapPresets {
         ARCTIC_SNOW,
         SAKURA_HIGHLAND,
         MEDIEVAL_VALLEY,
-        INDUSTRIAL_YARD
+        INDUSTRIAL_YARD,
+        /** 霓虹深城：高樓街區（柏油、金屬板、霓虹線）。 */
+        NEON_CITY,
+        /** 霓虹深城：低矮的舊街區與巷弄（積水般的暗色地面、塑膠棚）。 */
+        NEON_SLUM,
+        /** 焦土廢城：焦黑荒原（灰燼、焦土、龜裂地）。 */
+        ASH_WASTE,
+        /** 焦土廢城：倒塌的廢墟城區（碎磚、鋼筋混凝土）。 */
+        SCORCHED_RUINS
     }
 
     public record DistrictDef(
@@ -290,6 +300,77 @@ public final class BRMapPresets {
                 Skeleton.of(9, 9, -0.3, 0.2, -0.2, -0.7, 0.34, -0.6, 0.65, -0.2, 0.6, 0.25, 0.15, 0.68, -0.3, 0.55, -0.72, 0.1, -0.5, -0.3),
                 Skeleton.of(9, 9, 0.35, -0.15, -0.1, -0.7, 0.5, -0.55, -0.6, -0.35, -0.25, -0.3, -0.3, 0.7, 0.42, 0.4, -0.65, 0.2, 0.72, 0.1),
                 Skeleton.of(9, 9, -0.35, -0.15, -0.6, -0.5, -0.2, -0.6, 0.35, -0.55, 0.65, -0.2, 0.4, 0.6, 0.42, 0.22, -0.35, 0.6, -0.72, 0.15)
+            ), 0, 9, 9
+        ),
+
+        // 6. 300 格：霓虹深城（8 大高樓街區・32 棟可進入的高樓・4 座祭壇；沒有水、沒有林地）
+        new Preset(
+            "neon", "霓虹深城", 300, Theme.NEON, 600301L, 62,
+            List.of(
+                new DistrictDef("中樞金融區", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
+                    "cy_nexus_m", "cy_spire_c", "cy_vault_a", "cy_clinic_g"
+                )),
+                new DistrictDef("夜市娛樂街", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
+                    "cy_market_m", "cy_arcade_c", "cy_capsule_a", "cy_block_g"
+                )),
+                new DistrictDef("資料港區", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
+                    "cy_vault_g", "cy_spire_a", "cy_nexus_c", "cy_clinic_m"
+                )),
+                new DistrictDef("再生醫療園區", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
+                    "cy_clinic_c", "cy_capsule_m", "cy_market_g", "cy_arcade_a"
+                )),
+                new DistrictDef("膠囊旅館街", 0, 0, 0, RegionBiome.NEON_SLUM, List.of(
+                    "cy_capsule_c", "cy_block_m", "cy_market_a", "cy_vault_m"
+                )),
+                new DistrictDef("巨構住宅群", 0, 0, 0, RegionBiome.NEON_SLUM, List.of(
+                    "cy_block_c", "cy_arcade_g", "cy_spire_g", "cy_nexus_a"
+                )),
+                new DistrictDef("企業尖塔群", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
+                    "cy_spire_m", "cy_nexus_g", "cy_vault_c", "cy_clinic_a"
+                )),
+                new DistrictDef("黑市高架區", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
+                    "cy_market_c", "cy_block_a", "cy_capsule_g", "cy_arcade_m"
+                ))
+            ),
+            4,
+            List.of(
+                Skeleton.of(9, 9, 0.55, -0.45, 0.0, 0.0, -0.55, -0.45, 0.66, 0.12, -0.65, 0.1, -0.4, 0.58, 0.4, 0.58, 0.0, -0.62),
+                Skeleton.of(9, 9, 0.6, 0.4, 0.05, 0.05, -0.6, 0.4, 0.62, -0.25, -0.62, -0.3, 0.1, -0.64, -0.12, 0.66, 0.3, -0.2),
+                Skeleton.of(9, 9, 0.5, 0.5, -0.05, 0.0, 0.0, 0.62, -0.5, 0.5, -0.66, -0.1, 0.65, -0.1, -0.35, -0.55, 0.35, -0.55)
+            ), 0, 9, 9
+        ),
+
+        // 7. 400 格：焦土廢城（7 片廢墟街區・20 棟廢墟・5 座祭壇；核戰後的荒漠，物資稀少，兩處高價值據點）
+        new Preset(
+            "wasteland", "焦土廢城", 400, Theme.WASTELAND, 600401L, 62,
+            List.of(
+                new DistrictDef("崩塌商業區", 0, 0, 0, RegionBiome.SCORCHED_RUINS, List.of(
+                    "ws_mall_a", "ws_hospital_a", "ws_flats_b"
+                )),
+                new DistrictDef("斷頂高樓群", 0, 0, 0, RegionBiome.SCORCHED_RUINS, List.of(
+                    "ws_tower_a", "ws_tower_b", "ws_school_a"
+                )),
+                new DistrictDef("地堡禁區", 0, 0, 0, RegionBiome.ASH_WASTE, List.of(
+                    "ws_vault_a", "ws_radar_a", "ws_factory_b"
+                )),
+                new DistrictDef("焦黑住宅區", 0, 0, 0, RegionBiome.SCORCHED_RUINS, List.of(
+                    "ws_flats_a", "ws_school_b", "ws_motel_a"
+                )),
+                new DistrictDef("廢棄工業帶", 0, 0, 0, RegionBiome.ASH_WASTE, List.of(
+                    "ws_factory_a", "ws_mall_b", "ws_motel_b"
+                )),
+                new DistrictDef("斷橋公路", 0, 0, 0, RegionBiome.ASH_WASTE, List.of(
+                    "ws_overpass_a", "ws_overpass_b", "ws_hospital_b"
+                )),
+                new DistrictDef("輻射觀測站", 0, 0, 0, RegionBiome.ASH_WASTE, List.of(
+                    "ws_radar_b", "ws_vault_b"
+                ))
+            ),
+            5,
+            List.of(
+                Skeleton.of(9, 9, 0.5, -0.2, -0.45, 0.35, 0.05, 0.05, -0.2, -0.55, 0.3, 0.55, -0.6, -0.15, 0.62, 0.3),
+                Skeleton.of(9, 9, -0.5, -0.4, 0.45, 0.4, 0.1, -0.1, -0.4, 0.25, 0.55, -0.35, 0.05, 0.62, -0.2, -0.65),
+                Skeleton.of(9, 9, 0.35, 0.5, -0.55, 0.0, 0.0, -0.45, 0.6, 0.0, -0.3, 0.55, 0.15, 0.05, -0.1, -0.15)
             ), 0, 9, 9
         )
     );

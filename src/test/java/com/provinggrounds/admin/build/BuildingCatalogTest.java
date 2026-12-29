@@ -23,9 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BuildingCatalogTest {
 
     @Test
-    void catalogHas52BuildingsWithExpectedStyleCounts() {
+    void catalogHas104BuildingsWithExpectedStyleCounts() {
         List<BuildingBlueprint> all = BuildingCatalog.all();
-        assertEquals(52, all.size(), "建築目錄應包含 52 棟建築");
+        assertEquals(104, all.size(), "建築目錄應包含 104 棟建築（原 52 棟＋霓虹高樓 32 棟＋焦土廢墟 20 棟）");
 
         assertEquals(7, BuildingCatalog.byStyle(BuildingStyle.MODERN).size());
         assertEquals(7, BuildingCatalog.byStyle(BuildingStyle.INDUSTRIAL).size());
@@ -35,6 +35,8 @@ class BuildingCatalogTest {
         assertEquals(6, BuildingCatalog.byStyle(BuildingStyle.MEDIEVAL).size());
         assertEquals(6, BuildingCatalog.byStyle(BuildingStyle.DESERT).size());
         assertEquals(6, BuildingCatalog.byStyle(BuildingStyle.MARITIME).size());
+        assertEquals(32, BuildingCatalog.byStyle(BuildingStyle.CYBER).size());
+        assertEquals(20, BuildingCatalog.byStyle(BuildingStyle.WASTE).size());
 
         Set<String> ids = new HashSet<>();
         for (BuildingBlueprint bp : all) {
@@ -43,7 +45,7 @@ class BuildingCatalogTest {
             assertTrue(ids.add(bp.id()), "建築 ID 不得重複: " + bp.id());
             assertTrue(bp.width() >= 15 && bp.depth() >= 15 && bp.height() >= 10,
                     "建築尺寸異常: " + bp.id());
-            assertTrue(bp.lootCount() >= 20, "建築物資點數異常: " + bp.id());
+            assertTrue(bp.lootCount() >= (bp.style() == BuildingStyle.WASTE ? 6 : 20), "建築物資點數異常: " + bp.id());
         }
 
         List<String> expectedNewIds = List.of(

@@ -55,9 +55,21 @@ public class MapRegistry extends SavedData {
     private record Retirement(int id, String oldName, String presetKey) {}
 
     private static final List<Retirement> RETIREMENTS = List.of(
-        new Retirement(3, "櫻峰之城", "imperial"),     // → 緋櫻古城
-        new Retirement(5, "普羅米修斯禁區", "arctic")  // → 極光要塞
+        new Retirement(3, "櫻峰之城", "neon"),          // → 霓虹深城（緋櫻古城、極光要塞已在 #9、#8）
+        new Retirement(5, "普羅米修斯禁區", "wasteland") // → 焦土廢城
     );
+
+    /** 第 19 批新增的兩張主題地圖：偏好編號與中心（#3、#5 沿用被移除的舊位置）。 */
+    private record NewSlot(String presetKey, int preferredId, double cx, double cz) {}
+
+    private static final List<NewSlot> NEW_SLOTS = List.of(
+        new NewSlot("neon", 3, -86, 5037),
+        new NewSlot("wasteland", 5, -4, -5001)
+    );
+    private static final String SLOTS_FLAG = "theme_slots_v19";
+
+    /** 這份存檔是否已經處理過新主題地圖的補位（只做一次，之後管理員刪掉就不會再冒出來）。 */
+    private boolean slotsSeeded;
 
     /** 讀檔時被移除（或原地換成主題地圖）的舊地圖，等拿得到伺服器時清掉祭壇、佈局紀錄與俯視圖。 */
     public record RetiredMap(int id, String name, double cx, double cz, double radius) {}
@@ -70,9 +82,12 @@ public class MapRegistry extends SavedData {
         // 位置沿用舊中心，半徑用主題的半徑；用 /pg map generate all 或 regen 蓋出來）
         r.maps.put(1, new BRMap(1, "經典", 0, 0, 400));
         r.maps.put(2, new BRMap(2, "腐蝕之地", -5306, 308, 300));
-        r.maps.put(3, themeSlot(3, "imperial", -86, 5037));
+        r.maps.put(3, themeSlot(3, "neon", -86, 5037));
         r.maps.put(4, new BRMap(4, "山吹城", 5002, 4, 300));
-        r.maps.put(5, themeSlot(5, "arctic", -4, -5001));
+        r.maps.put(5, themeSlot(5, "wasteland", -4, -5001));
+        r.maps.put(8, themeSlot(8, "arctic", 4992, -5008));
+        r.maps.put(9, themeSlot(9, "imperial", 4992, 4992));
+        r.slotsSeeded = true;
         r.setDirty();
         return r;
     }
@@ -93,11 +108,46 @@ public class MapRegistry extends SavedData {
             if (old == null || !rt.oldName().equals(old.name.trim())) continue;
             retired.add(new RetiredMap(old.id, old.name, old.centerX, old.centerZ, old.radius));
             BRMapPresets.Preset p = BRMapPresets.byKeyOrSize(rt.presetKey());
+            if (p == null) continue;
             boolean exists = maps.values().stream().anyMatch(m -> m != old && m.name.trim().equals(p.displayName()));
             if (exists) maps.remove(old.id);
             else maps.put(old.id, new BRMap(old.id, p.displayName(), old.centerX, old.centerZ, p.radius()));
             setDirty();
         }
+    }
+
+    /**
+     * 第 19 批：補上霓虹深城（偏好 #3）與焦土廢城（偏好 #5）。已經有同名地圖就不動；偏好編號被占用就用最小的空編號；
+     * 中心離任何現有地圖太近（會互相蓋到）就跳過並記警告，不會動到既有存檔。
+     */
+    private void ensureNewThemeSlots() {
+        if (slotsSeeded) return;
+        boolean all = true;
+        for (NewSlot ns : NEW_SLOTS) {
+            BRMapPresets.Preset p = BRMapPresets.byKeyOrSize(ns.presetKey());
+            if (p == null) { all = false; continue; }
+            if (maps.values().stream().anyMatch(m -> m.name.trim().equals(p.displayName()))) continue;
+            double cx = ns.cx(), cz = ns.cz();
+            boolean clash = false;
+            for (BRMap m : maps.values()) {
+                double d = Math.hypot(m.centerX - cx, m.centerZ - cz);
+                if (d < m.radius + p.radius() + 100.0) clash = true;
+            }
+            if (clash) {
+                com.provinggrounds.ProvingGroundsMod.LOGGER.warn("新主題地圖「{}」的預設位置 ({}, {}) 與現有地圖重疊，已跳過；請手動新增。",
+                    p.displayName(), (int) cx, (int) cz);
+                continue;
+            }
+            int id = ns.preferredId();
+            if (maps.containsKey(id)) {
+                id = 1;
+                while (maps.containsKey(id)) id++;
+            }
+            maps.put(id, new BRMap(id, p.displayName(), cx, cz, p.radius()));
+            com.provinggrounds.ProvingGroundsMod.LOGGER.info("已新增主題地圖空位 #{}「{}」，用 /pg map generate {} 蓋出來。", id, p.displayName(), p.key());
+        }
+        slotsSeeded = all;
+        setDirty();
     }
 
     /** 伺服器已啟動後清掉被移除地圖留下的祭壇紀錄、佈局紀錄與俯視圖（只做一次）。 */
@@ -246,11 +296,13 @@ public class MapRegistry extends SavedData {
             list.add(t);
         }
         tag.put("maps", list);
+        tag.putBoolean(SLOTS_FLAG, slotsSeeded);
         return tag;
     }
 
     static MapRegistry load(CompoundTag tag) {
         MapRegistry r = new MapRegistry();
+        r.slotsSeeded = tag.getBoolean(SLOTS_FLAG);
         ListTag list = tag.getList("maps", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag t = list.getCompound(i);
@@ -266,6 +318,7 @@ public class MapRegistry extends SavedData {
             r.maps.put(m.id, m);
         }
         r.retireUnauthorized();
+        r.ensureNewThemeSlots();
         return r;
     }
 }

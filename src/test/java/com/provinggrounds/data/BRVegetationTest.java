@@ -27,7 +27,7 @@ class BRVegetationTest {
             int r = preset.radius();
             BRVegetation.Region reg = new BRVegetation.Region(plan, plan.centerX - r - 4, plan.centerX + r + 4, plan.centerZ - r - 4, plan.centerZ + r + 4);
             List<BRVegetation.Plant> plants = all(plan, reg);
-            assertFalse(plants.isEmpty(), preset.key() + " 沒有任何植物");
+            assertTrue(preset.theme() == BRMapPresets.Theme.NEON ? plants.isEmpty() : !plants.isEmpty(), preset.key() + " 植物有無不符（霓虹深城應該完全沒有）");
             for (BRVegetation.Plant p : plants) {
                 // 蘆葦本來就貼著水邊長，但植株本身那格不是水
                 assertTrue(plan.waterTop(p.x(), p.z()) == Plan.NO_WATER && plan.surfaceY(p.x(), p.z()) > preset.waterLevel(),
@@ -65,7 +65,7 @@ class BRVegetationTest {
                 }
             }
             System.out.println("SITES " + preset.key() + " " + count);
-            assertFalse(sites.isEmpty(), preset.key() + " 沒有任何野外場景");
+            assertTrue(preset.theme() == BRMapPresets.Theme.NEON ? sites.isEmpty() : !sites.isEmpty(), preset.key() + " 野外場景有無不符（霓虹深城應該完全沒有）");
         }
     }
 

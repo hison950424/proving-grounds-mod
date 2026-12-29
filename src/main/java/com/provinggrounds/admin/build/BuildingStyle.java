@@ -12,7 +12,9 @@ public enum BuildingStyle {
     CIVIC("civic", "都市地標", "適合：經典、大型城鎮核心跳點", 0xFF70D8FF),
     MEDIEVAL("medieval", "歐式古城", "適合：丘陵、城堡與古典街區", 0xFFD8B060),
     DESERT("desert", "沙漠戰區", "適合：荒漠、廢土與古遺跡地形", 0xFFF0C850),
-    MARITIME("maritime", "海港極地", "適合：海岸港口、雪山與特殊巨構", 0xFF88C8FF);
+    MARITIME("maritime", "海港極地", "適合：海岸港口、雪山與特殊巨構", 0xFF88C8FF),
+    CYBER("cyber", "霓虹高樓", "適合：霓虹深城", 0xFFFF40C8),
+    WASTE("waste", "焦土廢墟", "適合：焦土廢城", 0xFFB08050);
 
     public final String id, displayName, mapHint;
     public final int color;
