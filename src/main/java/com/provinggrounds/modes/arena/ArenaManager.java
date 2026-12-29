@@ -43,8 +43,9 @@ public final class ArenaManager {
     }
 
     /** 掉線分身被殺（計畫書 7 D）。 */
-    public static void onBodyKilled(com.provinggrounds.core.DisconnectBodies.OfflineState s, @javax.annotation.Nullable ServerPlayer killer) {
-        if (current != null) current.handleBodyDeath(s, killer);
+    public static void onBodyKilled(com.provinggrounds.core.DisconnectBodies.OfflineState s, @javax.annotation.Nullable ServerPlayer killer,
+                                    @javax.annotation.Nullable net.minecraft.world.damagesource.DamageSource source) {
+        if (current != null) current.handleBodyDeath(s, killer, source);
     }
 
     public static boolean debugGoOffline(ServerPlayer p) {
@@ -211,6 +212,8 @@ public final class ArenaManager {
         // 倒地後才死（流血、放棄、環境致死、被別人補掉）：擊殺一律歸當初擊倒他的敵人
         ServerPlayer downedBy = current.downed.consumeDownedBy(victim.getUUID());
         if (downedBy != null && downedBy != victim && current.enemies(downedBy.getUUID(), victim.getUUID())) killer = downedBy;
+        net.minecraft.world.item.Item downedSpecial = current.downed.consumeDownedSpecial(victim.getUUID());
+        com.provinggrounds.core.KillEvents.setDownedSpecial(downedBy != null && killer == downedBy ? downedSpecial : null); // 擊殺圖示：倒地後流血死亡仍顯示當初擊倒的道具
         com.provinggrounds.core.KillEvents.setSource(event.getSource().getEntity() == killer ? event.getSource() : null); // 別人補掉的不算擊倒者爆頭
         current.deathSource = event.getSource(); // 成就用
         current.handleDeath(victim, killer);

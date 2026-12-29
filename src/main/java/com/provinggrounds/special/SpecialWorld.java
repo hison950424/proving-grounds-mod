@@ -49,7 +49,7 @@ public final class SpecialWorld {
 
     private SpecialWorld() {}
 
-    private record Burn(UUID owner, float damage, int[] ticks) {}
+    private record Burn(UUID owner, float damage, int[] ticks, @Nullable SpecialType type) {}
     private static final class Cloud { ServerLevel level; Vec3 pos; Vec3 dir; double travelled; UUID owner; }
     private record Area(ServerLevel level, Vec3 center, long end, @Nullable UUID owner) {}
     private static final class SnowTrail { Snowball ball; Vec3 start; long lastCol = Long.MIN_VALUE; }
@@ -68,8 +68,8 @@ public final class SpecialWorld {
     // ═════════════════════════════════════════════════════════════════════════
 
     /** 燃燒：每秒燒傷一次（不用原版的火，避免原版每秒再多扣 1）。 */
-    public static void burn(LivingEntity e, @Nullable ServerPlayer owner, int ticks, float damagePerSecond) {
-        BURNS.put(e.getUUID(), new Burn(owner == null ? null : owner.getUUID(), damagePerSecond, new int[] { ticks }));
+    public static void burn(LivingEntity e, @Nullable ServerPlayer owner, int ticks, float damagePerSecond, @Nullable SpecialType type) {
+        BURNS.put(e.getUUID(), new Burn(owner == null ? null : owner.getUUID(), damagePerSecond, new int[] { ticks }, type));
     }
 
     public static void addBlindCloud(ServerPlayer p) {
@@ -180,7 +180,7 @@ public final class SpecialWorld {
             if (b.ticks()[0] % 4 == 0) level.sendParticles(ParticleTypes.FLAME, le.getX(), le.getY() + 1, le.getZ(), 3, 0.3, 0.5, 0.3, 0.01);
             if (b.ticks()[0] % 20 == 0) {
                 ServerPlayer owner = b.owner() == null ? null : server.getPlayerList().getPlayer(b.owner());
-                le.hurt(com.provinggrounds.achieve.AttackDamage.of(owner != null ? level.damageSources().playerAttack(owner) : level.damageSources().onFire(), owner), b.damage());
+                le.hurt(com.provinggrounds.achieve.AttackDamage.of(owner != null ? level.damageSources().playerAttack(owner) : level.damageSources().onFire(), owner, b.type()), b.damage());
             }
         }
     }

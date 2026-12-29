@@ -5,6 +5,8 @@ import com.provinggrounds.events.ArmorEvents;
 import com.provinggrounds.modes.arena.ArenaMode;
 import com.provinggrounds.network.KillNoticePacket;
 import com.provinggrounds.network.PGNetwork;
+import com.provinggrounds.special.SpecialRegistry;
+import net.minecraft.world.item.Item;
 import com.provinggrounds.venue.Venue;
 import com.provinggrounds.venue.VenueManager;
 import net.minecraft.ChatFormatting;
@@ -13,6 +15,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -41,11 +44,47 @@ public final class KillEvents {
     /** 迷你死鬥的助攻紀錄；時鐘用世界時間（game time）。 */
     private static final AssistTracker MINIDM_ASSISTS = new AssistTracker();
     @Nullable private static DamageSource lastSource;
+    /** 倒地後才死時，當初把他打倒的特殊道具（ArenaManager 同時記下；沒有就是 null）。 */
+    @Nullable private static Item lastDownedSpecial;
 
     private KillEvents() {}
 
     /** ArenaManager 在轉交死亡事件前記下傷害來源（判斷爆頭）。 */
     public static void setSource(@Nullable DamageSource source) { lastSource = source; }
+
+    /** ArenaManager 在轉交死亡事件前記下「當初擊倒他的特殊道具」（擊殺圖示用）。 */
+    public static void setDownedSpecial(@Nullable Item icon) { lastDownedSpecial = icon; }
+
+    /**
+     * 擊殺／倒地通知的武器圖示。特殊道具、手榴彈、燃燒彈造成的就顯示那個物品（手上拿著刀或槍時也一樣，這些不在手上）；
+     * 倒地後才死（流血、放棄、被別人補掉；來源不是擊倒者自己的武器攻擊）時，沿用當初擊倒他的物品；其餘照舊顯示手上的東西。
+     * @param downedIcon 當初把他打倒的物品（{@link #iconOf} 的結果），沒有或不適用傳 null
+     */
+    public static ItemStack weaponOf(@Nullable ServerPlayer killer, @Nullable DamageSource src, @Nullable Item downedIcon) {
+        if (killer == null) return ItemStack.EMPTY;
+        Item t = iconOf(src, killer);
+        if (t == null && downedIcon != null && (src == null || src.getEntity() != killer || src.is(DamageTypes.GENERIC_KILL))) {
+            t = downedIcon; // 最後一擊不是擊倒者自己用武器打的：照當初擊倒的物品
+        }
+        return t != null ? new ItemStack(t) : killer.getMainHandItem().copyWithCount(1);
+    }
+
+    /** 這次傷害若是特殊道具、手榴彈或燃燒彈造成、且算在 by 頭上，回傳該物品；否則 null（倒地時記下，之後流血死亡也用它）。 */
+    @Nullable
+    public static Item iconOf(@Nullable DamageSource src, @Nullable ServerPlayer by) {
+        if (by == null || src == null) return null;
+        if (src instanceof com.provinggrounds.achieve.AttackDamage a) {
+            if (src.getEntity() != by && a.user != by) return null;
+            if (a.icon != null) return a.icon;
+            if (a.type != null) {
+                var item = SpecialRegistry.ITEM.get(a.type);
+                return item != null ? item.get() : null;
+            }
+            return null;
+        }
+        if (src.getEntity() == by && src.getDirectEntity() instanceof com.provinggrounds.item.GrenadeEntity g) return g.getItem().getItem();
+        return null;
+    }
 
     /** 擊殺紀錄的旗標（爆頭；大逃殺的擊殺資訊用）。 */
     public static int flagsFor(@Nullable ServerPlayer killer, ServerPlayer victim, @Nullable DamageSource source) {
@@ -60,7 +99,7 @@ public final class KillEvents {
     public static void arenaKill(ArenaMode m, @Nullable ServerPlayer killer, @Nullable ArenaMode.ArenaPlayer k,
                                  ServerPlayer victim, ArenaMode.ArenaPlayer v, int lostStreak) {
         boolean hs = killer != null && headshot(victim, lastSource);
-        ItemStack weapon = killer != null ? killer.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
+        ItemStack weapon = weaponOf(killer, lastSource, lastDownedSpecial);
         String kName = killer != null ? killer.getGameProfile().getName() : "";
         int flags = KillNoticePacket.flags(hs);
         int kColor = k != null ? m.colorOf(k) : 0xFFFFFF;
@@ -70,6 +109,7 @@ public final class KillEvents {
         }
         if (lostStreak >= STREAK_ANNOUNCE) announceEnded(victim.server, v.name, lostStreak, kName);
         lastSource = null;
+        lastDownedSpecial = null;
     }
 
     /** 死屍偽裝：假的擊殺紀錄。假擊殺者自己也看得到，但不給擊殺圖示與音效。 */
@@ -85,8 +125,8 @@ public final class KillEvents {
 
     /** 掉線分身被殺（計畫書 7 D）：沒有被擊殺者的玩家物件，用名字與隊伍顏色。 */
     public static void arenaKillOffline(ArenaMode m, net.minecraft.server.MinecraftServer server, @Nullable ServerPlayer killer,
-                                        @Nullable ArenaMode.ArenaPlayer k, ArenaMode.ArenaPlayer v, int lostStreak) {
-        ItemStack weapon = killer != null ? killer.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
+                                        @Nullable ArenaMode.ArenaPlayer k, ArenaMode.ArenaPlayer v, int lostStreak, @Nullable DamageSource source) {
+        ItemStack weapon = weaponOf(killer, source, null);
         String kName = killer != null ? killer.getGameProfile().getName() : "";
         int kColor = k != null ? m.colorOf(k) : 0xFFFFFF;
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -101,14 +141,15 @@ public final class KillEvents {
         if (attacker == null || attacker == victim) return;
         int flags = KillNoticePacket.KNOCK | KillNoticePacket.flags(headshot(victim, source));
         PGNetwork.sendTo(attacker, new KillNoticePacket(false, true, attacker.getGameProfile().getName(), 0xFFFFFF,
-            victim.getGameProfile().getName(), 0xFFFFFF, attacker.getMainHandItem().copyWithCount(1), flags, 0));
+            victim.getGameProfile().getName(), 0xFFFFFF, weaponOf(attacker, source, null), flags, 0));
     }
 
     /** 大逃殺淘汰：只給擊殺者圖示與音效。 */
-    public static void brKill(@Nullable ServerPlayer killer, ServerPlayer victim, @Nullable DamageSource source, int streak) {
+    public static void brKill(@Nullable ServerPlayer killer, ServerPlayer victim, @Nullable DamageSource source, @Nullable DamageSource weaponSource,
+                              @Nullable Item downedType, int streak) {
         if (killer == null) return;
         PGNetwork.sendTo(killer, new KillNoticePacket(false, true, killer.getGameProfile().getName(), 0xFFFFFF,
-            victim.getGameProfile().getName(), 0xFFFFFF, killer.getMainHandItem().copyWithCount(1), KillNoticePacket.flags(headshot(victim, source)), streak));
+            victim.getGameProfile().getName(), 0xFFFFFF, weaponOf(killer, weaponSource, downedType), KillNoticePacket.flags(headshot(victim, source)), streak));
     }
 
     /** 所有模式通用：助攻旗幟與音效（計畫書 10）。 */
@@ -159,7 +200,7 @@ public final class KillEvents {
         if (killer != null) {
             streak = MINIDM_STREAK.merge(killer.getUUID(), 1, Integer::sum);
             boolean hs = headshot(victim, event.getSource());
-            ItemStack weapon = killer.getMainHandItem().copyWithCount(1);
+            ItemStack weapon = weaponOf(killer, event.getSource(), null);
             int flags = KillNoticePacket.flags(hs);
             for (ServerPlayer p : victim.server.getPlayerList().getPlayers()) {
                 if (!inMiniDm(p)) continue;
@@ -196,7 +237,7 @@ public final class KillEvents {
                 || com.provinggrounds.modes.arena.ArenaManager.isParticipant(vp.getUUID())) return;
         }
         PGNetwork.sendTo(killer, new KillNoticePacket(false, true, killer.getGameProfile().getName(), 0xFFFFFF,
-            victim.getName().getString(), 0xFFFFFF, killer.getMainHandItem().copyWithCount(1), 0, 0));
+            victim.getName().getString(), 0xFFFFFF, weaponOf(killer, event.getSource(), null), 0, 0));
     }
 
     /** 離開迷你死鬥（換場地、離線）就歸零。 */

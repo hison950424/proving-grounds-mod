@@ -125,6 +125,8 @@ public class BattleRoyaleMode {
         boolean downed = false;
         int bleedTicks;
         @Nullable UUID downedBy;
+        /** 把他打倒的特殊道具（擊殺圖示用；不是道具打倒的為 null）。 */
+        @Nullable net.minecraft.world.item.Item downedSpecial;
         int lockedSlot;
         @Nullable Entity seat;
         int reviveTicks;
@@ -1231,6 +1233,7 @@ public class BattleRoyaleMode {
         part.reviveTicks = 0;
         part.reviver = null;
         part.downedBy = attacker != null ? attacker.getUUID() : null;
+        part.downedSpecial = com.provinggrounds.core.KillEvents.iconOf(source, attacker); // 擊殺圖示：倒地後流血死亡也顯示當初的道具
         if (attacker != null && attacker != victim && !TeamManager.get().isSameTeam(attacker, victim)) {
             com.provinggrounds.core.EvoShieldSystem.awardProgress(attacker, com.provinggrounds.core.EvoShieldSystem.KNOCK_REVIVE_PROGRESS); // 擊倒敵人 +50 進度
         }
@@ -1594,7 +1597,7 @@ public class BattleRoyaleMode {
             part.name, colorOf(victim.getUUID()), false, com.provinggrounds.core.KillEvents.flagsFor(killer, victim, source)));
         if (killer != null && !TeamManager.get().isSameTeam(killer, victim)) { // 擊殺圖示與音效（計畫書 5 的 E3）
             Participant kpart = participants.get(killer.getUUID());
-            com.provinggrounds.core.KillEvents.brKill(killer, victim, source, kpart != null ? kpart.stats.kills : 1);
+            com.provinggrounds.core.KillEvents.brKill(killer, victim, source, deathSource, part.downedBy != null ? part.downedSpecial : null, kpart != null ? kpart.stats.kills : 1);
         }
 
         // 屍體位置：掉進虛空時用最後站穩的位置
@@ -1707,7 +1710,7 @@ public class BattleRoyaleMode {
                             if (sp != null) { eliminate(sp, p, null, Cause.TEAM_WIPE); changed = true; }
                             else if (p.offline && level != null) { // 掉線倒地（計畫書 7 D）：分身也跟著死
                                 var s = com.provinggrounds.core.DisconnectBodies.get(level.getServer(), p.id);
-                                if (s != null) { offlineEliminate(p, s, null, "隊伍全倒"); changed = true; }
+                                if (s != null) { offlineEliminate(p, s, null, "隊伍全倒", null); changed = true; }
                             }
                         }
                     }
@@ -1833,14 +1836,15 @@ public class BattleRoyaleMode {
             ServerPlayer downer = player(part.downedBy);
             if (downer != null && !TeamManager.get().isSameTeam(downer.getUUID(), part.id)) killer = downer;
         }
-        offlineEliminate(part, s, killer, "分身被擊殺");
+        offlineEliminate(part, s, killer, "分身被擊殺", source);
     }
 
     /**
      * 不需要玩家物件的淘汰（計畫書 7 D：掉線分身被殺、掉線超時）。統計、擊殺、擊殺紀錄、墓碑、復活牌、整隊檢查都跟一般淘汰一樣，
      * 但不會有復活牌（跟以前掉線一樣）。玩家之後回來只能旁觀（回來時背包會被清空）。
      */
-    private void offlineEliminate(Participant part, com.provinggrounds.core.DisconnectBodies.OfflineState s, @Nullable ServerPlayer killer, String why) {
+    private void offlineEliminate(Participant part, com.provinggrounds.core.DisconnectBodies.OfflineState s, @Nullable ServerPlayer killer, String why,
+                                  @Nullable DamageSource source) {
         if (level == null || !part.alive) return;
         PGConfig c = PGConfig.SERVER;
         PlayerDataManager data = PlayerDataManager.get();
@@ -1855,7 +1859,7 @@ public class BattleRoyaleMode {
             if (kp != null) { kp.stats.kills++; kp.stats.xp += xp; }
             killer.displayClientMessage(Component.literal("擊殺 " + part.name + "  +" + xp + " 經驗").withStyle(ChatFormatting.GOLD), true);
             PGNetwork.sendTo(killer, new com.provinggrounds.network.KillNoticePacket(false, true, killer.getGameProfile().getName(), 0xFFFFFF,
-                part.name, 0xFFFFFF, killer.getMainHandItem().copyWithCount(1), 0, kp != null ? kp.stats.kills : 1));
+                part.name, 0xFFFFFF, com.provinggrounds.core.KillEvents.weaponOf(killer, source, null), 0, kp != null ? kp.stats.kills : 1));
         } else {
             killer = null;
         }
@@ -1891,7 +1895,7 @@ public class BattleRoyaleMode {
             if (level.getGameTime() - s.since < limit) continue;
             var body = com.provinggrounds.core.DisconnectBodies.bodyOf(server, part.id);
             if (body != null) s.pos = body.position();
-            offlineEliminate(part, s, null, "掉線過久");
+            offlineEliminate(part, s, null, "掉線過久", null);
             com.provinggrounds.core.DisconnectBodies.remove(server, part.id);
             com.provinggrounds.core.DisconnectBodies.notifyTeam(server, part.id, part.name + " 因掉線過久被移出");
         }

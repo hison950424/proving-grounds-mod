@@ -287,7 +287,7 @@ public final class DisconnectBodies {
         store(server).setDirty();
         ServerPlayer killer = source.getEntity() instanceof ServerPlayer k ? k : null;
         if ("br".equals(s.mode)) BattleRoyaleMode.get().onBodyKilled(s, killer, source);
-        else ArenaManager.onBodyKilled(s, killer);
+        else ArenaManager.onBodyKilled(s, killer, source);
     }
 
     /** 倒地的分身流血到 0：當作被擊倒的人殺死（沒有擊倒者就是自然死亡）。 */

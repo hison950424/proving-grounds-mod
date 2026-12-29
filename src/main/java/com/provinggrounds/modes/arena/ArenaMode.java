@@ -795,7 +795,8 @@ public abstract class ArenaMode {
     }
 
     /** 掉線分身被殺（計畫書 7 D）：等於這位玩家死亡一次（擊殺、金錢、分數照常）；回來之前不重生，回來後走重生倒數。 */
-    public void handleBodyDeath(com.provinggrounds.core.DisconnectBodies.OfflineState s, @Nullable ServerPlayer killer) {
+    public void handleBodyDeath(com.provinggrounds.core.DisconnectBodies.OfflineState s, @Nullable ServerPlayer killer,
+                                @Nullable net.minecraft.world.damagesource.DamageSource source) {
         ArenaPlayer v = players.get(s.owner);
         if (v == null || endTicks >= 0) return;
         v.deaths++;
@@ -811,7 +812,7 @@ public abstract class ArenaMode {
             k.streak++;
         }
         noteDeath(v, null, counted ? killer : null, k);
-        com.provinggrounds.core.KillEvents.arenaKillOffline(this, server, counted ? killer : null, counted ? k : null, v, lostStreak);
+        com.provinggrounds.core.KillEvents.arenaKillOffline(this, server, counted ? killer : null, counted ? k : null, v, lostStreak, source);
         awardAssists(s.owner, v.name, counted ? killer : null);
         if (!counted) return;
         AmmoReserve.add(killer); // 擊殺補一份備彈

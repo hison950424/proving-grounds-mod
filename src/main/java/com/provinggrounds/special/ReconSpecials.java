@@ -299,7 +299,7 @@ public final class ReconSpecials {
         for (Boom b : List.copyOf(BOOMS)) {
             if (b.at() > now) continue;
             BOOMS.remove(b);
-            Engines.shockwave(b.level(), b.pos(), 3, 20, 0, server.getPlayerList().getPlayer(b.owner()), true);
+            Engines.shockwave(b.level(), b.pos(), 3, 20, 0, server.getPlayerList().getPlayer(b.owner()), true, SpecialType.DRONE);
             ZoneFx.burst(b.level(), b.pos().add(0, 0.5, 0), 3.0, ZoneFx.ORANGE, 12);
             if (BattleRoyaleMode.get().isRunning()) BlockProtection.mineBlast(b.level(), b.pos(), 3.0); // 只有大逃殺才炸地形
         }
@@ -518,7 +518,7 @@ public final class ReconSpecials {
             reflecting = true;
             try {
                 shooter.invulnerableTime = 0; // 連發子彈每一發都要全額反彈，不被受傷無敵時間吃掉
-                shooter.hurt(com.provinggrounds.achieve.AttackDamage.of(victim instanceof ServerPlayer p ? victim.damageSources().playerAttack(p) : victim.damageSources().mobAttack(victim), victim), event.getAmount());
+                shooter.hurt(com.provinggrounds.achieve.AttackDamage.of(victim instanceof ServerPlayer p ? victim.damageSources().playerAttack(p) : victim.damageSources().mobAttack(victim), victim, SpecialType.REFLECT_SHIELD), event.getAmount());
             } finally {
                 reflecting = false;
             }

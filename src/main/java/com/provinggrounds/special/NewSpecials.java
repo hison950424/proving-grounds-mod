@@ -91,9 +91,9 @@ public final class NewSpecials {
     }
 
     /** 同隊（含自己）用一般魔法傷害（隊伍關閉友傷時也一定會受傷）；敵人算在使用者頭上（擊殺紀錄正確）。 */
-    public static DamageSource sourceFor(ServerLevel level, @Nullable ServerPlayer owner, net.minecraft.world.entity.LivingEntity victim) {
-        if (owner == null || Engines.ally(owner, victim)) return com.provinggrounds.achieve.AttackDamage.of(level.damageSources().magic(), owner);
-        return com.provinggrounds.achieve.AttackDamage.of(level.damageSources().playerAttack(owner), owner);
+    public static DamageSource sourceFor(ServerLevel level, @Nullable ServerPlayer owner, net.minecraft.world.entity.LivingEntity victim, @Nullable SpecialType type) {
+        if (owner == null || Engines.ally(owner, victim)) return com.provinggrounds.achieve.AttackDamage.of(level.damageSources().magic(), owner, type);
+        return com.provinggrounds.achieve.AttackDamage.of(level.damageSources().playerAttack(owner), owner, type);
     }
 
     /** 範圍內（球形）的所有玩家，含自己；不含觀戰者。 */
@@ -181,7 +181,7 @@ public final class NewSpecials {
             double perp = v.subtract(dir.scale(along)).length();
             double width = Math.min(DRILL_HALF_WIDTH, 0.6 + along * 0.45) + 0.4; // 0.4 = 身體寬度
             if (perp > width) continue;
-            SpecialWorld.burn(t, owner == null || Engines.ally(owner, t) ? null : owner, DRILL_BURN_TICKS, DRILL_BURN_DPS);
+            SpecialWorld.burn(t, owner == null || Engines.ally(owner, t) ? null : owner, DRILL_BURN_TICKS, DRILL_BURN_DPS, SpecialType.FIRE_DRILL);
         }
     }
 
@@ -344,13 +344,13 @@ public final class NewSpecials {
                     Vec3 at = new Vec3(x, groundY(s.level, x, s.center.y, z), z);
                     strike(s.level, at, owner);
                     for (ServerPlayer t : playersHoriz(s.level, at, THOR_HIT_RADIUS, 3)) {
-                        if (!DeployedStructures.shielded(s.level, at.add(0, 0.5, 0), t)) t.hurt(sourceFor(s.level, owner, t), THOR_DAMAGE);
+                        if (!DeployedStructures.shielded(s.level, at.add(0, 0.5, 0), t)) t.hurt(sourceFor(s.level, owner, t, SpecialType.THOR_HAMMER), THOR_DAMAGE);
                     }
                 }
             } else if (s.plus && s.age % 10 == 0) { // 每 0.5 秒：範圍內每個玩家各被一道雷打中
                 for (ServerPlayer t : playersHoriz(s.level, s.center, THOR_RADIUS, 12)) {
                     strike(s.level, t.position(), owner);
-                    if (!DeployedStructures.shielded(s.level, t.position().add(0, 6, 0), t)) t.hurt(sourceFor(s.level, owner, t), THOR_PLUS_DAMAGE);
+                    if (!DeployedStructures.shielded(s.level, t.position().add(0, 6, 0), t)) t.hurt(sourceFor(s.level, owner, t, SpecialType.THOR_HAMMER_PLUS), THOR_PLUS_DAMAGE);
                 }
             }
             if (s.age % 10 == 0) { // 範圍邊框

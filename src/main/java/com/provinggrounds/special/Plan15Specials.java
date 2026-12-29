@@ -157,7 +157,7 @@ public final class Plan15Specials {
                 if (dx * dx + dy * dy + dz * dz <= 15 * 15) BlockProtection.clearForGiant(level, pos);
             }
         }
-        Engines.shockwave(level, c, 15, 25, 0, p, true);
+        Engines.shockwave(level, c, 15, 25, 0, p, true, SpecialType.GIANT_FORM);
     }
 
     /** 巨大化期間：碰撞箱碰到的方塊清掉（只有大逃殺）。 */

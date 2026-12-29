@@ -662,7 +662,7 @@ public final class Plan9Specials {
                     ServerPlayer p = server.getPlayerList().getPlayer(e.getKey());
                     if (p == null || !p.isAlive() || p.isSpectator()) continue;
                     if (p.position().distanceToSqr(e.getValue()) > 0.08 * 0.08) {
-                        p.hurt(NewSpecials.sourceFor(g.level, owner, p), 25f);
+                        p.hurt(NewSpecials.sourceFor(g.level, owner, p, SpecialType.RED_LIGHT), 25f);
                         sendTitle(p, "你動了！-25 HP", ChatFormatting.DARK_RED, "123 木頭人懲罰", ChatFormatting.RED, 25);
                         p.playNotifySound(SoundEvents.ANVIL_LAND, SoundSource.MASTER, 0.8f, 0.8f);
                     }

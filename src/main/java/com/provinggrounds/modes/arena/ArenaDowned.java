@@ -45,6 +45,8 @@ public final class ArenaDowned {
     private static final class State {
         int bleedTicks = 20;
         @Nullable UUID downedBy;
+        /** 把他打倒的特殊道具（擊殺圖示用）。 */
+        @Nullable net.minecraft.world.item.Item downedSpecial;
         @Nullable UUID reviver;
         int reviveTicks;
     }
@@ -57,6 +59,8 @@ public final class ArenaDowned {
     private final Set<UUID> finishing = new HashSet<>();
     /** 記錄倒地最終死亡前的擊倒者（即使流血自然死亡、長按 F 放棄或被其他傷害補刀也能 100% 歸屬擊殺）。 */
     private final Map<UUID, UUID> lastDownedBy = new HashMap<>();
+    /** 同上：最終死亡前，擊倒他的特殊道具。 */
+    private final Map<UUID, net.minecraft.world.item.Item> lastDownedSpecial = new HashMap<>();
 
     ArenaDowned(ArenaMode mode) { this.mode = mode; }
 
@@ -68,6 +72,15 @@ public final class ArenaDowned {
             aid = s != null ? s.downedBy : null;
         }
         return aid != null ? mode.server.getPlayerList().getPlayer(aid) : null;
+    }
+
+    /** 最終死亡時取走當初擊倒他的特殊道具（沒有、或不是道具擊倒的回 null）。要在 consumeDownedBy 同一個死亡事件裡呼叫。 */
+    @Nullable
+    public net.minecraft.world.item.Item consumeDownedSpecial(UUID victimId) {
+        net.minecraft.world.item.Item t = lastDownedSpecial.remove(victimId);
+        if (t != null) return t;
+        State s = downed.get(victimId);
+        return s != null ? s.downedSpecial : null;
     }
 
     /** 團隊模式倒地長按 F（3 秒）放棄並直接死亡（仍計擊殺給擊倒者）。 */
@@ -130,6 +143,7 @@ public final class ArenaDowned {
         State s = new State();
         ServerPlayer attacker = source.getEntity() instanceof ServerPlayer a && a != victim ? a : null;
         s.downedBy = attacker != null ? attacker.getUUID() : null;
+        s.downedSpecial = com.provinggrounds.core.KillEvents.iconOf(source, attacker);
         downed.put(victim.getUUID(), s);
         com.provinggrounds.achieve.AchEvents.knocked(victim, source); // 成就：記下是怎麼被打倒的
         DownedCore.applyDowned(victim, c().brDownedHealth.get().floatValue());
@@ -143,7 +157,7 @@ public final class ArenaDowned {
         mode.onKnocked(v, s.downedBy);
         com.provinggrounds.modes.br.ai.AiRescue.onDowned(victim, source); // 同隊 AI 的倒地報點（沒有 AI 時直接略過）
         String kName = attacker != null ? attacker.getGameProfile().getName() : "";
-        ItemStack weapon = attacker != null ? attacker.getMainHandItem().copyWithCount(1) : ItemStack.EMPTY;
+        ItemStack weapon = com.provinggrounds.core.KillEvents.weaponOf(attacker, source, null); // 特殊道具打倒的顯示道具，不是手上的刀
         int flags = KillNoticePacket.KNOCK | com.provinggrounds.core.KillEvents.flagsFor(attacker, victim, source);
         for (ServerPlayer p : mode.online()) {
             PGNetwork.sendTo(p, new KillNoticePacket(true, p == attacker, kName, k != null ? mode.colorOf(k) : 0xFFFFFF, v.name, mode.colorOf(v),
@@ -176,6 +190,7 @@ public final class ArenaDowned {
         State s = downed.get(p.getUUID());
         if (s != null && s.downedBy != null) {
             lastDownedBy.put(p.getUUID(), s.downedBy);
+            if (s.downedSpecial != null) lastDownedSpecial.put(p.getUUID(), s.downedSpecial);
         }
         clear(p, p.getUUID());
         ServerPlayer by = s != null && s.downedBy != null ? mode.server.getPlayerList().getPlayer(s.downedBy) : null;

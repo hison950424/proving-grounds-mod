@@ -29,8 +29,8 @@ public final class Engines {
     private Engines() {}
 
     /** 傷害來源：有施放者時算他造成的（擊殺紀錄正確），沒有時是一般傷害。 */
-    public static DamageSource source(ServerLevel level, @Nullable ServerPlayer by) {
-        return com.provinggrounds.achieve.AttackDamage.of(by != null ? level.damageSources().playerAttack(by) : level.damageSources().magic(), by);
+    public static DamageSource source(ServerLevel level, @Nullable ServerPlayer by, @Nullable SpecialType type) {
+        return com.provinggrounds.achieve.AttackDamage.of(by != null ? level.damageSources().playerAttack(by) : level.damageSources().magic(), by, type);
     }
 
     /** 同隊（含自己）。 */
@@ -67,25 +67,26 @@ public final class Engines {
     }
 
     /** 衝擊波：用設定檔的預設值。 */
-    public static void shockwave(ServerLevel level, Vec3 c, double radius, @Nullable ServerPlayer by) {
+    public static void shockwave(ServerLevel level, Vec3 c, double radius, @Nullable ServerPlayer by, @Nullable SpecialType type) {
         SpecialConfig s = SpecialConfig.get();
         // 預設會影響自己與隊友（friendly_fire；擊退盾的衝撞另外呼叫、不影響自己）
-        shockwave(level, c, radius, s.shockCenterDamage.get(), SpecialConfig.ticks(s.shockConcussSeconds), by, !s.friendlyFire.get());
+        shockwave(level, c, radius, s.shockCenterDamage.get(), SpecialConfig.ticks(s.shockConcussSeconds), by, !s.friendlyFire.get(), type);
     }
 
     /**
      * 衝擊波。
      * @param spareAllies true = 施放者與隊友不受影響
+     * @param type 是哪一種特殊道具造成的（擊殺通知的武器圖示用）
      */
     public static void shockwave(ServerLevel level, Vec3 c, double radius, double centerDamage, int concussTicks,
-                                 @Nullable ServerPlayer by, boolean spareAllies) {
+                                 @Nullable ServerPlayer by, boolean spareAllies, @Nullable SpecialType type) {
         double knock = SpecialConfig.get().shockKnockback.get();
         for (LivingEntity e : livingAround(level, c, radius)) {
             if (spareAllies && ally(by, e)) continue;
             com.provinggrounds.events.BulletHitEvents.allow(e); // 衝擊波是特別允許的擊退（要在造成傷害之前）
             double dist = e.position().distanceTo(c);
             double k = Math.max(0, 1 - dist / radius);
-            if (centerDamage > 0 && k > 0) e.hurt(source(level, by), (float) (centerDamage * k));
+            if (centerDamage > 0 && k > 0) e.hurt(source(level, by, type), (float) (centerDamage * k));
             Vec3 dir = e.position().subtract(c);
             dir = new Vec3(dir.x, 0, dir.z);
             dir = dir.lengthSqr() < 1e-4 ? new Vec3(0, 0, 0) : dir.normalize();

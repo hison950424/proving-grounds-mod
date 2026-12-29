@@ -224,14 +224,14 @@ public final class AssaultSpecials {
             }
             case DRAGON_BOMB -> {
                 if (left % 10 != 0 || !z.inside(t.position(), DRAGON_RADIUS) || t.getY() < z.c.y - 1.5 || t.getY() > z.c.y + 2.5) return;
-                t.hurt(NewSpecials.sourceFor(z.level, owner, t), DRAGON_DAMAGE);
+                t.hurt(NewSpecials.sourceFor(z.level, owner, t, SpecialType.DRAGON_BOMB), DRAGON_DAMAGE);
             }
             case SNOW_STORM -> {
                 if (z.inside(t.position(), SNOW_RADIUS)) Engines.effect(t, SpecialRegistry.BLIZZARD.get(), 12, 0);
             }
             case ACID_RAIN -> {
                 if (left % 10 == 0 && z.inside(t.position(), ACID_RADIUS) && z.level.canSeeSky(t.blockPosition().above())) {
-                    t.hurt(NewSpecials.sourceFor(z.level, owner, t), ACID_DAMAGE);
+                    t.hurt(NewSpecials.sourceFor(z.level, owner, t, SpecialType.ACID_RAIN), ACID_DAMAGE);
                 }
             }
             default -> {}
@@ -395,7 +395,7 @@ public final class AssaultSpecials {
             for (LivingEntity t : Targets.all(w.level)) { // 穿過或碰到的人（含自己）灼燒 3 秒、每秒 5 傷害
                 Long last = w.burned.get(t.getUUID());
                 if ((last != null && now - last < 20) || !touches(w, t)) continue;
-                SpecialWorld.burn(t, owner == null || Engines.ally(owner, t) ? null : owner, 60, 5f);
+                SpecialWorld.burn(t, owner == null || Engines.ally(owner, t) ? null : owner, 60, 5f, SpecialType.FIRE_WALL);
                 w.burned.put(t.getUUID(), now);
             }
         }
@@ -508,7 +508,7 @@ public final class AssaultSpecials {
             Vec3 at = c.position();
             MELONS.remove(c);
             c.discard();
-            Engines.shockwave(level, at, 4, 30, 20, owner, true);
+            Engines.shockwave(level, at, 4, 30, 20, owner, true, SpecialType.CHICKEN_STRIKE);
             if (BattleRoyaleMode.get().isRunning()) BlockProtection.mineBlast(level, at.add(0, 0.3, 0), 2.5); // 只有大逃殺才炸地形
         }
     }

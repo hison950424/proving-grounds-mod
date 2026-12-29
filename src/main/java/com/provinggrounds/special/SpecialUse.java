@@ -446,12 +446,15 @@ public final class SpecialUse {
     public static void triggerFakeCrate(ServerLevel level, BlockPos pos, ServerPlayer opener, @Nullable UUID ownerId) {
         SpecialConfig s = SpecialConfig.get();
         ServerPlayer owner = ownerId == null ? null : level.getServer().getPlayerList().getPlayer(ownerId);
+        var crateBlock = level.getBlockState(pos).getBlock(); // 移除前先看是哪一階的假箱（擊殺圖示用）
+        SpecialType crateType = crateBlock == PGBlocks.CRATE_HIGH.get() ? SpecialType.FAKE_CRATE_HIGH
+            : crateBlock == PGBlocks.CRATE_MID.get() ? SpecialType.FAKE_CRATE_MID : SpecialType.FAKE_CRATE_LOW;
         level.removeBlock(pos, false);
         SpecialWorld.forgetFakeCrate(level, pos);
         Vec3 c = Vec3.atCenterOf(pos);
         level.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION, c.x, c.y, c.z, 2, 0.3, 0.3, 0.3, 0);
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1f, 1.3f);
-        opener.hurt(com.provinggrounds.achieve.AttackDamage.of(owner != null && owner != opener ? level.damageSources().playerAttack(owner) : level.damageSources().magic(), owner),
+        opener.hurt(com.provinggrounds.achieve.AttackDamage.of(owner != null && owner != opener ? level.damageSources().playerAttack(owner) : level.damageSources().magic(), owner, crateType),
             s.fakeCrateDamage.get().floatValue());
         if (s.fakeCrateGlowSeconds.get() > 0) GlowManager.add(opener, GlowManager.Audience.ALL, null, false, s.fakeCrateGlowSeconds.get());
         int con = SpecialConfig.ticks(s.fakeCrateConcussSeconds);

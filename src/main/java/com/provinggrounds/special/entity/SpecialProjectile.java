@@ -259,7 +259,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             SpecialWorld.recordSnowColumn(level, (int) Math.floor(at.x), (int) Math.floor(at.z), at.y);
             discard();
         } else if (k == SpecialType.WIND_BOMB) {
-            Engines.shockwave(level, at, SpecialConfig.get().windShockRadius.get(), owner);
+            Engines.shockwave(level, at, SpecialConfig.get().windShockRadius.get(), owner, SpecialType.WIND_BOMB);
             discard();
         } else if (k == SpecialType.GAS_GRENADE) {
             SpecialWorld.addGas(level, at, owner);

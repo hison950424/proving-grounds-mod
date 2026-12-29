@@ -180,7 +180,7 @@ public class MineEntity extends Entity {
                 if (e.position().distanceToSqr(c) > FIELD_RADIUS * FIELD_RADIUS || !triggers(owner, e)) continue;
                 if (e instanceof ServerPlayer p) BattleRoyaleMode.get().interruptProgress(p);
                 e.stopUsingItem();
-                e.hurt(Engines.source(level, owner), 1.0f);
+                e.hurt(Engines.source(level, owner, mineType()), 1.0f);
                 Engines.concuss(e, 25);
                 level.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 0.4f, 2f);
             }
@@ -272,7 +272,7 @@ public class MineEntity extends Entity {
                     if (!ff && Engines.ally(owner, e)) continue;
                     if (com.provinggrounds.special.DeployedStructures.shielded(level, c.add(0, 0.3, 0), e)) continue; // 被碉堡擋住不受傷
                     double k = Math.max(0, 1 - e.position().distanceTo(c) / r);
-                    e.hurt(Engines.source(level, owner), (float) (s.landMineDamage.get() * k));
+                    e.hurt(Engines.source(level, owner, SpecialType.LAND_MINE), (float) (s.landMineDamage.get() * k));
                     e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SpecialConfig.ticks(s.landMineSlowSeconds), 1, false, false, true));
                 }
                 if (BattleRoyaleMode.get().isRunning()) { // 只有大逃殺會炸壞方塊
@@ -284,13 +284,13 @@ public class MineEntity extends Entity {
             case FIRE_MINE -> {
                 for (LivingEntity e : Engines.livingAround(level, c, r)) {
                     if (!ff && Engines.ally(owner, e)) continue;
-                    SpecialWorld.burn(e, owner, SpecialConfig.ticks(s.fireMineSeconds), s.fireMineDamage.get().floatValue());
+                    SpecialWorld.burn(e, owner, SpecialConfig.ticks(s.fireMineSeconds), s.fireMineDamage.get().floatValue(), SpecialType.FIRE_MINE);
                 }
                 com.provinggrounds.special.DeployedStructures.ignite(level, c, r);
                 level.sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.3, c.z, 80, r * 0.4, 0.3, r * 0.4, 0.05);
                 level.playSound(null, c.x, c.y, c.z, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1.5f, 0.8f);
             }
-            case SHOCK_MINE -> Engines.shockwave(level, c, r, owner);
+            case SHOCK_MINE -> Engines.shockwave(level, c, r, owner, SpecialType.SHOCK_MINE);
             default -> {}
         }
     }
