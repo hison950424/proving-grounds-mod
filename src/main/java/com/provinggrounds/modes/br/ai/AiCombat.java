@@ -1232,6 +1232,34 @@ final class AiCombat {
         return throwNow(AiItems.FLASH, target);
     }
 
+    /** orderedThrow 的回傳值：還在丟上一顆，等一下再試（不算失敗）。 */
+    static final String THROW_BUSY = "busy";
+
+    /**
+     * 指揮官下令「投擲物丟這裡」（第 14 批，AiOrders 呼叫）：照身上有的投擲物，依 破片／瞬爆 → 燃燒 → 閃光 → 煙霧 的順序挑第一種能丟的，
+     * 不看投擲冷卻。成功開始投擲回傳 null（之後由投擲戰術完成動作）；做不到回傳原因（給指揮官看的文字）。
+     */
+    @Nullable
+    String orderedThrow(Vec3 target) {
+        if (throwTicks >= 0) return THROW_BUSY;
+        if (brain.status.stunned || self.pranks.brainwashed()) return "現在無法行動";
+        double dist = self.position().distanceTo(target);
+        if (AiItems.countThrowables(self) == 0) return "沒有投擲物";
+        if (dist > 45) return "太遠了，丟不到";
+        if (dist < 5) return "太近了，會炸到自己";
+        boolean ally = teammateNear(target, 6);
+        boolean flashUnsafe = false;
+        for (Set<String> kind : List.of(AiItems.EXPLOSIVES, AiItems.FIRE, AiItems.FLASH, AiItems.SMOKE)) {
+            if (AiItems.findThrowable(self, kind) < 0) continue;
+            if (kind != AiItems.SMOKE && ally) continue; // 煙霧不傷人；其他落點附近有隊友就不丟
+            if (kind == AiItems.FLASH && !brain.combo.flashSafe(target, false)) { flashUnsafe = true; continue; }
+            if (!throwNow(kind, target)) continue;
+            highToss = self.serverLevel().canSeeSky(BlockPos.containing(target).above());
+            return null;
+        }
+        return ally ? "落點附近有隊友，不敢丟" : flashUnsafe ? "閃光會閃到自己人，不敢丟" : "現在丟不出去";
+    }
+
     /** 落點附近有同隊隊友（投雷前檢查，避免誤傷）。 */
     boolean teammateNear(Vec3 at, double radius) {
         for (ServerPlayer p : self.serverLevel().players()) {

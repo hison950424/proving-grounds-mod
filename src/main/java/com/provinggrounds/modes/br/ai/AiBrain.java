@@ -55,6 +55,8 @@ final class AiBrain {
     final AiThirdParty thirdParty;
     /** 團隊死鬥、佔點的目標（據點、巡戰）。 */
     final AiArena arena;
+    /** 團隊模式：真人指揮官的指令（第 14 批）。 */
+    final AiOrders orders;
     /** 統一威脅情報層。 */
     final ThreatContext threat;
     final AIBlackboard board = new AIBlackboard();
@@ -150,6 +152,7 @@ final class AiBrain {
         this.movement = new AiMovementTacticsEvaluator(this);
         this.gadgets = new AiGadgets(this);
         this.arena = new AiArena(this);
+        this.orders = new AiOrders(this);
         this.nav.bindMovement(movement);
     }
 
@@ -298,7 +301,7 @@ final class AiBrain {
         this::doEvade, this::doHazard, this::doHealing, brOnly(this::doZoneHealFirst), brOnly(this::doZoneRun), brOnly(this::doRush), this::doRetreat, this::doStartHealing, this::doRevive,
         brOnly(this::doSoloRun), this::doCombat, brOnly(this::doBreachEscape), brOnly(this::doBreachRescue), this::doGoal);
     private final List<BooleanSupplier> goals = List.of(
-        arenaOnly(this::goalObjective), brOnly(this::goalZone), brOnly(this::goalSoloCards), brOnly(this::goalRegroup), brOnly(this::goalGuerrilla),
+        arenaOnly(this::goalOrders), arenaOnly(this::goalObjective), brOnly(this::goalZone), brOnly(this::goalSoloCards), brOnly(this::goalRegroup), brOnly(this::goalGuerrilla),
         this::goalHearing, this::goalThirdParty,
         brOnly(this::goalCards), this::goalGuard, brOnly(this::goalMedic), brOnly(this::goalIntent), this::goalFinishDowned, brOnly(this::goalLoot), this::goalSupport,
         arenaOnly(this::goalRoam), brOnly(this::goalHighGround), brOnly(this::goalPatrol));
@@ -1276,6 +1279,7 @@ final class AiBrain {
             planIntent(squad);
             assignRevive(squad);
         }
+        if (orders.pending()) goal = null; // 剛收到新指令：不等 2 秒鎖定
         // 目標鎖定 2 秒；之後每 10 tick 重新挑一次
         if (goal != null && (now - goalTick < STRATEGY_EVERY || (now - goalStart < COMMIT_TICKS && !crisis())) && run(goal)) return true;
         for (BooleanSupplier option : goals) {
@@ -1405,6 +1409,11 @@ final class AiBrain {
         if (!highGround.geared() || !highGround.tick(circle)) return false;
         state = "搶佔制高點";
         return true;
+    }
+
+    /** 團隊模式：執行真人指揮官的指令（規則在 AiOrders；沒有指令或交戰、緊急時不會走到這裡或回傳 false）。 */
+    private boolean goalOrders() {
+        return orders.tick();
     }
 
     /** 佔點：去據點、站在據點裡守（規則在 AiArena）。 */

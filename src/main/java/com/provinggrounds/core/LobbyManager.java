@@ -85,7 +85,7 @@ public final class LobbyManager {
         AI_TEAM_ADD,        // 管理員：往 AI 隊加一位（arg = 隊伍編號）
         AI_TEAM_REMOVE,     // 管理員：解散 AI 隊（arg = 隊伍編號）
         SET_AI_TEAM,        // 管理員：移動 target AI（arg = AI 隊編號、0 孤狼、-1 新隊）
-        SET_AI_TIER,        // 管理員：全場 AI 強度（arg = AiDifficultyResolver.Tier 順序：0 弱、1 中、2 強、3 惡夢）
+        SET_AI_TIER,        // 管理員：全場 AI 強度（arg：0 每個 AI 單獨設定、1 弱、2 中、3 強、4 惡夢）
         SET_AI_TIER_ONE,    // 管理員：單一 AI 強度（target = AI；arg -1 跟隨全場，其餘同上）
         SET_MINIDM_ARMOR,   // 管理員：迷你死鬥全員護甲等級（arg 0 無甲、1 白、2 藍、3 紫、4 紅）
         SET_TDM_ARMOR,      // 管理員：團隊死鬥全員護甲等級（arg 同上）
@@ -562,9 +562,11 @@ public final class LobbyManager {
             case CLEAR_AI -> AiRoster.clear();
             case SET_AI_TIER -> {
                 if (isCompetitiveLobby()) { deny(sender, "競技模式的 AI 固定為惡夢難度。"); return false; }
-                AiDifficultyResolver.Tier tier = AiDifficultyResolver.Tier.byOrdinal(arg);
+                // arg：0＝每個 AI 單獨設定（預設），1～4＝全場統一 弱／中／強／惡夢
+                AiDifficultyResolver.Tier tier = arg <= 0 ? AiDifficultyResolver.global() : AiDifficultyResolver.Tier.byOrdinal(arg - 1);
                 AiDifficultyResolver.setGlobal(tier);
-                com.provinggrounds.data.AiTierStore.save(server, tier); // 重啟後保留
+                AiDifficultyResolver.setPerAi(arg <= 0);
+                com.provinggrounds.data.AiTierStore.save(server, arg <= 0, tier); // 重啟後保留
             }
             case SET_AI_TIER_ONE -> {
                 if (isCompetitiveLobby()) { deny(sender, "競技模式的 AI 固定為惡夢難度。"); return false; }
@@ -967,7 +969,7 @@ public final class LobbyManager {
             shownSpecial, friendlyFire(), shownBoom, weaponMode.ordinal(),
             gameMode.ordinal(), arenaSettings(), customCircle(shownPreset, mapRadius(server, map)),
             com.provinggrounds.modes.arena.ArenaMapRegistry.get(server).activeId(), rankQueue.ordinal(),
-            aiEnabled, aiSquadSize, ais, players, (isCompetitiveLobby() ? AiDifficultyResolver.Tier.NIGHTMARE : AiDifficultyResolver.global()).ordinal(), comp ? 3 : PGConfig.SERVER.brTimeOfDay.get(), minidmSpecialOn(),
+            aiEnabled, aiSquadSize, ais, players, isCompetitiveLobby() ? AiDifficultyResolver.Tier.NIGHTMARE.ordinal() + 1 : AiDifficultyResolver.lobbyCode(), comp ? 3 : PGConfig.SERVER.brTimeOfDay.get(), minidmSpecialOn(),
             com.provinggrounds.venue.VenueCombat.armorLevel(), com.provinggrounds.modes.br.ai.AiVenue.count());
     }
 }

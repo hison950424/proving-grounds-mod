@@ -232,6 +232,7 @@ public abstract class ArenaMode {
             teleport(p, spawnOf(ap));
             giveStartSpecial(p);
         }
+        CommandControl.onStart(this); // 團隊死鬥、佔點：AI 平均分給真人指揮、清掉舊地圖標點
         syncHud(); // 立即同步一次，讓開局 10 秒選角介面馬上彈出
         if (competitive) announceRank(participants);
         broadcastTitle(Component.literal(displayTitle()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
@@ -1091,6 +1092,19 @@ public abstract class ArenaMode {
     public int sideOf(UUID id) {
         ArenaPlayer ap = players.get(id);
         return ap == null ? 0 : ap.team;
+    }
+
+    /** 這位玩家在自己這邊的參賽順序（1 起，整場固定；隊友列與地圖標點的編號用）。不是參賽者回傳 0。 */
+    public int sideIndex(UUID id) {
+        int side = sideOf(id);
+        if (side == 0) return 0;
+        int i = 0;
+        for (UUID k : players.keySet()) {
+            if (sideOf(k) != side) continue;
+            i++;
+            if (k.equals(id)) return i;
+        }
+        return 0;
     }
 
     @Nullable

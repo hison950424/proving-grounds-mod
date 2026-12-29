@@ -244,6 +244,7 @@ public final class DomMode extends ArenaMode {
     }
 
     private void startRound() {
+        CommandControl.clearOrders(); // 新回合：AI 指令清空，臨時接手的指揮權還原
         restoreRoundGlass();
         phase = Phase.ROUND;
         roundSeconds = 0;

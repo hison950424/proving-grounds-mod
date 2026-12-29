@@ -18,8 +18,8 @@ public record TeamStatusPacket(List<Entry> mates) {
 
     public static final byte ALIVE = 0, DOWNED = 1, DEAD = 2, OFFLINE = 3;
 
-    /** number＝隊內編號；shield／shieldMax＝胸甲護盾（全身制一池）；tier＝護甲階級 0～4。 */
-    public record Entry(int number, String name, float hp, float maxHp, float shield, float shieldMax, byte tier, byte state) {}
+    /** number＝隊內編號（0＝不顯示）；shield／shieldMax＝胸甲護盾（全身制一池）；tier＝護甲階級 0～4；cmd＝大於 0 表示這位 AI 是你指揮的（數字是指揮編號，團隊模式用）。 */
+    public record Entry(int number, String name, float hp, float maxHp, float shield, float shieldMax, byte tier, byte state, int cmd) {}
 
     public void encode(FriendlyByteBuf buf) {
         buf.writeVarInt(mates.size());
@@ -32,6 +32,7 @@ public record TeamStatusPacket(List<Entry> mates) {
             buf.writeFloat(e.shieldMax());
             buf.writeByte(e.tier());
             buf.writeByte(e.state());
+            buf.writeVarInt(e.cmd());
         }
     }
 
@@ -40,7 +41,7 @@ public record TeamStatusPacket(List<Entry> mates) {
         List<Entry> list = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             list.add(new Entry(buf.readVarInt(), buf.readUtf(32), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                buf.readByte(), buf.readByte()));
+                buf.readByte(), buf.readByte(), buf.readVarInt()));
         }
         return new TeamStatusPacket(list);
     }

@@ -43,6 +43,7 @@
 - **團隊 AI 配合（第 12 批）**：兩人以上的配合放 `AiCombo`（狀態登記在 `TeamBlackboard.combo*`，不直接叫隊友動作；突入者靠仲裁器 `interrupt` 後走 PUSH）。丟閃光一律問 `AiCombo.flashSafe`（真人看得到爆點且在視線錐內就不丟）；AI 隊友在配合裡自己轉開，不在配合裡的丟閃光（如閃震破點）連 AI 隊友也算。團隊模式沒有裝備壓力，投擲冷卻與等待時間用 `AiMatch.arena()` 縮短。
 
 - **大地圖標點與隊友列（第 13 批）**：地圖標點（`core/MapMarks`）一律畫在 `MapRender.drawMarkers0` 最底層；隊友血量護甲走 `TeamStatusPacket`→`ui/ClientTeamStatus`，位置用 `HudLayout.El.TEAM_STATUS`、顯示項目用客戶端設定 `team_hud_*`。新增 HUD 元件：加 `HudLayout.El`、`HudEditScreen.sample` 與 HUD 的 push／pop。
+- **AI 指揮輪盤（第 14 批，團隊死鬥與佔點）**：X 短按標點、長按輪盤（`ui/CommandWheelScreen`，目標＝準心；`ClientPing` 只在 `ClientCommandState.canCommand()` 時分流）。伺服器 `modes/arena/CommandControl`：開局 `onStart` 把各隊 AI 輪流分給真人（`ORIGINAL`）、`ownerOf`（佔點指揮官陣亡由最近活真人接手，團隊死鬥回 null＝AI 自主）、`orderOf` 只認指令發出者等於目前擁有者的指令，`DomMode.startRound` 清指令；`Type` 順序是網路編號，不可改。AI 端 `modes/br/ai/AiOrders` 掛在 `AiBrain.goals` 第一項（`arenaOnly`），所以戰鬥與緊急戰術自然優先；有指令時 `doGoal` 不吃 40 tick 目標鎖；做不到一律 `CommandControl.report` 回報後放棄；投擲用 `AiCombat.orderedThrow`（回 null＝已開始、`THROW_BUSY`＝稍後重試、其他字串＝原因）。封包 `CommandPacket`／`CommandTransferPacket`／`CommandStatePacket`（連線版本 m27）；團隊模式隊友列沿用 `TeamStatusPacket`（`cmd` 欄），場地大地圖用 N 鍵。AI 強度預設「每個 AI 單獨設定」：`AiDifficultyResolver.perAi`／`lobbyCode`（0＝單獨）。尚未支援：迷你死鬥 AI、槍王之王。
 
 ## 4. 使用者長期規則
 - **TACZ 相容**：不得破壞 TACZ 本身的槍械行為；槍的資料、動畫、彈道只透過 `compat/` 存取；槍包資料不改。

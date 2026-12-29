@@ -213,6 +213,7 @@ public final class ArenaManager {
         if (downedBy != null && downedBy != victim && current.enemies(downedBy.getUUID(), victim.getUUID())) killer = downedBy;
         com.provinggrounds.core.KillEvents.setSource(event.getSource().getEntity() == killer ? event.getSource() : null); // 別人補掉的不算擊倒者爆頭
         current.handleDeath(victim, killer);
+        CommandControl.onDeath(victim); // AI 指令作廢（AI 自己死、或下令的真人死）
         if (victim instanceof com.provinggrounds.modes.br.ai.AiPlayer && !current.isEnding()) {
             event.setCanceled(true);
             reviveAi(victim); // AI 沒有客戶端按不了「重生」：就地復活，再走一次跟真人重生完全相同的事件

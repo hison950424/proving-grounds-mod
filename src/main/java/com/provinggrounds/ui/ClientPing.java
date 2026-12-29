@@ -102,13 +102,63 @@ public final class ClientPing {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null) { PINGS.clear(); marks = java.util.List.of(); deaths = java.util.List.of(); return; }
+        if (p == null) {
+            PINGS.clear(); marks = java.util.List.of(); deaths = java.util.List.of();
+            com.provinggrounds.client.ClientCommandState.clear();
+            heldSince = -1; suppress = false;
+            return;
+        }
         long now = System.currentTimeMillis();
         PINGS.values().removeIf(g -> now - g.start() > SHOW_MS);
+        if (com.provinggrounds.client.ClientCommandState.canCommand()) {
+            commandKey(mc, p); // 有 AI 可以指揮：短按標點、長按開指令輪盤
+            return;
+        }
+        heldSince = -1;
+        suppress = false;
         while (KEY.consumeClick()) {
             if (mc.screen != null || p.isSpectator()) continue;
-            Vec3 at = aimed(mc, p);
-            if (at != null) PGNetwork.sendToServer(new PingPacket(at.x, at.y, at.z, false));
+            sendPing(mc, p);
+        }
+    }
+
+    private static void sendPing(Minecraft mc, LocalPlayer p) {
+        Vec3 at = aimed(mc, p);
+        if (at != null) PGNetwork.sendToServer(new PingPacket(at.x, at.y, at.z, false));
+    }
+
+    /** 按住超過這麼久（毫秒）就算長按，開 AI 指令輪盤。 */
+    private static final long WHEEL_MS = 250;
+    private static long heldSince = -1;
+    /** 這一次按下已經開過輪盤（放開時不再標點）。 */
+    private static boolean heldHandled;
+    /** 輪盤關掉後要等標點鍵先放開一次，才開始看下一次按下（輪盤開著時 KeyMapping 會被重設）。 */
+    private static boolean suppress;
+
+    /** 有指揮權時的標點鍵：短按（不到 WHEEL_MS 放開）＝標點，長按＝開輪盤（放開時由輪盤決定下令）。 */
+    private static void commandKey(Minecraft mc, LocalPlayer p) {
+        boolean clicked = false;
+        while (KEY.consumeClick()) clicked = true;
+        boolean down = KEY.isDown() && mc.screen == null && !p.isSpectator();
+        if (suppress) {
+            if (mc.screen == null && !KEY.isDown()) suppress = false;
+            heldSince = -1;
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (down) {
+            if (heldSince < 0) {
+                heldSince = now;
+                heldHandled = false;
+            } else if (!heldHandled && now - heldSince >= WHEEL_MS) {
+                heldHandled = true;
+                suppress = true;
+                mc.setScreen(new CommandWheelScreen(aimed(mc, p)));
+            }
+        } else {
+            if (heldSince >= 0 && !heldHandled && mc.screen == null && !p.isSpectator()) sendPing(mc, p);
+            else if (heldSince < 0 && clicked && mc.screen == null && !p.isSpectator()) sendPing(mc, p); // 兩個 tick 之間按下又放開的快速點擊
+            heldSince = -1;
         }
     }
 

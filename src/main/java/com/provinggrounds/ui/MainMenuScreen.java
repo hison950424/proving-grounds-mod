@@ -420,12 +420,13 @@ public class MainMenuScreen extends Screen {
                 y += PITCH;
             }
         }
-        y = choice(sx, y, sw, "AI 強度", comp ? "惡夢（競技鎖定）" : TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit && !comp,
+        y = choice(sx, y, sw, "AI 強度", comp ? "惡夢（競技鎖定）" : TIERS_ALL.get(Math.max(0, Math.min(TIERS_ALL.size() - 1, lobby.aiTier()))), TIERS_ALL, lobby.aiTier(), canEdit && !comp,
             i -> send(LobbyManager.Action.SET_AI_TIER, i));
         if (selected != null && lobby.ais().stream().anyMatch(a -> a.id().equals(selected))) {
             UUID id = selected;
             int own = lobby.ais().stream().filter(a -> a.id().equals(id)).findFirst().map(LobbyStatePacket.AiEntry::tier).orElse(-1);
-            y = choice(sx, y, sw, "選取的 AI", TIERS_ONE.get(own + 1), TIERS_ONE, own + 1, canEdit,
+            List<String> oneTiers = lobby.aiTier() == 0 ? TIERS_ONE_DEFAULT : TIERS_ONE;
+            y = choice(sx, y, sw, "選取的 AI", oneTiers.get(own + 1), oneTiers, own + 1, canEdit,
                 i -> send(LobbyManager.Action.SET_AI_TIER_ONE, i - 1, id));
             setting(sx, y, sw, comp ? "移除選取的 AI 隊" : "移除選取的 AI", true, () -> {
                 send(LobbyManager.Action.REMOVE_AI, 0, id);
@@ -540,7 +541,7 @@ public class MainMenuScreen extends Screen {
             () -> aiCountDraft = Math.min(com.provinggrounds.modes.br.ai.AiRoster.maxAi(), aiCountDraft + 1));
         setting(sx, y, sw, "加入 AI", true, () -> send(LobbyManager.Action.ADD_AI, aiCountDraft));
         y += PITCH;
-        y = choice(sx, y, sw, "AI 強度", comp ? "惡夢（競技鎖定）" : TIERS.get(lobby.aiTier()), TIERS, lobby.aiTier(), canEdit && !comp,
+        y = choice(sx, y, sw, "AI 強度", comp ? "惡夢（競技鎖定）" : TIERS_ALL.get(Math.max(0, Math.min(TIERS_ALL.size() - 1, lobby.aiTier()))), TIERS_ALL, lobby.aiTier(), canEdit && !comp,
             i -> send(LobbyManager.Action.SET_AI_TIER, i));
         if (count > 0) {
             setting(sx, y, sw, "移除全部 AI", true, () -> send(LobbyManager.Action.CLEAR_AI, 0));
@@ -609,7 +610,11 @@ public class MainMenuScreen extends Screen {
     /** AI 強度（順序＝AiDifficultyResolver.Tier）。 */
     private static final List<String> TIERS = java.util.Arrays.stream(com.provinggrounds.modes.br.ai.AiDifficultyResolver.Tier.values())
         .map(t -> t.zh + "（" + t.headPct + "%頭）").toList();
+    /** 全場強度：第一項是預設的「每個 AI 單獨設定」，其後是弱／中／強／惡夢（編號＝LobbyStatePacket.aiTier）。 */
+    private static final List<String> TIERS_ALL = java.util.stream.Stream.concat(java.util.stream.Stream.of("每個 AI 單獨設定"), TIERS.stream()).toList();
     private static final List<String> TIERS_ONE = java.util.stream.Stream.concat(java.util.stream.Stream.of("跟隨全場"), TIERS.stream()).toList();
+    /** 單獨設定模式下沒設的 AI 用「中」，第一項改叫「預設（中）」。 */
+    private static final List<String> TIERS_ONE_DEFAULT = java.util.stream.Stream.concat(java.util.stream.Stream.of("預設（中）"), TIERS.stream()).toList();
     private static final List<String> TEAM_MODES = java.util.Arrays.stream(LobbyManager.TeamMode.values()).map(m -> m.displayName).toList();
 
     /** 一列下拉選單（使用者回饋：取代「點一下換下一個」）。value = 按鈕上顯示的字；點按鈕展開 options，選一個呼叫 pick。 */

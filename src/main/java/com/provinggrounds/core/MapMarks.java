@@ -70,6 +70,8 @@ public final class MapMarks {
      * 不在對局裡時依線上同隊玩家的名字順序。孤狼是 1。
      */
     private static int teamNumber(MinecraftServer server, UUID id) {
+        var arena = com.provinggrounds.modes.arena.ArenaManager.current(); // 團隊模式：照這一邊的參賽順序（與隊友列同一個編號）
+        if (arena != null && arena.isParticipant(id)) return Math.max(1, arena.sideIndex(id));
         int inMatch = BattleRoyaleMode.get().teamNumber(id);
         if (inMatch > 0) return inMatch;
         List<ServerPlayer> mates = new ArrayList<>();

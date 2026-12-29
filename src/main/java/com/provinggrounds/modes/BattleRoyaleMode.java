@@ -2894,7 +2894,7 @@ public class BattleRoyaleMode {
                     }
                     // 血量、護盾取整數（顯示用）：避免小數變動天天重送
                     list.add(new com.provinggrounds.network.TeamStatusPacket.Entry(teamNumber(part.id), part.name,
-                        Math.round(hp), Math.round(maxHp), Math.round(shield), Math.round(shieldMax), tier, state));
+                        Math.round(hp), Math.round(maxHp), Math.round(shield), Math.round(shieldMax), tier, state, 0));
                 }
                 list.sort(java.util.Comparator.comparingInt(com.provinggrounds.network.TeamStatusPacket.Entry::number));
             }

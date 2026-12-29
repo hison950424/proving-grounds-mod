@@ -14,6 +14,8 @@ public final class AiTierStore extends SavedData {
     public static final String FILE = "provinggrounds_ai_tier";
 
     private int tier = AiDifficultyResolver.Tier.MEDIUM.ordinal();
+    /** 預設：每個 AI 單獨設定。 */
+    private boolean perAi = true;
 
     private static AiTierStore get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(AiTierStore::load, AiTierStore::new, FILE);
@@ -22,23 +24,28 @@ public final class AiTierStore extends SavedData {
     private static AiTierStore load(CompoundTag tag) {
         AiTierStore s = new AiTierStore();
         s.tier = tag.contains("tier") ? tag.getInt("tier") : s.tier;
+        s.perAi = !tag.contains("perAi") || tag.getBoolean("perAi"); // 舊存檔沒有這欄：改成預設的單獨設定（原本的全場強度仍保留在 tier）
         return s;
     }
 
     @Override
     public CompoundTag save(CompoundTag tag) {
         tag.putInt("tier", tier);
+        tag.putBoolean("perAi", perAi);
         return tag;
     }
 
     /** 伺服器啟動：把存下的全場強度套回去。 */
     public static void restore(MinecraftServer server) {
-        AiDifficultyResolver.setGlobal(AiDifficultyResolver.Tier.byOrdinal(get(server).tier));
+        AiTierStore s = get(server);
+        AiDifficultyResolver.setGlobal(AiDifficultyResolver.Tier.byOrdinal(s.tier));
+        AiDifficultyResolver.setPerAi(s.perAi);
     }
 
     /** 管理員改了全場強度：存起來。 */
-    public static void save(MinecraftServer server, AiDifficultyResolver.Tier value) {
+    public static void save(MinecraftServer server, boolean perAi, AiDifficultyResolver.Tier value) {
         AiTierStore s = get(server);
+        s.perAi = perAi;
         s.tier = value.ordinal();
         s.setDirty();
     }

@@ -36,29 +36,31 @@ public final class ClientTeamStatus {
     static final int ROW_H = 12, ROW_GAP = 1;
     private static final int BG = 0xB00F141E, TEXT = 0xFFFFFFFF, DIM = 0xFFA0A8B8, DANGER = 0xFFE04848;
     private static final int HP_OK = 0xFF58D068;
-    static final int NAME_W = 52, BAR_W = 30, SHIELD_W = 24;
+    static final int NAME_W = 52, BAR_W = 30, SHIELD_W = 24, TAG_W = 40;
+    private static final int CMD_COLOR = 0xFF40E0FF;
 
     /** 畫隊友列；(x, y) 是左上角（HUD 套用位置與縮放後的原始座標）。回傳畫了幾列。 */
     public static int render(GuiGraphics g, Font font, int x, int y, List<TeamStatusPacket.Entry> list) {
         PGClientConfig c = PGClientConfig.CLIENT;
         boolean num = c.teamHudNumber.get(), name = c.teamHudName.get(), hpText = c.teamHudHpText.get(), armor = c.teamHudArmor.get();
         int n = 0;
+        boolean tag = list.stream().anyMatch(e -> e.cmd() > 0); // 團隊模式：有自己指揮的 AI 才多一欄「你指揮」
         for (TeamStatusPacket.Entry e : list) {
             int ry = y + n * (ROW_H + ROW_GAP);
             n++;
             int cx = x + 2;
-            int w = rowWidth(num, name, armor);
+            int w = rowWidth(num, name, armor) + (tag ? TAG_W : 0);
             g.fill(x, ry, x + w, ry + ROW_H, BG);
             boolean ok = e.state() == TeamStatusPacket.ALIVE;
             boolean downed = e.state() == TeamStatusPacket.DOWNED;
             int nameColor = ok ? TEXT : downed ? DANGER : DIM;
+            if (tag && e.cmd() > 0) g.drawString(font, "你指揮" + e.cmd(), x + w - TAG_W + 2, ry + 2, CMD_COLOR, false);
             if (num) {
-                String s = String.valueOf(e.number());
-                g.drawString(font, s, cx, ry + 2, nameColor, false);
+                if (e.number() > 0) g.drawString(font, String.valueOf(e.number()), cx, ry + 2, nameColor, false);
                 cx += 8;
             }
             if (name) {
-                g.drawString(font, font.plainSubstrByWidth(e.name(), NAME_W), cx, ry + 2, nameColor, false);
+                g.drawString(font, font.plainSubstrByWidth(e.name(), NAME_W), cx, ry + 2, e.cmd() > 0 && ok ? CMD_COLOR : nameColor, false);
                 cx += NAME_W + 2;
             }
             if (e.state() == TeamStatusPacket.DEAD || e.state() == TeamStatusPacket.OFFLINE) {

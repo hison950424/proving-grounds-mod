@@ -20,7 +20,8 @@ public final class AiTierLabel {
         if (d == null || name == null) return "";
         for (LobbyStatePacket.AiEntry a : d.ais()) {
             if (a.name().equals(name)) {
-                return AiDifficultyResolver.Tier.byOrdinal(a.tier() < 0 ? d.aiTier() : a.tier()).suffix();
+                return (a.tier() >= 0 ? AiDifficultyResolver.Tier.byOrdinal(a.tier())
+                    : d.aiTier() <= 0 ? AiDifficultyResolver.Tier.MEDIUM : AiDifficultyResolver.Tier.byOrdinal(d.aiTier() - 1)).suffix(); // aiTier 0＝單獨設定，沒設的 AI 用「中」
             }
         }
         return "";

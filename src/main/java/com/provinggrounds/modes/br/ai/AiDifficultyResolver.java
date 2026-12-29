@@ -73,7 +73,21 @@ public final class AiDifficultyResolver {
 
     public static Tier global() { return global; }
 
-    public static void setGlobal(Tier tier) { global = tier; }
+    /** 全場統一強度（改選任一檔就離開「每個 AI 單獨設定」）。 */
+    public static void setGlobal(Tier tier) {
+        global = tier;
+        perAi = false;
+    }
+
+    /** 預設：每個 AI 單獨設定（沒有單獨設定的 AI 用「中」）；選了全場統一強度才變 false。 */
+    private static boolean perAi = true;
+
+    public static boolean perAi() { return perAi; }
+
+    public static void setPerAi(boolean value) { perAi = value; }
+
+    /** 大廳狀態封包用的全場強度代碼：0＝每個 AI 單獨設定，1～4＝弱／中／強／惡夢。 */
+    public static int lobbyCode() { return perAi ? 0 : global.ordinal() + 1; }
 
     /** 單體覆寫；null = 跟隨全域。 */
     public static void setOverride(UUID id, @Nullable Tier tier) {
@@ -96,7 +110,7 @@ public final class AiDifficultyResolver {
     public static Tier getEffectiveTier(UUID id) {
         if (competitiveCheck.getAsBoolean()) return Tier.NIGHTMARE; // 競技模式的 AI 一律惡夢，不看單獨或全場設定
         Tier t = OVERRIDES.get(id);
-        return t != null ? t : global;
+        return t != null ? t : perAi ? Tier.MEDIUM : global;
     }
 
     public static Tier getEffectiveTier(AiPlayer ai) { return getEffectiveTier(ai.getUUID()); }

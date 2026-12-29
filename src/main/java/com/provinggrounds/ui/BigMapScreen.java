@@ -103,7 +103,7 @@ public class BigMapScreen extends Screen {
             () -> Minecraft.getInstance().setScreen(new HudEditScreen(this))));
 
         // 非對局中所有玩家都可以在上方工具列切換預覽任意一張大逃殺地圖
-        if (!isInActiveBR()) {
+        if (!isInActiveBR() && !isArena()) {
             MenuDataPacket menu = ClientMenuData.get();
             if (menu != null && !menu.maps().isEmpty()) {
                 int availW = (mapX + mapSize - 66 - 66) - (mapX + 136); // 右邊留給「清除標點」與「關閉」
@@ -133,6 +133,11 @@ public class BigMapScreen extends Screen {
             || (ClientMenuData.get() != null && ClientMenuData.get().isOp());
     }
 
+    /** 團隊死鬥、佔點進行中，而且伺服器有給場地範圍（沒有地形圖，用場地範圍畫格線底圖與標點）。 */
+    private static boolean isArena() {
+        return com.provinggrounds.client.ClientArenaState.active() && com.provinggrounds.client.ClientCommandState.bounds() != null;
+    }
+
     private boolean isInActiveBR() {
         byte phase = ClientBRState.get().phase();
         return phase == ClientBRState.PHASE_PLANE || phase == ClientBRState.PHASE_ACTIVE;
@@ -158,6 +163,16 @@ public class BigMapScreen extends Screen {
 
     /** 全圖範圍：有俯視圖用圖片範圍，沒有時大廳預覽用選定地圖半徑、比賽中用目前安全區。 */
     private void computeFull() {
+        if (isArena()) { // 團隊模式：整個場地（正方形，場地範圍外加邊界）
+            double[] b = com.provinggrounds.client.ClientCommandState.bounds();
+            double cx = (b[0] + b[2]) / 2, cz = (b[1] + b[3]) / 2, half = Math.max(b[2] - b[0], b[3] - b[1]) / 2;
+            fullX = cx - half;
+            fullZ = cz - half;
+            fullSpan = half * 2;
+            seenMapId = -1;
+            seenMapVer = 0L;
+            return;
+        }
         ClientMapData.Image img = MapRender.image();
         if (img != null) {
             fullX = img.minX();
@@ -391,7 +406,8 @@ public class BigMapScreen extends Screen {
         }
         renderBackground(g);
         boolean activeBR = isInActiveBR();
-        MenuDataPacket.MapEntry lobbyMap = activeBR ? null : currentLobbyMap();
+        boolean arena = isArena();
+        MenuDataPacket.MapEntry lobbyMap = activeBR || arena ? null : currentLobbyMap();
         ClientMapData.Image rawImg = MapRender.image();
         ClientMapData.Image curImg = (!activeBR && lobbyMap != null && rawImg != null && rawImg.mapId() != lobbyMap.id())
             ? null : rawImg;
@@ -448,8 +464,8 @@ public class BigMapScreen extends Screen {
         g.disableScissor();
 
         // 標題、座標、說明
-        String mainTitle = !activeBR && lobbyMap != null ? Tr.t("map.preview_title", lobbyMap.name()) : Tr.t("map.title");
-        String noImgNote = curImg == null ? Tr.t("map.no_image").trim() : null;
+        String mainTitle = arena ? "團隊模式大地圖" : !activeBR && lobbyMap != null ? Tr.t("map.preview_title", lobbyMap.name()) : Tr.t("map.title");
+        String noImgNote = arena ? "場地範圍（沒有地形圖）" : curImg == null ? Tr.t("map.no_image").trim() : null;
         renderMapTitle(g, mainTitle, noImgNote);
         String keyLabel = ClientModEvents.OPEN_MENU.getTranslatedKeyMessage().getString();
         String help = Tr.t(isAdmin() ? "map.help_admin" : "map.help", keyLabel);
@@ -575,7 +591,7 @@ public class BigMapScreen extends Screen {
             openContextMenu(over ? lastMouseX : mapX + mapSize / 2.0, over ? lastMouseY : mapY + mapSize / 2.0);
             return true;
         }
-        if (ClientModEvents.OPEN_MENU.matches(keyCode, scanCode)) {
+        if (ClientModEvents.OPEN_MENU.matches(keyCode, scanCode) || (isArena() && ClientModEvents.ARENA_MAP.matches(keyCode, scanCode))) {
             onClose();
             return true;
         }

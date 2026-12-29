@@ -36,6 +36,10 @@ public final class ArenaHud {
             HudLayout.pop(g);
         }
         if (HudLayout.push(g, HudLayout.El.WALLET, w, h)) { renderWallet(g, font, s, w, h); HudLayout.pop(g); }
+        if (s.kind() != 3 && !ClientTeamStatus.mates().isEmpty() && HudLayout.push(g, HudLayout.El.TEAM_STATUS, w, h)) { // 隊友血量護甲（團隊死鬥、佔點；資料由 CommandControl 同步）
+            ClientTeamStatus.render(g, font, HudLayout.El.TEAM_STATUS.defaultBox(w, h).x(), HudLayout.El.TEAM_STATUS.defaultBox(w, h).y(), ClientTeamStatus.mates());
+            HudLayout.pop(g);
+        }
     }
 
     /** 兩隊對戰：紅 [分數條] 計時 [分數條] 藍。 */

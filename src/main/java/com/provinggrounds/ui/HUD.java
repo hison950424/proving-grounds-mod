@@ -37,7 +37,7 @@ public final class HUD {
         Font font = mc.font;
         renderTaskProgress(g, font, w);
         BRStatePacket s = ClientBRState.get();
-        if (s.phase() != ClientBRState.PHASE_PLANE && s.phase() != ClientBRState.PHASE_ACTIVE) ClientTeamStatus.clear(); // 隊友資料只在大逃殺進行中有效
+        if (s.phase() != ClientBRState.PHASE_PLANE && s.phase() != ClientBRState.PHASE_ACTIVE && !com.provinggrounds.client.ClientArenaState.active()) ClientTeamStatus.clear(); // 隊友資料只在大逃殺進行中有效
         if (s.phase() == ClientBRState.PHASE_NONE) return;
 
         // 每個元件照原本的位置畫，HudLayout 負責玩家自訂的位置、大小、開關（主選單「HUD 介面設定」）

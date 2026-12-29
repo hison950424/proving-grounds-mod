@@ -48,6 +48,7 @@ public final class MapRender {
     /** 目前的俯視圖（必要時重建材質）；沒有圖回傳 null。 */
     @Nullable
     public static ClientMapData.Image image() {
+        if (com.provinggrounds.client.ClientArenaState.active()) return null; // 團隊模式沒有俯視圖（不要畫到大廳選的大逃殺地圖）
         ClientMapData.Image img = ClientMapData.image();
         if (img == null || img.size() <= 0) return null;
         if (img.version() != builtVersion || img.mapId() != builtMap) {
