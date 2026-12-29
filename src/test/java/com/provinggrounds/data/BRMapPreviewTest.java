@@ -37,7 +37,7 @@ class BRMapPreviewTest {
                 }
             }
             for (BRMapLayout.RoadSeg s : plan.roads) {
-                drawLine(img, plan, s.x0(), s.z0(), s.x1(), s.z1(), r, scale, s.countryPath() ? 0xB0A080 : 0x404040);
+                drawLine(img, plan, s.x0(), s.z0(), s.x1(), s.z1(), r, scale, switch (s.kind()) { case 0 -> 0x404040; case 1 -> 0xE8E0C0; case 2 -> 0xFFE060; default -> 0xFF8040; });
             }
             for (BRMapLayout.PlacedBuilding b : plan.buildings) fill(img, plan, b.minX(), b.maxX(), b.minZ(), b.maxZ(), r, scale, 0xD04030);
             for (BRMapLayout.SmallBuilding b : plan.smallBuildings) fill(img, plan, b.minX(), b.maxX(), b.minZ(), b.maxZ(), r, scale, 0xE08040);

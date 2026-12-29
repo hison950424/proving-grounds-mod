@@ -27,7 +27,7 @@ import java.util.List;
 public final class BRMapLayout {
 
     /** 佈局規則版本：改了地形、道路或擺放規則就要 +1，舊快照會失效並要求先完整重製。 */
-    public static final int LAYOUT_VERSION = 5;
+    public static final int LAYOUT_VERSION = 6;
 
     /** 分區平均用：4 個方位 × 內外 2 圈。 */
     private static final int SECTORS = 8;
@@ -112,7 +112,20 @@ public final class BRMapLayout {
         }
     }
 
-    public record RoadSeg(int x0, int z0, int x1, int z1, int halfWidth, boolean countryPath) {}
+    /**
+     * 道路線段。kind：0 主幹道、1 支路、2 田埂與林間步道、3 獸徑（見 {@link BRRoadNet}）。
+     * 舊版只有「是不是支線」兩種，存檔的 0／1 剛好對應主幹道與支路。
+     */
+    public record RoadSeg(int x0, int z0, int x1, int z1, int halfWidth, int kind) {
+        public RoadSeg(int x0, int z0, int x1, int z1, int halfWidth, boolean countryPath) {
+            this(x0, z0, x1, z1, halfWidth, countryPath ? BRRoadNet.BRANCH : BRRoadNet.MAIN);
+        }
+
+        /** 不是主幹道（支路、田埂、獸徑）。 */
+        public boolean countryPath() {
+            return kind != BRRoadNet.MAIN;
+        }
+    }
 
     /** 野外掩體；kind 是 WildCovers.CoverKind 的順序編號。 */
     public record CoverSpot(int x, int z, RegionBiome biome, int kind) {}
@@ -288,11 +301,16 @@ public final class BRMapLayout {
                 - hit.halfWidth();
         }
 
+        private volatile RoadIndex roadIndex;
+
         @Nullable
         public RoadSeg nearestRoad(int wx, int wz) {
+            RoadIndex ix = roadIndex;
+            if (ix == null) roadIndex = ix = new RoadIndex(roads, 12);
             RoadSeg bestSeg = null;
             double best = Double.MAX_VALUE;
-            for (RoadSeg seg : roads) {
+            for (int k : ix.at(wx, wz)) {
+                RoadSeg seg = roads.get(k);
                 double minX = Math.min(seg.x0(), seg.x1()) - 12;
                 double maxX = Math.max(seg.x0(), seg.x1()) + 12;
                 double minZ = Math.min(seg.z0(), seg.z1()) - 12;
@@ -324,6 +342,71 @@ public final class BRMapLayout {
 
         public RegionBiome biomeAtWorld(int wx, int wz) {
             return BRMapPresets.biomeAt(preset, wx - centerX, wz - centerZ);
+        }
+    }
+
+    /**
+     * 道路的格狀索引：每格 32×32 記下「外框往外擴 pad 格後碰到這格」的線段編號（由小到大），
+     * 查詢某一點只要看它那一格的清單；道路上千條時不用每一格都掃全部。
+     */
+    static final class RoadIndex {
+        private static final int CELL = 32;
+        private static final int[] NONE = new int[0];
+        private final int minCx;
+        private final int minCz;
+        private final int w;
+        private final int h;
+        private final int[][] cells;
+
+        RoadIndex(List<RoadSeg> segs, int pad) {
+            if (segs.isEmpty()) {
+                minCx = minCz = 0;
+                w = h = 0;
+                cells = new int[0][];
+                return;
+            }
+            int mnx = Integer.MAX_VALUE, mxx = Integer.MIN_VALUE, mnz = Integer.MAX_VALUE, mxz = Integer.MIN_VALUE;
+            for (RoadSeg s : segs) {
+                mnx = Math.min(mnx, Math.min(s.x0(), s.x1()) - pad);
+                mxx = Math.max(mxx, Math.max(s.x0(), s.x1()) + pad);
+                mnz = Math.min(mnz, Math.min(s.z0(), s.z1()) - pad);
+                mxz = Math.max(mxz, Math.max(s.z0(), s.z1()) + pad);
+            }
+            minCx = Math.floorDiv(mnx, CELL);
+            minCz = Math.floorDiv(mnz, CELL);
+            w = Math.floorDiv(mxx, CELL) - minCx + 1;
+            h = Math.floorDiv(mxz, CELL) - minCz + 1;
+            int[][] fill = null;
+            int[] count = new int[w * h];
+            for (int pass = 0; pass < 2; pass++) {
+                for (int k = 0; k < segs.size(); k++) {
+                    RoadSeg s = segs.get(k);
+                    int c0 = Math.floorDiv(Math.min(s.x0(), s.x1()) - pad, CELL) - minCx, c1 = Math.floorDiv(Math.max(s.x0(), s.x1()) + pad, CELL) - minCx;
+                    int r0 = Math.floorDiv(Math.min(s.z0(), s.z1()) - pad, CELL) - minCz, r1 = Math.floorDiv(Math.max(s.z0(), s.z1()) + pad, CELL) - minCz;
+                    for (int r = r0; r <= r1; r++) {
+                        for (int c = c0; c <= c1; c++) {
+                            int cell = r * w + c;
+                            if (pass == 0) count[cell]++;
+                            else fill[cell][count[cell]++] = k;
+                        }
+                    }
+                }
+                if (pass == 0) {
+                    fill = new int[w * h][];
+                    for (int i = 0; i < count.length; i++) {
+                        fill[i] = count[i] == 0 ? NONE : new int[count[i]];
+                        count[i] = 0;
+                    }
+                }
+            }
+            cells = fill;
+        }
+
+        /** 這一點所在格的線段編號（由小到大）。 */
+        int[] at(int x, int z) {
+            int c = Math.floorDiv(x, CELL) - minCx, r = Math.floorDiv(z, CELL) - minCz;
+            if (c < 0 || r < 0 || c >= w || r >= h) return NONE;
+            return cells[r * w + c];
         }
     }
 
@@ -537,6 +620,9 @@ public final class BRMapLayout {
         Plan preMicro = new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, altars, List.of(), List.of());
         List<MicroPoi> microPois = placeMicroPois(preset, preset.seed(), centerX, centerZ, placed, smallBuildings, altars, preMicro);
 
+        // 獸徑：通往野外據點、野地裡的死路岔路（第 18 批）
+        roads.addAll(BRRoadNet.buildTrails(preset, preset.seed(), centerX, centerZ, districtBoxes, compounds, altars, microPois, roads));
+
         // 野外高密度成片樹林／岩丘／長條戰術掩體／車輛／貨櫃
         Plan preCover = new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, altars, microPois, List.of());
         List<CoverSpot> covers = placeOutdoorCovers(preset, preset.seed(), centerX, centerZ, placed, smallBuildings, microPois, altars, preCover);
@@ -604,14 +690,23 @@ public final class BRMapLayout {
             roads.removeIf(RoadSeg::countryPath);
             packSmallCompounds(preset, newSeed, cx, cz, old.buildings, old.districts, old.altars,
                 wild ? List.of() : old.microPois, roads, smalls, compounds);
-            addCompoundAreas(areas, old.compounds, old.roads);
-            addCompoundAreas(areas, compounds, roads);
+            addCompoundAreas(areas, old.compounds);
+            addCompoundAreas(areas, compounds);
         }
         if (wild) {
+            roads.removeIf(r -> r.kind() == BRRoadNet.TRAIL);
             Plan terrain = new Plan(preset, cx, cz, old.buildings, smalls, old.districts, compounds, roads, old.altars, List.of(), List.of());
             micros = placeMicroPois(preset, newSeed, cx, cz, old.buildings, smalls, old.altars, terrain);
             for (MicroPoi m : old.microPois) areas.add(m.clearArea());
             for (MicroPoi m : micros) areas.add(m.clearArea());
+        }
+        if (small || wild) {
+            // 獸徑跟著據點與小房區走：小房區或野區重抽就整組重新規劃
+            roads.removeIf(r -> r.kind() == BRRoadNet.TRAIL);
+            roads.addAll(BRRoadNet.buildTrails(preset, newSeed, cx, cz, old.districts, compounds, old.altars, micros, roads));
+            // 被換掉的道路與新的道路都要還原地表
+            for (RoadSeg r : old.roads) if (r.countryPath() && (small || r.kind() == BRRoadNet.TRAIL)) addRoadArea(areas, r);
+            for (RoadSeg r : roads) if (r.countryPath() && (small || r.kind() == BRRoadNet.TRAIL)) addRoadArea(areas, r);
         }
         if (cover) {
             Plan terrain = new Plan(preset, cx, cz, old.buildings, smalls, old.districts, compounds, roads, old.altars, micros, List.of());
@@ -638,17 +733,18 @@ public final class BRMapLayout {
         return new ClearArea(c.x() - 7, c.x() + 7, c.z() - 7, c.z() + 7);
     }
 
-    /** 院落外 14 格的接坡與支線小路都要一起還原。 */
-    private static void addCompoundAreas(List<ClearArea> areas, List<CompoundBox> compounds, List<RoadSeg> roads) {
+    /** 院落外 14 格的接坡要一起還原。 */
+    private static void addCompoundAreas(List<ClearArea> areas, List<CompoundBox> compounds) {
         for (CompoundBox c : compounds) areas.add(new ClearArea(c.minX() - 15, c.maxX() + 15, c.minZ() - 15, c.maxZ() + 15));
-        for (RoadSeg r : roads) {
-            if (!r.countryPath()) continue;
-            int steps = Math.max(1, (int) Math.ceil(Math.hypot(r.x1() - r.x0(), r.z1() - r.z0()) / 6.0));
-            for (int i = 0; i <= steps; i++) {
-                int x = (int) Math.round(r.x0() + (r.x1() - r.x0()) * i / (double) steps);
-                int z = (int) Math.round(r.z0() + (r.z1() - r.z0()) * i / (double) steps);
-                areas.add(new ClearArea(x - 5, x + 5, z - 5, z + 5));
-            }
+    }
+
+    /** 一段支路、田埂或獸徑沿線都要還原地表（路寬最寬約 4 格，邊上再留一些）。 */
+    private static void addRoadArea(List<ClearArea> areas, RoadSeg r) {
+        int steps = Math.max(1, (int) Math.ceil(Math.hypot(r.x1() - r.x0(), r.z1() - r.z0()) / 6.0));
+        for (int i = 0; i <= steps; i++) {
+            int x = (int) Math.round(r.x0() + (r.x1() - r.x0()) * i / (double) steps);
+            int z = (int) Math.round(r.z0() + (r.z1() - r.z0()) * i / (double) steps);
+            areas.add(new ClearArea(x - 5, x + 5, z - 5, z + 5));
         }
     }
 
@@ -807,16 +903,10 @@ public final class BRMapLayout {
                 if (nearCompound) continue;
 
                 double minRoadDist = Double.MAX_VALUE;
-                int nearRoadX = cx, nearRoadZ = cz;
                 for (RoadSeg r : roads) {
                     if (r.countryPath()) continue;
                     double[] proj = closestPointOnSegment(cx, cz, r.x0(), r.z0(), r.x1(), r.z1());
-                    double d = Math.hypot(cx - proj[0], cz - proj[1]);
-                    if (d < minRoadDist) {
-                        minRoadDist = d;
-                        nearRoadX = (int) Math.round(proj[0]);
-                        nearRoadZ = (int) Math.round(proj[1]);
-                    }
+                    minRoadDist = Math.min(minRoadDist, Math.hypot(cx - proj[0], cz - proj[1]));
                 }
                 if (minRoadDist < 16.0) continue;
 
@@ -835,19 +925,10 @@ public final class BRMapLayout {
                 outSmall.addAll(group);
                 outCompounds.add(box);
                 filled[sectorOf(relX, relZ, lim, seed)]++;
-                boolean pathClear = true;
-                for (MicroPoi m : keepMicros) {
-                    pathClear &= pointToSegmentDist(m.x(), m.z(), cx, cz, nearRoadX, nearRoadZ) >= Math.max(m.halfX(), m.halfZ()) + 6.0;
-                }
-                for (int i = 1; i < 12; i++) { // 小路不穿過湖面與河面
-                    double px = cx + (nearRoadX - cx) * i / 12.0 - mapCx, pz = cz + (nearRoadZ - cz) * i / 12.0 - mapCz;
-                    pathClear &= !wetNatural(preset, px, pz, 0.5);
-                }
-                if (minRoadDist <= 165.0 && pathClear) {
-                    roads.add(new RoadSeg(cx, cz, nearRoadX, nearRoadZ, 1, true));
-                }
             }
         }
+        // 支路、田埂與林間步道：小房區都排好之後，一起順地勢找路（第 18 批）
+        BRRoadNet.buildSmallNet(preset, seed, mapCx, mapCz, districts, outCompounds, keepAltars, keepMicros, roads);
     }
 
     private static CompoundBox compoundBox(RegionBiome biome, int cx, int cz, int elev, List<SmallBuilding> group) {
@@ -1097,28 +1178,36 @@ public final class BRMapLayout {
         return false;
     }
 
-    private static final java.util.Map<String, List<RoadSeg>> ROAD_CACHE = new java.util.LinkedHashMap<String, List<RoadSeg>>(8, 0.75f, true) {
+    private record MainRoads(List<RoadSeg> segs, RoadIndex index) {}
+
+    private static final java.util.Map<String, MainRoads> ROAD_CACHE = new java.util.LinkedHashMap<String, MainRoads>(8, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(java.util.Map.Entry<String, List<RoadSeg>> eldest) {
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, MainRoads> eldest) {
             return size() > 6;
         }
     };
 
-    /** 主幹道（相對座標）的快取：山脊與土丘要在路邊收斂，baseHeight 每格都問，不能每次重算。 */
-    private static synchronized List<RoadSeg> roadsCached(Preset preset) {
+    /** 道路距離只在這個範圍內有影響（山脊與土丘的收斂最遠到 21 格），再遠一律回 99。 */
+    private static final int MAIN_DIST_CAP = 24;
+
+    /** 主幹道（相對座標）與它的格狀索引的快取：山脊與土丘要在路邊收斂，baseHeight 每格都問，不能每次重算。 */
+    private static synchronized MainRoads mainRoadsCached(Preset preset) {
         String key = preset.key() + ":" + preset.seed() + ":" + preset.turn();
-        List<RoadSeg> r = ROAD_CACHE.get(key);
-        if (r == null) {
-            r = buildMainRoads(preset, 0, 0);
-            ROAD_CACHE.put(key, r);
+        MainRoads m = ROAD_CACHE.get(key);
+        if (m == null) {
+            List<RoadSeg> r = buildMainRoads(preset, 0, 0);
+            m = new MainRoads(r, new RoadIndex(r, MAIN_DIST_CAP + 4));
+            ROAD_CACHE.put(key, m);
         }
-        return r;
+        return m;
     }
 
-    /** 到最近主幹道外緣的距離（路上為 0）；用來讓山脊、土丘在道路兩旁收斂，路面才不會被崖壁切斷。 */
+    /** 到最近主幹道外緣的距離（路上為 0，超過約 24 格一律回 99）；用來讓山脊、土丘在道路兩旁收斂，路面才不會被崖壁切斷。 */
     static double mainRoadDist(Preset preset, double rx, double rz) {
-        double best = Double.MAX_VALUE;
-        for (RoadSeg r : roadsCached(preset)) {
+        MainRoads m = mainRoadsCached(preset);
+        double best = 99.0;
+        for (int k : m.index().at((int) Math.floor(rx), (int) Math.floor(rz))) {
+            RoadSeg r = m.segs().get(k);
             double d = pointToSegmentDist(rx + 0.5, rz + 0.5, r.x0() + 0.5, r.z0() + 0.5, r.x1() + 0.5, r.z1() + 0.5) - r.halfWidth();
             if (d < best) best = d;
         }
@@ -1163,9 +1252,14 @@ public final class BRMapLayout {
             int half = a.buildingIds().size() + b.buildingIds().size() >= 10 && i < main ? 3 : 2;
             double dx = b.relX() - a.relX(), dz = b.relZ() - a.relZ();
             double bend = (BRMapPresets.hash01(a.relX() + b.relX(), a.relZ() + b.relZ(), preset.seed() ^ 0x80ADL) - 0.5) * 0.36;
-            int parts = 5, px = cx + a.relX(), pz = cz + a.relZ();
+            double bend2 = (BRMapPresets.hash01(a.relX() - b.relX(), a.relZ() - b.relZ(), preset.seed() ^ 0x80AEL) - 0.5) * 0.16;
+            // 每 13 格左右一段（至少 5 段），路徑除了一個大彎，再疊一個反向小彎與隨距離變化的雜訊，不再是圓弧
+            int parts = Math.max(5, Math.min(26, (int) Math.round(Math.hypot(dx, dz) / 13.0))), px = cx + a.relX(), pz = cz + a.relZ();
             for (int k = 1; k <= parts; k++) {
-                double t = k / (double) parts, off = Math.sin(t * Math.PI) * bend;
+                double t = k / (double) parts;
+                double env = Math.sin(t * Math.PI);
+                double wob = (BRMapPresets.noise2D((a.relX() + dx * t) * 0.022 + 5.0, (a.relZ() + dz * t) * 0.022 - 9.0, preset.seed() ^ 0x80AFL) - 0.5) * 0.12;
+                double off = env * bend + Math.sin(t * Math.PI * 2.0) * bend2 + env * wob;
                 int x = cx + (int) Math.round(a.relX() + dx * t - dz * off);
                 int z = cz + (int) Math.round(a.relZ() + dz * t + dx * off);
                 segs.add(new RoadSeg(px, pz, x, z, half, false));

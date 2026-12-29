@@ -114,7 +114,7 @@ public final class BRLayoutStore extends SavedData {
         for (CompoundBox c : p.compounds) {
             entry(compounds, null, c.biome().ordinal(), c.centerX(), c.centerZ(), c.y(), c.minX(), c.maxX(), c.minZ(), c.maxZ());
         }
-        for (RoadSeg r : p.roads) entry(roads, null, r.x0(), r.z0(), r.x1(), r.z1(), r.halfWidth(), r.countryPath() ? 1 : 0);
+        for (RoadSeg r : p.roads) entry(roads, null, r.x0(), r.z0(), r.x1(), r.z1(), r.halfWidth(), r.kind());
         for (BlockPos a : p.altars) entry(altars, null, a.getX(), a.getY(), a.getZ());
         for (MicroPoi m : p.microPois) entry(micros, m.kind().name(), m.biome().ordinal(), m.x(), m.y(), m.z(), m.facing().get2DDataValue());
         for (CoverSpot c : p.covers) entry(covers, null, c.x(), c.z(), c.biome().ordinal(), c.kind());
@@ -164,7 +164,7 @@ public final class BRLayoutStore extends SavedData {
             List<RoadSeg> roads = new ArrayList<>();
             for (Tag x : t.getList("roads", Tag.TAG_COMPOUND)) {
                 int[] v = ((CompoundTag) x).getIntArray("v");
-                roads.add(new RoadSeg(v[0], v[1], v[2], v[3], v[4], v[5] == 1));
+                roads.add(new RoadSeg(v[0], v[1], v[2], v[3], v[4], v[5]));
             }
             List<BlockPos> altars = new ArrayList<>();
             for (Tag x : t.getList("altars", Tag.TAG_COMPOUND)) {

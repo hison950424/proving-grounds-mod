@@ -614,24 +614,34 @@ public final class BRMapGenerator {
     }
 
     /** 一欄地形的設計：地面高度、水面高度、各層方塊、橋面高度與欄杆。 */
-    private record ColSpec(int sy, int wt, BlockState top, BlockState sub, BlockState deep, int deckY, boolean rail) {}
+    record ColSpec(int sy, int wt, BlockState top, BlockState sub, BlockState deep, int deckY, boolean rail) {}
 
-    private static ColSpec columnSpec(Plan plan, long seed, int wx, int wz) {
+    static ColSpec columnSpec(Plan plan, long seed, int wx, int wz) {
         int waterLevel = plan.preset.waterLevel();
         RegionBiome biome = plan.biomeAtWorld(wx, wz);
         int sy = plan.surfaceY(wx, wz);
         int wt = plan.waterTop(wx, wz);
         RoadSeg nearRoad = plan.nearestRoad(wx, wz);
+        // 路面寬度依位置在標準寬度上下變化（BRRoadNet.effHalf）；roadDist<=0 就在路上
         double roadDist = nearRoad == null ? Double.MAX_VALUE : pointToSegmentDist(
-            wx + 0.5, wz + 0.5, nearRoad.x0() + 0.5, nearRoad.z0() + 0.5, nearRoad.x1() + 0.5, nearRoad.z1() + 0.5) - nearRoad.halfWidth();
-        double dDist = districtEdgeDist(plan, wx, wz);
-        double cDist = compoundEdgeDist(plan, wx, wz);
+            wx + 0.5, wz + 0.5, nearRoad.x0() + 0.5, nearRoad.z0() + 0.5, nearRoad.x1() + 0.5, nearRoad.z1() + 0.5)
+            - BRRoadNet.effHalf(nearRoad, wx, wz, seed);
+        double dSigned = BRFloors.districtSigned(plan, wx, wz);
+        double cSigned = BRFloors.compoundSigned(plan, wx, wz);
         // 道路與支線停止於城區／小房區廣場外緣，不直接插進區內地板
-        boolean road = roadDist <= 0.0 && dDist > 1.0 && cDist > 0.5;
-        boolean countryPath = road && nearRoad.countryPath();
+        boolean road = roadDist <= 0.0 && dSigned > 1.0 && cSigned > 0.5;
+        if (road && nearRoad.kind() != BRRoadNet.MAIN) {
+            // 獸徑時有時無；小路不鋪進野外據點的建築範圍
+            if (nearRoad.kind() == BRRoadNet.TRAIL && BRRoadNet.trailBroken(wx, wz, seed)) road = false;
+            else if (insideMicro(plan, wx, wz)) road = false;
+        }
+        int kind = road ? nearRoad.kind() : BRRoadNet.MAIN;
+        boolean countryPath = road && kind != BRRoadNet.MAIN;
         boolean roadEdge = road && !countryPath && roadDist > -0.9;
         boolean inWater = wt != Plan.NO_WATER;
         boolean inland = inWater && plan.inlandWater(wx, wz);
+        double dT = BRFloors.districtT(plan, wx, wz, dSigned, seed, roadDist);
+        double cT = BRFloors.compoundT(wx, wz, cSigned, seed, roadDist);
 
         BlockState stone = Blocks.STONE.defaultBlockState();
         BlockState top;
@@ -649,41 +659,36 @@ public final class BRMapGenerator {
             top = bedBlock(plan, seed, wx, wz, inland, false);
             sub = inland ? Blocks.DIRT.defaultBlockState() : Blocks.SANDSTONE.defaultBlockState();
         } else if (countryPath) {
-            double soft = BRMapPresets.hash01(wx, wz, seed ^ 0xA11L);
-            boolean pathRim = roadDist > -0.6 && soft < 0.35;
-            top = pathRim
-                ? naturalTopBlock(biome, sy, wx, wz, seed)
-                : ((biome == RegionBiome.DESERT_SAND || biome == RegionBiome.RED_CANYON)
-                    ? Blocks.SMOOTH_SANDSTONE.defaultBlockState()
-                    : (soft < 0.72 ? Blocks.GRAVEL.defaultBlockState() : Blocks.COARSE_DIRT.defaultBlockState()));
-            sub = Blocks.COBBLESTONE.defaultBlockState();
+            top = BRFloors.pathBlock(kind, biome, roadDist, naturalTopBlock(biome, sy, wx, wz, seed), wx, wz, seed);
+            sub = kind == BRRoadNet.BRANCH ? Blocks.COBBLESTONE.defaultBlockState() : naturalSubBlock(biome);
         } else if (road) {
             boolean centerLine = roadDist <= -2.1 && Math.abs((wx + wz) % 6) < 3;
             top = centerLine
                 ? Blocks.WHITE_CONCRETE.defaultBlockState()
-                : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState());
+                : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : BRFloors.asphalt(wx, wz, seed));
             sub = Blocks.COBBLESTONE.defaultBlockState();
-        } else if (dDist <= 0.0) {
-            top = districtGroundBlock(biome);
+        } else if (dT <= 0.0) {
+            top = BRFloors.districtFloor(biome, wx, wz, seed, dT, naturalTopBlock(biome, sy, wx, wz, seed));
             sub = stone;
-        } else if (dDist <= 7.0) {
+        } else if (dT <= 7.0) {
             // 區域地板與周邊自然方塊間進行 7 格漸層交融（廣場磚 → 過渡碎石/粗泥 → 自然草地/沙）
-            double fade = 1.0 - dDist / 7.0;
+            double fade = 1.0 - dT / 7.0;
             double jitter = (BRMapPresets.hash01(wx, wz, seed ^ 0x919L) - 0.5) * 0.42
                 + (BRMapPresets.noise2D(wx * 0.16, wz * 0.16, seed ^ 0x91AL) - 0.5) * 0.32;
             double v = fade + jitter;
-            top = v >= 0.72 ? districtGroundBlock(biome)
+            top = v >= 0.72 ? BRFloors.districtFloor(biome, wx, wz, seed, dT, naturalTopBlock(biome, sy, wx, wz, seed))
                 : v >= 0.34 ? districtTransitionBlock(biome, wx, wz, seed)
                 : naturalTopBlock(biome, sy, wx, wz, seed);
             sub = naturalSubBlock(biome);
             deep = naturalDeepBlock(biome, sy);
-        } else if (cDist <= 0.0) {
-            top = compoundYardBlock(biome, wx, wz, seed);
+        } else if (cT <= 0.0) {
+            top = BRFloors.compoundYard(biome, wx, wz, seed, cT, naturalTopBlock(biome, sy, wx, wz, seed));
             sub = naturalSubBlock(biome);
-        } else if (cDist <= 4.0) {
-            double fade = 1.0 - cDist / 4.0;
+        } else if (cT <= 4.5) {
+            double fade = 1.0 - cT / 4.5;
             double v = fade + (BRMapPresets.hash01(wx, wz, seed ^ 0x920L) - 0.5) * 0.55;
-            top = v >= 0.45 ? compoundYardBlock(biome, wx, wz, seed) : naturalTopBlock(biome, sy, wx, wz, seed);
+            top = v >= 0.45 ? BRFloors.compoundYard(biome, wx, wz, seed, cT, naturalTopBlock(biome, sy, wx, wz, seed))
+                : naturalTopBlock(biome, sy, wx, wz, seed);
             sub = naturalSubBlock(biome);
             deep = naturalDeepBlock(biome, sy);
         } else {
@@ -704,6 +709,14 @@ public final class BRMapGenerator {
             }
         }
         return new ColSpec(sy, wt, top, sub, deep, deckY, rail);
+    }
+
+    /** 這一格在野外據點的建築範圍內（含外圈 1 格）。 */
+    private static boolean insideMicro(Plan plan, int wx, int wz) {
+        for (BRMapLayout.MicroPoi m : plan.microPois) {
+            if (Math.abs(wx - m.x()) <= m.halfX() + 1 && Math.abs(wz - m.z()) <= m.halfZ() + 1) return true;
+        }
+        return false;
     }
 
     /** 水底與橋下的底質：海是沙；河湖是沙、礫石、黏土混合（寒帶多礫石）。 */
@@ -1188,40 +1201,6 @@ public final class BRMapGenerator {
         return Math.hypot(px - (x0 + t * vx), pz - (z0 + t * vz));
     }
 
-    private static double districtEdgeDist(Plan plan, int wx, int wz) {
-        double min = Double.MAX_VALUE;
-        for (BRMapLayout.DistrictBox d : plan.districts) {
-            double dx = Math.max(0.0, Math.max(d.minX() - wx, wx - d.maxX()));
-            double dz = Math.max(0.0, Math.max(d.minZ() - wz, wz - d.maxZ()));
-            double dist = Math.hypot(dx, dz);
-            if (dist <= 0.0) return 0.0;
-            if (dist < min) min = dist;
-        }
-        return min;
-    }
-
-    private static double compoundEdgeDist(Plan plan, int wx, int wz) {
-        double min = Double.MAX_VALUE;
-        for (CompoundBox c : plan.compounds) {
-            double dx = Math.max(0.0, Math.max(c.minX() - wx, wx - c.maxX()));
-            double dz = Math.max(0.0, Math.max(c.minZ() - wz, wz - c.maxZ()));
-            double dist = Math.hypot(dx, dz);
-            if (dist <= 0.0) return 0.0;
-            if (dist < min) min = dist;
-        }
-        return min;
-    }
-
-    private static BlockState districtGroundBlock(RegionBiome biome) {
-        return switch (biome) {
-            case DESERT_SAND, RED_CANYON -> Blocks.SMOOTH_SANDSTONE.defaultBlockState();
-            case SAKURA_HIGHLAND, MEDIEVAL_VALLEY -> Blocks.STONE_BRICKS.defaultBlockState();
-            case ARCTIC_SNOW -> Blocks.POLISHED_DIORITE.defaultBlockState();
-            case INDUSTRIAL_YARD -> Blocks.DEEPSLATE_TILES.defaultBlockState();
-            default -> Blocks.SMOOTH_STONE.defaultBlockState();
-        };
-    }
-
     private static BlockState districtTransitionBlock(RegionBiome biome, int wx, int wz, long seed) {
         double p = BRMapPresets.hash01(wx, wz, seed ^ 0xDDBL);
         return switch (biome) {
@@ -1229,15 +1208,6 @@ public final class BRMapGenerator {
             case ARCTIC_SNOW -> p < 0.55 ? Blocks.COBBLESTONE.defaultBlockState() : Blocks.GRAVEL.defaultBlockState();
             case INDUSTRIAL_YARD -> p < 0.55 ? Blocks.POLISHED_ANDESITE.defaultBlockState() : Blocks.GRAVEL.defaultBlockState();
             default -> p < 0.5 ? Blocks.COBBLESTONE.defaultBlockState() : (p < 0.82 ? Blocks.GRAVEL.defaultBlockState() : Blocks.COARSE_DIRT.defaultBlockState());
-        };
-    }
-
-    private static BlockState compoundYardBlock(RegionBiome biome, int wx, int wz, long seed) {
-        double p = BRMapPresets.hash01(wx, wz, seed ^ 0xCCCL);
-        return switch (biome) {
-            case DESERT_SAND, RED_CANYON -> p < 0.7 ? Blocks.SMOOTH_SANDSTONE.defaultBlockState() : Blocks.SANDSTONE.defaultBlockState();
-            case ARCTIC_SNOW -> p < 0.6 ? Blocks.COBBLESTONE.defaultBlockState() : Blocks.SNOW_BLOCK.defaultBlockState();
-            default -> p < 0.65 ? Blocks.GRAVEL.defaultBlockState() : Blocks.COARSE_DIRT.defaultBlockState();
         };
     }
 

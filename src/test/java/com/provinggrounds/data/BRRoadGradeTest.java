@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 道路中線幾乎不能有高於 1 格的落差（跳一下就能上）：主幹道兩旁的山脊與土丘會收斂（BRMapLayout.mainRoadDist）；
- * 通往小房區的小路是地形定好之後才拉的，穿過沙漠乾峽谷邊坡時偶有 2～3 格落差，所以容許 1% 的取樣點。
+ * 支路、田埂、獸徑（BRRoadNet）順地勢找路，各層的詳細落差統計在 BRRoadNetTest；這裡容許 1% 的取樣點超過 1 格。
  */
 class BRRoadGradeTest {
 
