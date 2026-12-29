@@ -767,8 +767,8 @@ public class PGConfig {
         xpWin = builder.comment("勝場 XP").defineInRange("xp_win", 50, 0, 10000);
         xpKill = builder.comment("擊殺 XP").defineInRange("xp_kill", 10, 0, 10000);
         xpAssist = builder.comment("助攻 XP").defineInRange("xp_assist", 5, 0, 10000);
-        xpCompetitiveMultiplier = builder.comment("競技模式 XP 倍率（四捨五入為整數）")
-            .defineInRange("xp_competitive_multiplier", 1.35, 1.0, 10.0);
+        xpCompetitiveMultiplier = builder.comment("競技模式 XP 倍率（四捨五入為整數；使用者定案 2 倍，舊鍵 xp_competitive_multiplier 已淘汰）")
+            .defineInRange("xp_competitive_multiplier_v2", 2.0, 1.0, 10.0);
         levelBaseXp = builder.comment("升到 Lv2 所需累計 XP")
             .defineInRange("level_base_xp", 100, 1, 1000000);
         levelStepXp = builder.comment("之後每級多需要的累計 XP（Lv N 門檻 = base + step × (N−2)）")

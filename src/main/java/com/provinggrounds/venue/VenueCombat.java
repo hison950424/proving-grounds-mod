@@ -313,6 +313,7 @@ public final class VenueCombat {
                     if (!q.isAlive() || q.isSpectator() || !com.provinggrounds.core.MatchArmor.hurt(q)) continue;
                     if (Math.abs(q.getX() - at.x) > 1.0 || Math.abs(q.getZ() - at.z) > 1.0 || q.getY() > at.y + 1.8 || q.getY() < at.y - 1.5) continue;
                     com.provinggrounds.core.MatchArmor.healFull(q);
+                    com.provinggrounds.achieve.AchEvents.add(q.getUUID(), com.provinggrounds.achieve.AchMode.MINI, com.provinggrounds.achieve.AchCatalog.HEAL_PACKS);
                     gone = true;
                     break;
                 }

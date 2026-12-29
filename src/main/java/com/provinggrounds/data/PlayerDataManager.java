@@ -56,7 +56,7 @@ public class PlayerDataManager {
     public void addWin(ServerPlayer player)    { getStats(player).wins++;    markDirty(); }
 
     /**
-     * 增加 XP。competitive=true 時乘上競技倍率並四捨五入（50→68、10→14、5→7）。
+     * 增加 XP。competitive=true 時乘上競技倍率並四捨五入（預設 2 倍：50→100、10→20、5→10）。
      * 升級時通知玩家。回傳實際增加的 XP。
      */
     public int addXp(ServerPlayer player, int baseXp, boolean competitive) {
@@ -75,6 +75,12 @@ public class PlayerDataManager {
             com.provinggrounds.modes.br.StatsBoard.onStatsChanged();
         }
         return gained;
+    }
+
+    /** 成就經驗，本人不在線上時用（結算當下離線）：只加數字，不通知。 */
+    public void addXpOffline(UUID id, int xp) {
+        getStats(id).xp += xp;
+        markDirty();
     }
 
     /** 一場結束後把本場統計累加進該模式的 ModeStats（離線玩家也算）。 */
@@ -182,7 +188,7 @@ public class PlayerDataManager {
         return storage.stats.computeIfAbsent(id, k -> new PlayerStats());
     }
 
-    private void markDirty() { if (storage != null) storage.setDirty(); }
+    public void markDirty() { if (storage != null) storage.setDirty(); }
 
     // ── 等級計算 ─────────────────────────────────────────────────────────────
 
@@ -213,6 +219,8 @@ public class PlayerDataManager {
         public final Map<String, ModeStats> modes = new HashMap<>();
         /** 競技四種排位（solo／duo／trio／squad）各自獨立的段位積分與統計。 */
         public final Map<String, RankStats> ranks = new HashMap<>();
+        /** 成就進度（第 35 批；舊存檔沒有＝從零開始）。 */
+        public com.provinggrounds.achieve.AchProgress ach = new com.provinggrounds.achieve.AchProgress();
 
         public ModeStats mode(String id) { return modes.computeIfAbsent(id, k -> new ModeStats()); }
 
@@ -244,6 +252,7 @@ public class PlayerDataManager {
             CompoundTag r = new CompoundTag();
             ranks.forEach((id, rs) -> r.put(id, rs.save()));
             t.put("ranks", r);
+            t.put("ach", ach.save());
             return t;
         }
 
@@ -270,6 +279,7 @@ public class PlayerDataManager {
                 CompoundTag r = t.getCompound("ranks");
                 for (String id : r.getAllKeys()) s.ranks.put(id, RankStats.load(r.getCompound(id)));
             }
+            s.ach = com.provinggrounds.achieve.AchProgress.load(t.getCompound("ach"));
             return s;
         }
 

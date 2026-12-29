@@ -131,6 +131,7 @@ public final class ArenaDowned {
         ServerPlayer attacker = source.getEntity() instanceof ServerPlayer a && a != victim ? a : null;
         s.downedBy = attacker != null ? attacker.getUUID() : null;
         downed.put(victim.getUUID(), s);
+        com.provinggrounds.achieve.AchEvents.knocked(victim, source); // 成就：記下是怎麼被打倒的
         DownedCore.applyDowned(victim, c().brDownedHealth.get().floatValue());
         mark(victim);
         ProneManager.markDirty();
@@ -264,6 +265,7 @@ public final class ArenaDowned {
         clear(dp, dp.getUUID());
         intents.remove(helper.getUUID());
         mode.assistLog.revived(dp.getUUID());
+        com.provinggrounds.achieve.AchEvents.revived(dp.getUUID());
         dp.setHealth((float) Math.min(c().brReviveHealth.get(), dp.getMaxHealth()));
         dp.displayClientMessage(Component.literal(helper.getGameProfile().getName() + " 把你扶起來了").withStyle(ChatFormatting.GREEN), true);
         helper.displayClientMessage(Component.literal("已扶起 " + dp.getGameProfile().getName()).withStyle(ChatFormatting.GREEN), true);

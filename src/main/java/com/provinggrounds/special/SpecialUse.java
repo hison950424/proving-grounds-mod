@@ -451,7 +451,7 @@ public final class SpecialUse {
         Vec3 c = Vec3.atCenterOf(pos);
         level.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION, c.x, c.y, c.z, 2, 0.3, 0.3, 0.3, 0);
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1f, 1.3f);
-        opener.hurt(owner != null && owner != opener ? level.damageSources().playerAttack(owner) : level.damageSources().magic(),
+        opener.hurt(com.provinggrounds.achieve.AttackDamage.of(owner != null && owner != opener ? level.damageSources().playerAttack(owner) : level.damageSources().magic(), owner),
             s.fakeCrateDamage.get().floatValue());
         if (s.fakeCrateGlowSeconds.get() > 0) GlowManager.add(opener, GlowManager.Audience.ALL, null, false, s.fakeCrateGlowSeconds.get());
         int con = SpecialConfig.ticks(s.fakeCrateConcussSeconds);

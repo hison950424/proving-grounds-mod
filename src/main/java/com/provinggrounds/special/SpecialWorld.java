@@ -180,7 +180,7 @@ public final class SpecialWorld {
             if (b.ticks()[0] % 4 == 0) level.sendParticles(ParticleTypes.FLAME, le.getX(), le.getY() + 1, le.getZ(), 3, 0.3, 0.5, 0.3, 0.01);
             if (b.ticks()[0] % 20 == 0) {
                 ServerPlayer owner = b.owner() == null ? null : server.getPlayerList().getPlayer(b.owner());
-                le.hurt(owner != null ? level.damageSources().playerAttack(owner) : level.damageSources().onFire(), b.damage());
+                le.hurt(com.provinggrounds.achieve.AttackDamage.of(owner != null ? level.damageSources().playerAttack(owner) : level.damageSources().onFire(), owner), b.damage());
             }
         }
     }

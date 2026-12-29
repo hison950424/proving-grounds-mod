@@ -296,6 +296,8 @@ public final class ClientForgeEvents {
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientMenuData.clear();
         ClientRankResult.clear();
+        ClientAchievementToast.clear();
+        AchievementScreen.clear();
         com.provinggrounds.client.ClientLobbyData.clear();
         com.provinggrounds.client.ClientMapData.clear();
         com.provinggrounds.client.ClientTaskProgress.clear();

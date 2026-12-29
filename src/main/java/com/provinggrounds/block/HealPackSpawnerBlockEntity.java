@@ -37,6 +37,7 @@ public class HealPackSpawnerBlockEntity extends BlockEntity {
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, new AABB(pos.above()).inflate(0.2, 0, 0.2))) {
             if (!p.isAlive() || p.isSpectator() || BRDowned.isDowned(p) || !MatchArmor.hurt(p)) continue;
             MatchArmor.healFull(p);
+            if (com.provinggrounds.venue.VenueCombat.inDeathmatch(p)) com.provinggrounds.achieve.AchEvents.add(p.getUUID(), com.provinggrounds.achieve.AchMode.MINI, com.provinggrounds.achieve.AchCatalog.HEAL_PACKS);
             be.readyAt = now + COOLDOWN;
             be.setChanged();
             level.setBlock(pos, state.setValue(HealPackSpawnerBlock.READY, false), Block.UPDATE_ALL);

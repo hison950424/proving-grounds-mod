@@ -136,10 +136,13 @@ public class MainMenuScreen extends Screen {
         homeHeads.add(new Object[] { x, y, "資料", w });
         y += 12;
         int half = (w - 6) / 2;
-        addRenderableWidget(new PGButton(x, y, half, 18, Component.literal("圖文教學與道具圖鑑"), false, false,
+        int guide = w * 2 / 5, stats = w / 3; // 三個按鈕同一列，小視窗也不會把下面的按鈕擠出面板
+        addRenderableWidget(new PGButton(x, y, guide, 18, Component.literal("圖文教學與道具圖鑑"), false, false,
             () -> minecraft.setScreen(new GuideBookScreen(this))));
-        addRenderableWidget(new PGButton(x + half + 6, y, w - half - 6, 18, Component.literal("查看伺服器數據"), false, false,
+        addRenderableWidget(new PGButton(x + guide + 6, y, stats, 18, Component.literal("查看伺服器數據"), false, false,
             () -> minecraft.setScreen(new ServerStatsScreen(this))));
+        addRenderableWidget(new PGButton(x + guide + stats + 12, y, w - guide - stats - 12, 18, Component.literal("成就"), false, false,
+            () -> minecraft.setScreen(new AchievementScreen(this))));
         y += 22 + 6;
         // 設定
         homeHeads.add(new Object[] { x, y, "設定", w });

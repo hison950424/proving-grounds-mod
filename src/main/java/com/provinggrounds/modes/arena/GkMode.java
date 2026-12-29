@@ -193,6 +193,17 @@ public final class GkMode extends ArenaMode {
         // 人數變少：門檻在下一次 tick 的 checkAdvance 重算，已經達到就立刻晉級
     }
 
+    /** 成就：完成所有階段獲勝（槍王只有這樣才會有贏家）；整場零死亡另外一個。 */
+    @Override
+    protected void noteMatchEnd(java.util.Set<UUID> winners) {
+        for (UUID id : winners) {
+            ArenaPlayer ap = players.get(id);
+            if (ap == null) continue;
+            com.provinggrounds.achieve.AchEvents.set(id, com.provinggrounds.achieve.AchMode.GK, com.provinggrounds.achieve.AchCatalog.LADDER, 1);
+            if (ap.deaths == 0) com.provinggrounds.achieve.AchEvents.set(id, com.provinggrounds.achieve.AchMode.GK, com.provinggrounds.achieve.AchCatalog.FLAWLESS, 1);
+        }
+    }
+
     @Override
     protected boolean usesAntiCamp() { return false; }
 

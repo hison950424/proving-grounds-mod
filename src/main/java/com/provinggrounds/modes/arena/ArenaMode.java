@@ -1,6 +1,8 @@
 package com.provinggrounds.modes.arena;
 
 import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.achieve.AchCatalog;
+import com.provinggrounds.achieve.AchEvents;
 import com.provinggrounds.compat.GunCompat;
 import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.core.GameManager;
@@ -105,6 +107,8 @@ public abstract class ArenaMode {
     private int endTicks = -1;
     /** 團隊模式倒地（計畫書 7 E）：開關在大廳設定，開局時設好。 */
     public boolean downedEnabled;
+    /** 正在處理的這次死亡的傷害來源（ArenaManager 設定，成就用）。 */
+    @Nullable net.minecraft.world.damagesource.DamageSource deathSource;
     /** 競技對局（ArenaManager.start 在開局前設好）：人數必須相同、關特殊道具、強制倒地、等待重生只能看隊友、結算更新排位。 */
     public boolean competitive;
     /** 競技：因掉線過久被移出比賽的人（結算時一樣記敗場）。 */
@@ -433,6 +437,7 @@ public abstract class ArenaMode {
             ArenaPlayer aap = players.get(aid);
             if (aap == null) continue;
             aap.knockAssists++;
+            AchEvents.add(aid, AchEvents.of(kind()), AchCatalog.KNOCK_ASSISTS);
             ServerPlayer asst = server.getPlayerList().getPlayer(aid);
             if (asst != null) {
                 com.provinggrounds.core.KillEvents.knockAssist(asst, v.name);
@@ -452,6 +457,7 @@ public abstract class ArenaMode {
             ArenaPlayer aap = players.get(aid);
             if (aap != null) {
                 aap.assists++;
+                AchEvents.add(aid, AchEvents.of(kind()), AchCatalog.KILL_ASSISTS);
                 onAssist(asst, aap, victimName);
                 if (kind() == GameManager.GameMode.TDM && com.provinggrounds.special.SpecialConfig.enabledSafe()) {
                     addTdmSpecialCharge(asst, aap, 1); // 助攻充能 +0.5 格
@@ -804,6 +810,7 @@ public abstract class ArenaMode {
             k.kills++;
             k.streak++;
         }
+        noteDeath(v, null, counted ? killer : null, k);
         com.provinggrounds.core.KillEvents.arenaKillOffline(this, server, counted ? killer : null, counted ? k : null, v, lostStreak);
         awardAssists(s.owner, v.name, counted ? killer : null);
         if (!counted) return;
@@ -818,6 +825,16 @@ public abstract class ArenaMode {
             }
         }
     }
+
+    /** 成就：一次死亡（連殺數要先加好）。killer＝null 代表沒有算到擊殺。 */
+    private void noteDeath(ArenaPlayer v, @Nullable ServerPlayer victim, @Nullable ServerPlayer killer, @Nullable ArenaPlayer k) {
+        var m = AchEvents.of(kind());
+        AchEvents.killed(m, v.id, victim, killer, victim == null ? null : deathSource);
+        if (killer != null && k != null) AchEvents.best(k.id, m, AchCatalog.KILL_STREAK, k.streak);
+    }
+
+    /** 成就：整場結束時各模式自己的成就（winners 為空＝平手或沒人了）。 */
+    protected void noteMatchEnd(Set<UUID> winners) {}
 
     private void removeTimedOut() {
         int limit = cfg.disconnectTimeout.get() * 20;
@@ -879,6 +896,7 @@ public abstract class ArenaMode {
             k.kills++;
             k.streak++;
         }
+        noteDeath(v, victim, counted ? killer : null, k);
         com.provinggrounds.core.KillEvents.arenaKill(this, counted ? killer : null, counted ? k : null, victim, v, lostStreak);
         awardAssists(victim.getUUID(), v.name, counted ? killer : null);
         if (!counted) return;
@@ -1351,6 +1369,7 @@ public abstract class ArenaMode {
             }
             settleRanked(winners);
         }
+        noteAchievements(winners);
         com.provinggrounds.modes.br.StatsBoard.onStatsChanged();
         for (ServerPlayer p : online()) {
             p.setInvulnerable(true);
@@ -1358,6 +1377,15 @@ public abstract class ArenaMode {
             p.setCamera(p);
         }
         ProvingGroundsMod.LOGGER.info("Arena {} ended: {}", kind(), headline.getString());
+    }
+
+    private void noteAchievements(Set<UUID> winners) {
+        var m = AchEvents.of(kind());
+        if (competitive) {
+            for (ArenaPlayer ap : players.values()) AchEvents.rankedResult(ap.id, m, winners.contains(ap.id) && !quit(ap), ap.deaths);
+            for (ArenaPlayer ap : removedPlayers) AchEvents.rankedResult(ap.id, m, false, ap.deaths);
+        }
+        noteMatchEnd(winners);
     }
 
     /** 結算用的一行分數（例如「紅隊 100 : 87 藍隊」）。 */
@@ -1461,6 +1489,7 @@ public abstract class ArenaMode {
         rules.getRule(GameRules.RULE_KEEPINVENTORY).set(savedKeepInventory, server);
         rules.getRule(GameRules.RULE_DO_IMMEDIATE_RESPAWN).set(savedImmediateRespawn, server);
         downed.clearAll();
+        AchEvents.clear();
         onFinish();
         // 特殊道具效果全部結束（領域沒收的東西先還回去、地雷煙霧雪牆清掉），之後才清背包回大廳（大逃殺本來就有，團隊模式漏了）
         com.provinggrounds.special.SpecialWorld.cleanup(server);

@@ -227,6 +227,7 @@ public final class Plan9Specials {
             }
             target.inventoryMenu.broadcastChanges();
             msg(target, "欸幹你手上有蟑螂！！你嚇到把東西丟掉了！", ChatFormatting.RED);
+            com.provinggrounds.achieve.AchEvents.scared(target); // 成就：小強剋星
             p.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.SILVERFISH_HURT, SoundSource.PLAYERS, 1.2f, 1.5f);
         } else {
             p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.SILVERFISH_HURT, SoundSource.PLAYERS, 0.7f, 1.5f);

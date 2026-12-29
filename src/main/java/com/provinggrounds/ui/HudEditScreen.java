@@ -501,6 +501,7 @@ public class HudEditScreen extends Screen {
             case SCOREBOARD -> new String[] { "戰績      殺  死", "玩家A      5   2", "玩家B      3   4", "（按住 Caps Lock）" };
             case KILL_ICON -> new String[] { "╳", "擊殺" };
             case INTERACT -> new String[] { "右鍵 / F 開啟" };
+            case ACHIEVEMENT -> new String[] { "★ 成就解鎖 +200 經驗", "大逃殺・百人斬 II" };
             case TITLE -> new String[] { "上方標題（倒數、淘汰…）" };
             case ARMOR -> new String[] { "頭 10/10", "胸 20/20", "腿 14/14", "靴 6/6", "EVO 差 150" };
             case SPECIAL -> new String[] { "[E] 拿起", "▢" };

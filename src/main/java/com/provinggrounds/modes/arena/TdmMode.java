@@ -127,6 +127,15 @@ public final class TdmMode extends ArenaMode {
             .append(Component.literal(" " + why).withStyle(ChatFormatting.WHITE)), winners);
     }
 
+    /** 成就：全場 MVP＝擊殺最多；同分依序比擊殺助攻、傷害、死亡少（AI 也一起比）。結算時離線的人不算。 */
+    @Override
+    protected void noteMatchEnd(Set<UUID> winners) {
+        ArenaPlayer best = players.values().stream().max(java.util.Comparator.<ArenaPlayer>comparingInt(a -> a.kills)
+            .thenComparingInt(a -> a.assists).thenComparingDouble(a -> a.damage).thenComparingInt(a -> -a.deaths)).orElse(null);
+        if (best == null || best.kills == 0 || best.offlineSince >= 0) return;
+        com.provinggrounds.achieve.AchEvents.add(best.id, com.provinggrounds.achieve.AchMode.TDM, com.provinggrounds.achieve.AchCatalog.MVP);
+    }
+
     // ── 裝備 ────────────────────────────────────────────────────────────────
 
     private List<Part> buildKit(ServerPlayer p) {

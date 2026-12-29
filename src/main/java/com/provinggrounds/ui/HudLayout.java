@@ -90,6 +90,8 @@ public final class HudLayout {
         SCOREBOARD("戰績面板", 2, Pivot.RIGHT, (w, h) -> new Box(w - 196, h / 2 - 60, 190, 120)),
         KILL_ICON("擊殺圖示", 2, Pivot.CENTER, (w, h) -> new Box(w / 2 - 36, h / 2 + 12, 72, 20)),
         INTERACT("互動提示", 2, Pivot.TOP_CENTER, (w, h) -> new Box(w / 2 - 40, h / 2 + 11, 80, 10)),
+        /** 成就解鎖通知（第 35 批）。 */
+        ACHIEVEMENT("成就通知", 2, Pivot.TOP_LEFT, (w, h) -> new Box(4, h / 2 - 44, 176, 32)),
         TITLE("上方標題", 2, Pivot.TOP_CENTER, (w, h) -> new Box(w / 2 - 100, 58, 200, 22)),
         /** 進化護甲全身護盾（原版飢餓值的位置：快捷欄右上方）。 */
         ARMOR("護甲護盾", 2, Pivot.BOTTOM_LEFT, (w, h) -> new Box(w / 2 + 10, h - 40, 81, 14)),

@@ -548,6 +548,7 @@ public final class EvoShieldSystem {
 
         if (upgradedAny) {
             state(attacker.getUUID()).pulse |= 2;
+            if (target == Tier.T4) com.provinggrounds.achieve.AchEvents.add(attacker.getUUID(), com.provinggrounds.achieve.AchMode.BR, com.provinggrounds.achieve.AchCatalog.RED_ARMOR); // 成就：血色鎧甲
             // 柔和的進化音效（上限 0.65f，不與碎甲 / 擊殺爆音）
             playNotify(attacker, com.provinggrounds.special.SpecialRegistry.ARMOR_EVO_UPGRADE.get(), 0.65f, 0.95f + target.level * 0.05f);
             String label = switch (target) {

@@ -57,6 +57,7 @@ public record ServerStatsRequestPacket() {
 
     private static void add(ListTag list, UUID id, PlayerDataManager.PlayerStats s, Map<UUID, Long> parkour, String name) {
         CompoundTag t = s.save();
+        t.remove("ach"); // 成就進度只給本人看（AchievementRequestPacket），也避免封包過大
         t.putUUID("id", id);
         t.putString("name", name);
         t.putInt("level", s.getLevel());

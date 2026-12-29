@@ -51,6 +51,20 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
     public void startOpen(net.minecraft.world.entity.player.Player player) {
         if (player.isSpectator()) return;
         if (openers++ == 0) setOpen(true);
+        noteAirdrop(player);
+    }
+
+    /** 成就用：這個空投箱是不是已經有人（含 AI）打開過；被爆炸搬走也跟著內容物保留。 */
+    private boolean claimed;
+
+    /** 大逃殺裡第一個打開空投箱的人記一次成就（貨輪的物資貨櫃不算空投）。 */
+    private void noteAirdrop(net.minecraft.world.entity.player.Player player) {
+        BlockState st = getBlockState();
+        if (claimed || level == null || level.isClientSide || !st.hasProperty(AirdropCrateBlock.CARGO) || st.getValue(AirdropCrateBlock.CARGO)) return;
+        if (!com.provinggrounds.modes.BattleRoyaleMode.get().isAliveParticipant(player.getUUID())) return;
+        claimed = true;
+        setChanged();
+        com.provinggrounds.achieve.AchEvents.add(player.getUUID(), com.provinggrounds.achieve.AchMode.BR, com.provinggrounds.achieve.AchCatalog.AIRDROPS);
     }
 
     @Override
@@ -144,6 +158,7 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
         items = NonNullList.withSize(SIZE, ItemStack.EMPTY);
         if (!tryLoadLootTable(tag)) ContainerHelper.loadAllItems(tag, items);
         fake = tag.getBoolean("PgFake");
+        claimed = tag.getBoolean("PgClaimed");
         fakeOwner = tag.hasUUID("PgFakeOwner") ? tag.getUUID("PgFakeOwner") : null;
     }
 
@@ -152,6 +167,7 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
         super.saveAdditional(tag);
         if (!trySaveLootTable(tag)) ContainerHelper.saveAllItems(tag, items);
         if (fake) tag.putBoolean("PgFake", true);
+        if (claimed) tag.putBoolean("PgClaimed", true);
         if (fakeOwner != null) tag.putUUID("PgFakeOwner", fakeOwner);
     }
 }

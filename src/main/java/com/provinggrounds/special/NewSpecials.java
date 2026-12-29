@@ -92,8 +92,8 @@ public final class NewSpecials {
 
     /** 同隊（含自己）用一般魔法傷害（隊伍關閉友傷時也一定會受傷）；敵人算在使用者頭上（擊殺紀錄正確）。 */
     public static DamageSource sourceFor(ServerLevel level, @Nullable ServerPlayer owner, net.minecraft.world.entity.LivingEntity victim) {
-        if (owner == null || Engines.ally(owner, victim)) return level.damageSources().magic();
-        return level.damageSources().playerAttack(owner);
+        if (owner == null || Engines.ally(owner, victim)) return com.provinggrounds.achieve.AttackDamage.of(level.damageSources().magic(), owner);
+        return com.provinggrounds.achieve.AttackDamage.of(level.damageSources().playerAttack(owner), owner);
     }
 
     /** 範圍內（球形）的所有玩家，含自己；不含觀戰者。 */

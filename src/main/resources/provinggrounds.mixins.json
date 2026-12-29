@@ -37,7 +37,8 @@
     "TaczUnloadDropMixin",
     "EntityMarkHurtMixin",
     "ProjectileUtilMixin",
-    "LrMeleeSlimMixin"
+    "LrMeleeSlimMixin",
+    "AdvancementsOffMixin"
   ],
   "client": [
     "SoundPlayManagerMixin",

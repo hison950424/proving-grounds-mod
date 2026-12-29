@@ -107,6 +107,8 @@ public class BattleRoyaleMode {
         final UUID id;
         final String name;
         PlayerState state = PlayerState.GROUND;
+        /** 成就「落地成盒」：最近一次落地、被擊倒的時間（-1＝還沒有）。 */
+        int landedTick = -1, downTick;
         boolean alive = true;
         int lastSkydiveToggle = -1000;   // 跳出飛機的 tick（跳出後 0.5 秒內按空白鍵不開傘）
         int boardTick = -1000;           // 登機的 tick（登機後 board_lock_seconds 秒內不能跳）
@@ -1036,6 +1038,7 @@ public class BattleRoyaleMode {
                 part.groundTicks = 0;
                 part.fallImmuneUntil = tickCount + 12;
                 part.state = PlayerState.GROUND;
+                part.landedTick = tickCount;
                 p.fallDistance = 0;
                 p.stopFallFlying();
                 com.provinggrounds.core.Footsteps.clearServerPlayer(p.getUUID()); // 跳傘落地：腳步與落地聲基準重設
@@ -1221,6 +1224,8 @@ public class BattleRoyaleMode {
         ServerPlayer attacker = creditFrom(victim, source);
 
         part.downed = true;
+        part.downTick = tickCount;
+        com.provinggrounds.achieve.AchEvents.knocked(victim, source); // 成就：記下是怎麼被打倒的
         part.bleedTicks = 20;
         part.stats.downs++;
         part.reviveTicks = 0;
@@ -1233,6 +1238,7 @@ public class BattleRoyaleMode {
             Participant asp = participants.get(id);
             if (asp == null) continue;
             asp.stats.knockAssists++;
+            com.provinggrounds.achieve.AchEvents.add(id, com.provinggrounds.achieve.AchMode.BR, com.provinggrounds.achieve.AchCatalog.KNOCK_ASSISTS);
             ServerPlayer assister = player(id);
             if (assister != null) com.provinggrounds.core.KillEvents.knockAssist(assister, part.name);
         }
@@ -1388,6 +1394,7 @@ public class BattleRoyaleMode {
             com.provinggrounds.special.SpecialSlot.clear(dp);
         }
         clearDowned(dp, d);
+        com.provinggrounds.achieve.AchEvents.revived(d.id);
         d.downedBy = null;
         d.progressKind = ClientBRState.PROGRESS_NONE;
         assistLog.revived(d.id);
@@ -1522,6 +1529,7 @@ public class BattleRoyaleMode {
 
     private void revive(ServerPlayer dp, Participant d, ServerPlayer helper) {
         clearDowned(dp, d);
+        com.provinggrounds.achieve.AchEvents.revived(d.id);
         com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onRevived(dp, helper);
         d.downedBy = null;
         assistLog.revived(d.id);
@@ -1555,6 +1563,7 @@ public class BattleRoyaleMode {
             if (downer != null && isParticipant(downer.getUUID()) && !TeamManager.get().isSameTeam(downer, victim)) killer = downer;
         }
 
+        DamageSource deathSource = source; // 成就用：保留原本的來源（自己炸死自己時下面會清掉）
         if (source != null && source.getEntity() != killer) source = null; // 別人補掉的，擊殺提示不套用他的爆頭
 
         com.provinggrounds.modes.br.ai.AiMatchStatsTracker.onEliminated(victim, killer);
@@ -1569,6 +1578,11 @@ public class BattleRoyaleMode {
             if (kp != null) { kp.stats.kills++; kp.stats.xp += xp; }
             killer.displayClientMessage(Component.literal("擊殺 " + part.name + "  +" + xp + " 經驗")
                 .withStyle(ChatFormatting.GOLD), true);
+        }
+        noteDeath(part, victim, killer, deathSource);
+        int diedAt = part.downed ? part.downTick : tickCount; // 倒地後才死的，以被擊倒的時間算
+        if (cause != Cause.LOGOUT && part.landedTick >= 0 && diedAt - part.landedTick <= 200) {
+            com.provinggrounds.achieve.AchEvents.add(part.id, com.provinggrounds.achieve.AchMode.BR, com.provinggrounds.achieve.AchCatalog.QUICK_DEATH);
         }
         awardAssists(part, killer);
 
@@ -1627,6 +1641,15 @@ public class BattleRoyaleMode {
         resolveTeams();
     }
 
+    /** 成就：一次淘汰（擊殺數要先加好）。 */
+    private void noteDeath(Participant part, @Nullable ServerPlayer victim, @Nullable ServerPlayer killer, @Nullable DamageSource source) {
+        var br = com.provinggrounds.achieve.AchMode.BR;
+        ServerPlayer enemy = killer != null && !TeamManager.get().isSameTeam(killer.getUUID(), part.id) ? killer : null;
+        com.provinggrounds.achieve.AchEvents.killed(br, part.id, victim, enemy, source);
+        Participant kp = enemy == null ? null : participants.get(enemy.getUUID());
+        if (kp != null) com.provinggrounds.achieve.AchEvents.best(kp.id, br, com.provinggrounds.achieve.AchCatalog.MATCH_KILLS, kp.stats.kills);
+    }
+
     /** 結算擊殺助攻（規則見 AssistTracker）：戰績與經驗，沒有其他獎勵。 */
     private void awardAssists(Participant victim, @Nullable ServerPlayer killer) {
         PlayerDataManager data = PlayerDataManager.get();
@@ -1637,6 +1660,7 @@ public class BattleRoyaleMode {
             int xp = data.addXp(assister, PGConfig.SERVER.xpAssist.get(), variant == Variant.COMPETITIVE);
             Participant asp = participants.get(id);
             if (asp != null) { asp.stats.assists++; asp.stats.xp += xp; }
+            com.provinggrounds.achieve.AchEvents.add(id, com.provinggrounds.achieve.AchMode.BR, com.provinggrounds.achieve.AchCatalog.KILL_ASSISTS);
             assister.displayClientMessage(Component.literal("助攻 " + victim.name + "  +" + xp + " 經驗")
                 .withStyle(ChatFormatting.YELLOW), true);
             com.provinggrounds.core.KillEvents.assist(assister, victim.name);
@@ -1835,6 +1859,7 @@ public class BattleRoyaleMode {
         } else {
             killer = null;
         }
+        noteDeath(part, null, killer, null);
         awardAssists(part, killer);
         ProvingGroundsMod.LOGGER.info("BR eliminated (offline): {} by {} ({})", part.name, killer != null ? killer.getGameProfile().getName() : "-", why);
         PGNetwork.sendToAll(new KillFeedPacket(killer != null ? killer.getGameProfile().getName() : "", killer != null ? colorOf(killer.getUUID()) : 0xFFFFFF,
@@ -2219,6 +2244,7 @@ public class BattleRoyaleMode {
         }
         if (revived.isEmpty()) return;
         part.stats.altarRevives += revived.size();
+        com.provinggrounds.achieve.AchEvents.add(part.id, com.provinggrounds.achieve.AchMode.BR, com.provinggrounds.achieve.AchCatalog.ALTAR); // 成就：初見招魂師
 
         altar.startCooldown(PGConfig.SERVER.brAltarCooldownSeconds.get() * 20);
         level.playSound(null, pos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.5f, 1.2f);
@@ -2481,6 +2507,10 @@ public class BattleRoyaleMode {
             // 另外分開記：一般、競技各排位（伺服器數據介面用）
             data.addMatch(part.id, part.name, variant == Variant.COMPETITIVE ? "br_ranked_" + rankQueue.key : "br_casual",
                 winner && !quit, s.kills, s.deaths, s.assists, s.knockAssists, s.damage, s.aliveTicks);
+            if (startTeamCount > 1) { // 只有一隊的測試場不算勝負
+                com.provinggrounds.achieve.AchEvents.matchResult(part.id, com.provinggrounds.achieve.AchMode.BR, winner && !quit);
+                if (variant == Variant.COMPETITIVE) com.provinggrounds.achieve.AchEvents.rankedResult(part.id, com.provinggrounds.achieve.AchMode.BR, winner && !quit, s.deaths);
+            }
             if (variant == Variant.COMPETITIVE) {
                 var rd = data.applyRankedMatch(part.id, part.name, rankQueue, place, startTeamCount, s.kills, s.assists, quit);
                 rpDelta = rd.delta();
@@ -2617,6 +2647,7 @@ public class BattleRoyaleMode {
     }
 
     private void clearState() {
+        com.provinggrounds.achieve.AchEvents.clear();
         teamStatusSent.clear();
         teamStatusTick.clear();
         preload.release();

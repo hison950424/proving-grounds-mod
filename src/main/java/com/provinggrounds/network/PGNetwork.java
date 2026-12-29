@@ -17,7 +17,7 @@ import java.util.Optional;
 public final class PGNetwork {
 
     /** 封包格式改變時要加 1，舊版客戶端連線時會直接顯示版本不符（7 = 跳傘改版）。 */
-    private static final String VERSION = "0.44.0-m35"; // 0.44.0-m35 = 電梯滑門（第 32 批：電梯同步資料加每層的門、新方塊）、0.44.0-m34 = 競技排位結算動畫封包（第 31 批）、0.44.0-m33 = 貨輪狀態封包、地圖標記新增碼頭／貨櫃／氣球站種類（第 29 批）、0.44.0-m32 = 電梯改成升降平台（第 28 批：移除按鍵封包、新增面板選樓層）、0.44.0-m31 = 地圖標記新增山吹城機關種類（第 27 批）、0.44.0-m30 = 滑索封包（第 26 批：跳躍請求、騎乘按鍵、騎乘狀態、騎乘者同步）、0.44.0-m29 = 地圖標籤封包加本地圖特色說明（大地圖側欄）、地圖標記新增鐘樓種類、0.44.0-m28 = 地圖標籤封包加物資熱點區域、0.44.0-m27 = AI 指揮封包（指令、交出指揮權、指揮狀態）、隊友列加指揮欄位、0.44.0-m26 = 刪除地圖標點封包、隊友血量護甲封包、0.44.0-m25 = 大廳狀態加迷你死鬥 AI 人數欄位、管理員調整動作、0.44.0-m24 = 佔點商店（商店狀態封包、商店動作）、0.44.0-m23 = 助攻欄位（戰績、結算）、團隊死鬥配槍、護甲等級設定、0.44.0-m22 = 開局強制關閉介面封包、0.44.0-m21 = 大廳狀態加迷你死鬥特殊道具欄位與管理員開關動作、0.44.0-m20 = 大廳狀態加大逃殺天色欄位、0.44.0-m19 = 玻璃區域同步封包、0.44.0-m18 = 手榴彈高低拋封包、0.44.0-m17 = 背包槍間搬移配件封包、0.44.0-m16 = 背包丟指定數量封包、0.44.0-m15 = 背包拆配件封包、0.44.0-m14 = 容量背包、 0.44.0-m13 = 結算 Row 加 RP 欄位、0.44.0-m12 = 護甲同步多畫面邊框脈衝欄位、0.44.0-m11 = 結算面板加隊伍分組（Row 多 teamKey）、0.44.0-m10 = AI 強度分級（大廳狀態）、0.44.0-m9 = 進化護甲護盾同步、0.44.0-m8 = 特殊道具第四批（外觀旗標、視角互換）、0.44.0-m7 = 特殊道具第三批（無人機遙控、鎖頭目標）、0.44.0-m6 = 特殊道具第二批（火牆、螢幕震盪、絆線）、0.44.0-m5 = 特殊道具按 Q 拿起、右鍵施放、0.44.0-m4 = 特殊道具第一批（體型同步、區域外觀）、0.44.0-m3 = 重生點保護預覽同步、戰術拋繩梯、0.44.0-m2 = 大地圖隊友死亡標記、0.44.0-m1 = 新版身法（飛撲、窺探、空中變向、樓梯步）、 自 0.44.0 起連線版本標籤改用版本號字串；0.44.0 = AI 戰鬥重構、44 = 移除 AI 難度、觀戰查看背包、AI 除錯監控、43 = 一般玩家切換預覽地圖、42 = 地圖標點隊內編號、41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
+    private static final String VERSION = "0.44.0-m36"; // 0.44.0-m36 = 模組自製成就（第 35 批：解鎖通知、進度查詢）、0.44.0-m35 = 電梯滑門（第 32 批：電梯同步資料加每層的門、新方塊）、0.44.0-m34 = 競技排位結算動畫封包（第 31 批）、0.44.0-m33 = 貨輪狀態封包、地圖標記新增碼頭／貨櫃／氣球站種類（第 29 批）、0.44.0-m32 = 電梯改成升降平台（第 28 批：移除按鍵封包、新增面板選樓層）、0.44.0-m31 = 地圖標記新增山吹城機關種類（第 27 批）、0.44.0-m30 = 滑索封包（第 26 批：跳躍請求、騎乘按鍵、騎乘狀態、騎乘者同步）、0.44.0-m29 = 地圖標籤封包加本地圖特色說明（大地圖側欄）、地圖標記新增鐘樓種類、0.44.0-m28 = 地圖標籤封包加物資熱點區域、0.44.0-m27 = AI 指揮封包（指令、交出指揮權、指揮狀態）、隊友列加指揮欄位、0.44.0-m26 = 刪除地圖標點封包、隊友血量護甲封包、0.44.0-m25 = 大廳狀態加迷你死鬥 AI 人數欄位、管理員調整動作、0.44.0-m24 = 佔點商店（商店狀態封包、商店動作）、0.44.0-m23 = 助攻欄位（戰績、結算）、團隊死鬥配槍、護甲等級設定、0.44.0-m22 = 開局強制關閉介面封包、0.44.0-m21 = 大廳狀態加迷你死鬥特殊道具欄位與管理員開關動作、0.44.0-m20 = 大廳狀態加大逃殺天色欄位、0.44.0-m19 = 玻璃區域同步封包、0.44.0-m18 = 手榴彈高低拋封包、0.44.0-m17 = 背包槍間搬移配件封包、0.44.0-m16 = 背包丟指定數量封包、0.44.0-m15 = 背包拆配件封包、0.44.0-m14 = 容量背包、 0.44.0-m13 = 結算 Row 加 RP 欄位、0.44.0-m12 = 護甲同步多畫面邊框脈衝欄位、0.44.0-m11 = 結算面板加隊伍分組（Row 多 teamKey）、0.44.0-m10 = AI 強度分級（大廳狀態）、0.44.0-m9 = 進化護甲護盾同步、0.44.0-m8 = 特殊道具第四批（外觀旗標、視角互換）、0.44.0-m7 = 特殊道具第三批（無人機遙控、鎖頭目標）、0.44.0-m6 = 特殊道具第二批（火牆、螢幕震盪、絆線）、0.44.0-m5 = 特殊道具按 Q 拿起、右鍵施放、0.44.0-m4 = 特殊道具第一批（體型同步、區域外觀）、0.44.0-m3 = 重生點保護預覽同步、戰術拋繩梯、0.44.0-m2 = 大地圖隊友死亡標記、0.44.0-m1 = 新版身法（飛撲、窺探、空中變向、樓梯步）、 自 0.44.0 起連線版本標籤改用版本號字串；0.44.0 = AI 戰鬥重構、44 = 移除 AI 難度、觀戰查看背包、AI 除錯監控、43 = 一般玩家切換預覽地圖、42 = 地圖標點隊內編號、41 = 永久地圖標點、40 = 大廳 AI 敵人名單、39 = 動作聲音轉送、38 = 偵測器方位提示、翻爬三種動作、伺服器數據介面、37 = 競技排位模式（單／雙／三／四排）與規則鎖定, 36 = 團隊場地選單＋大地圖區域名稱＋進度條UI＋管理員控制台＋IME鎖定
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(ProvingGroundsMod.MOD_ID, "main"),
@@ -205,6 +205,12 @@ public final class PGNetwork {
             CommandStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 指揮狀態與團隊模式場地範圍
         CHANNEL.registerMessage(id++, RankResultPacket.class, RankResultPacket::encode, RankResultPacket::decode,
             RankResultPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 競技排位結算動畫（第 31 批）
+        CHANNEL.registerMessage(id++, AchievementUnlockPacket.class, AchievementUnlockPacket::encode, AchievementUnlockPacket::decode,
+            AchievementUnlockPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 成就解鎖通知（第 35 批）
+        CHANNEL.registerMessage(id++, AchievementRequestPacket.class, AchievementRequestPacket::encode, AchievementRequestPacket::decode,
+            AchievementRequestPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER)); // 成就畫面要自己的進度
+        CHANNEL.registerMessage(id++, AchievementDataPacket.class, AchievementDataPacket::encode, AchievementDataPacket::decode,
+            AchievementDataPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT)); // 自己的成就進度
 
     }
 

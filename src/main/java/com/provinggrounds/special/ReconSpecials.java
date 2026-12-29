@@ -518,7 +518,7 @@ public final class ReconSpecials {
             reflecting = true;
             try {
                 shooter.invulnerableTime = 0; // 連發子彈每一發都要全額反彈，不被受傷無敵時間吃掉
-                shooter.hurt(victim instanceof ServerPlayer p ? victim.damageSources().playerAttack(p) : victim.damageSources().mobAttack(victim), event.getAmount());
+                shooter.hurt(com.provinggrounds.achieve.AttackDamage.of(victim instanceof ServerPlayer p ? victim.damageSources().playerAttack(p) : victim.damageSources().mobAttack(victim), victim), event.getAmount());
             } finally {
                 reflecting = false;
             }

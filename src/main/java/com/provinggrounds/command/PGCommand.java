@@ -132,6 +132,22 @@ public class PGCommand {
                     .then(Commands.argument("player", EntityArgument.player())
                         .executes(ctx -> showRank(ctx.getSource(), EntityArgument.getPlayer(ctx, "player")))))
 
+                // 管理員：不用真的解鎖就能看成就通知（只跳給自己看，不改進度與經驗；第 35 批）
+                .then(Commands.literal("achievement").requires(OP)
+                    .then(Commands.literal("preview")
+                        .then(Commands.argument("id", StringArgumentType.greedyString())
+                            .suggests((ctx, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                com.provinggrounds.achieve.AchCatalog.all().stream().map(e -> e.tier().id()), b))
+                            .executes(ctx -> {
+                                String id = StringArgumentType.getString(ctx, "id");
+                                if (com.provinggrounds.achieve.AchCatalog.tier(id) == null) {
+                                    ctx.getSource().sendFailure(Component.literal("沒有這個成就：" + id));
+                                    return 0;
+                                }
+                                com.provinggrounds.network.PGNetwork.sendTo(ctx.getSource().getPlayerOrException(), new com.provinggrounds.network.AchievementUnlockPacket(id));
+                                return 1;
+                            }))))
+
                 // 管理員工具物品（B6～B10）
                 .then(Commands.literal("give").requires(OP)
                     .then(Commands.literal("tool")

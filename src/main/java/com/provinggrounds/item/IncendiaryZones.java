@@ -41,7 +41,7 @@ public final class IncendiaryZones {
 
     /** 火焰傷害來源：火燒類型（受擊聲是燙傷聲，不是護甲聲），有投擲者且不是隊友／自己時算他的擊殺。 */
     public static net.minecraft.world.damagesource.DamageSource fireSource(ServerLevel level, @Nullable ServerPlayer owner, LivingEntity victim) {
-        if (owner == null || com.provinggrounds.special.Engines.ally(owner, victim)) return level.damageSources().inFire();
+        if (owner == null || com.provinggrounds.special.Engines.ally(owner, victim)) return com.provinggrounds.achieve.AttackDamage.of(level.damageSources().inFire(), owner);
         return new net.minecraft.world.damagesource.DamageSource(level.damageSources().inFire().typeHolder(), (net.minecraft.world.entity.Entity) null, owner);
     }
 

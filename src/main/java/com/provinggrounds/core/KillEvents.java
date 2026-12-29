@@ -167,6 +167,8 @@ public final class KillEvents {
                     victim.getGameProfile().getName(), 0xFFFFFF, weapon, flags, streak));
             }
         }
+        com.provinggrounds.achieve.AchEvents.killed(com.provinggrounds.achieve.AchMode.MINI, victim.getUUID(), victim, killer, event.getSource());
+        if (killer != null) com.provinggrounds.achieve.AchEvents.best(killer.getUUID(), com.provinggrounds.achieve.AchMode.MINI, com.provinggrounds.achieve.AchCatalog.KILL_STREAK, streak);
         for (UUID id : MINIDM_ASSISTS.death(victim.getUUID(), killer == null ? null : killer.getUUID(), victim.level().getGameTime())) {
             ServerPlayer asst = victim.server.getPlayerList().getPlayer(id);
             if (asst == null || !inMiniDm(asst)) continue;

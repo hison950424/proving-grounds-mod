@@ -212,7 +212,9 @@ public final class ArenaManager {
         ServerPlayer downedBy = current.downed.consumeDownedBy(victim.getUUID());
         if (downedBy != null && downedBy != victim && current.enemies(downedBy.getUUID(), victim.getUUID())) killer = downedBy;
         com.provinggrounds.core.KillEvents.setSource(event.getSource().getEntity() == killer ? event.getSource() : null); // 別人補掉的不算擊倒者爆頭
+        current.deathSource = event.getSource(); // 成就用
         current.handleDeath(victim, killer);
+        if (current != null) current.deathSource = null;
         CommandControl.onDeath(victim); // AI 指令作廢（AI 自己死、或下令的真人死）
         if (victim instanceof com.provinggrounds.modes.br.ai.AiPlayer && !current.isEnding()) {
             event.setCanceled(true);

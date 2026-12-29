@@ -344,6 +344,7 @@ public final class DomMode extends ArenaMode {
     /** 戰鬥中每秒：據點進度、隊伍分數、第二據點、時間到。 */
     private void secondRound() {
         roundSeconds++;
+        noteBehind();
         if (roundSeconds == cfg.domSecondPointAt.get() && secondOpen && points.stream().filter(pt -> pt.open).count() == 1) {
             openRandomPoint(true);
         }
@@ -358,8 +359,8 @@ public final class DomMode extends ArenaMode {
             if (pt.progress > 0) redScore++;
             else if (pt.progress < 0) blueScore++;
             if (!competitive && checkMatchWin()) return; // 競技只在回合結束才判定勝負（同回合兩隊都達標要比分數、同分加賽）
-            if (pt.progress >= max) { roundWon(RED, "成功佔領 " + pt.name + " 點！", pt.name + " 點已被佔領！"); return; }
-            if (pt.progress <= -max) { roundWon(BLUE, "成功佔領 " + pt.name + " 點！", pt.name + " 點已被佔領！"); return; }
+            if (pt.progress >= max) { noteCapture(RED); roundWon(RED, "成功佔領 " + pt.name + " 點！", pt.name + " 點已被佔領！"); return; }
+            if (pt.progress <= -max) { noteCapture(BLUE); roundWon(BLUE, "成功佔領 " + pt.name + " 點！", pt.name + " 點已被佔領！"); return; }
         }
         if (roundSeconds >= cfg.domRoundSeconds.get()) resolveByLead("時間結束！");
     }
@@ -534,6 +535,28 @@ public final class DomMode extends ArenaMode {
         return super.debug(action, arg, n);
     }
 
+    /** 成就「力挽狂瀾」：這場曾經落後目標分數 65% 以上的人（記人不記隊，換邊也不受影響）。 */
+    private final Set<UUID> behind = new HashSet<>();
+
+    private void noteBehind() {
+        int gap = redScore - blueScore;
+        if (Math.abs(gap) * 100L < targetScore * 65L) return;
+        int losing = gap > 0 ? BLUE : RED;
+        for (ArenaPlayer ap : players.values()) if (ap.team == losing) behind.add(ap.id);
+    }
+
+    /** 成就「連續佔點」：真的把據點佔滿才 +1；靠全滅或時間到贏的回合不加也不歸零，平手也一樣。 */
+    private void noteCapture(int team) {
+        for (ServerPlayer p : online(team)) com.provinggrounds.achieve.AchEvents.add(p.getUUID(), com.provinggrounds.achieve.AchMode.DOM, com.provinggrounds.achieve.AchCatalog.CAPTURE_STREAK);
+    }
+
+    @Override
+    protected void noteMatchEnd(Set<UUID> winners) {
+        for (UUID id : winners) {
+            if (behind.contains(id)) com.provinggrounds.achieve.AchEvents.set(id, com.provinggrounds.achieve.AchMode.DOM, com.provinggrounds.achieve.AchCatalog.COMEBACK, 1);
+        }
+    }
+
     /** 依開放據點的領先數判定（時間到、同時全滅）；一樣多就平手。 */
     private void resolveByLead(String why) {
         int red = 0, blue = 0;
@@ -547,6 +570,9 @@ public final class DomMode extends ArenaMode {
     }
 
     private void roundWon(int winner, String winMsg, String loseMsg) {
+        for (ArenaPlayer ap : players.values()) { // 成就：輸掉回合（含離線的人）連續佔點就歸零
+            if (ap.team != winner) com.provinggrounds.achieve.AchEvents.set(ap.id, com.provinggrounds.achieve.AchMode.DOM, com.provinggrounds.achieve.AchCatalog.CAPTURE_STREAK, 0);
+        }
         if (winner == RED) redScore += cfg.domRoundScore.get(); else blueScore += cfg.domRoundScore.get();
         for (ServerPlayer p : online()) {
             boolean won = players.get(p.getUUID()).team == winner;
@@ -573,6 +599,7 @@ public final class DomMode extends ArenaMode {
     }
 
     private void endRound() {
+        noteBehind();
         for (Point pt : points) { pt.open = false; setFloor(pt, false); }
         phase = Phase.RESULT;
         phaseSeconds = cfg.domResultSeconds.get();

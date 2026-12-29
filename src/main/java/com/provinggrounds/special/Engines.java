@@ -30,7 +30,7 @@ public final class Engines {
 
     /** 傷害來源：有施放者時算他造成的（擊殺紀錄正確），沒有時是一般傷害。 */
     public static DamageSource source(ServerLevel level, @Nullable ServerPlayer by) {
-        return by != null ? level.damageSources().playerAttack(by) : level.damageSources().magic();
+        return com.provinggrounds.achieve.AttackDamage.of(by != null ? level.damageSources().playerAttack(by) : level.damageSources().magic(), by);
     }
 
     /** 同隊（含自己）。 */
