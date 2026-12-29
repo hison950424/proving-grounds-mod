@@ -156,7 +156,7 @@ final class AiStatus {
     /** 硫酸雨：淋得到雨就找最近的屋頂；躲好之後沒看到敵人就待著。回傳 true = 這 tick 在處理。 */
     boolean tickShelter(@Nullable AiSenses.Contact target) {
         boolean zone = com.provinggrounds.special.AssaultSpecials.inAcidZone(self);
-        boolean mapRain = com.provinggrounds.modes.br.MapHazards.acidRaining(); // 腐蝕之地的酸雨（整張圖）
+        boolean mapRain = com.provinggrounds.modes.br.MapHazards.harmfulWeather(); // 腐蝕之地的酸雨、極光要塞的暴風雪（整張圖）
         if (!zone && !mapRain) {
             shelter = null;
             return false;

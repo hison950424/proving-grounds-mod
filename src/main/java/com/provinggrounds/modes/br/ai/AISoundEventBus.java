@@ -91,6 +91,11 @@ public final class AISoundEventBus {
         if (listening() && audible(p)) emit(p.getUUID(), Kind.BREAK, at, BREAK);
     }
 
+    /** 丟棄物品的聲響（DropSound 呼叫；AI 當成腳步等級的聲音，半徑同玩家聽到的距離）。 */
+    public static void dropped(ServerPlayer p, double range) {
+        if (listening() && audible(p)) emit(p.getUUID(), Kind.WALK, p.position(), range);
+    }
+
     /** 有人被擊倒（擊倒提示）。 */
     public static void downed(ServerPlayer victim) {
         if (listening()) emit(victim.getUUID(), Kind.DOWNED, victim.position(), GUN);

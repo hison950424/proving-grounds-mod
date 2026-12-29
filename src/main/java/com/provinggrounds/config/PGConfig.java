@@ -149,6 +149,9 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue hazardToxicWaterDamage, hazardAcidRainDamage;
     public final ForgeConfigSpec.IntValue hazardAcidFirstDelay, hazardAcidIntervalMin, hazardAcidIntervalMax, hazardAcidDuration, hazardAcidWarning;
     public final ForgeConfigSpec.IntValue hazardQuicksandSlowLevel;
+    public final ForgeConfigSpec.DoubleValue hazardBlizzardDamage;
+    public final ForgeConfigSpec.IntValue hazardBlizzardFirstDelay, hazardBlizzardIntervalMin, hazardBlizzardIntervalMax, hazardBlizzardDuration, hazardBlizzardWarning, hazardBlizzardSlowLevel;
+    public final ForgeConfigSpec.IntValue hazardBellCount, hazardBellRadius, hazardBellGlowSeconds, hazardBellCooldown;
 
     // BR 復活牌 / 祭壇
     public final ForgeConfigSpec.IntValue brCardGroundSeconds;
@@ -223,7 +226,7 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue rifleTtk, smgTtk, mgTtk, autoTtk, pistolTtk, shotgunShotDamage, sniperHeadMultiplier;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> pistolShots;
     public final ForgeConfigSpec.DoubleValue cz75HipSpread, cz75AimSpread;
-    public final ForgeConfigSpec.DoubleValue medicalSoundRange, throwableSoundRange;
+    public final ForgeConfigSpec.DoubleValue medicalSoundRange, throwableSoundRange, dropSoundRange;
     public final ForgeConfigSpec.IntValue sniperBodyShots, sniperBoltRpm;
     public final ForgeConfigSpec.DoubleValue rifleFalloffStart, rifleFalloffEnd, rifleFalloffMin;
     public final ForgeConfigSpec.DoubleValue smgFalloffStart, smgFalloffEnd, smgFalloffMin;
@@ -329,6 +332,7 @@ public class PGConfig {
         builder.comment("旁人聽得到的動作聲音（使用者本人聽原本的聲音）").push("action_sounds");
         medicalSoundRange = builder.comment("使用醫療用品的聲音傳多遠（格）；0 = 別人聽不到").defineInRange("medical_range_v1", 12.0, 0.0, 64.0);
         throwableSoundRange = builder.comment("投擲物預備（拉插銷）的聲音傳多遠（格）；0 = 別人聽不到").defineInRange("throwable_range_v1", 16.0, 0.0, 64.0);
+        dropSoundRange = builder.comment("丟棄物品的聲音傳多遠（格，所有模式；有方向感、音調偏高不用重低音，AI 也聽得到）；0 = 沒有聲音").defineInRange("drop_range_v1", 16.0, 0.0, 48.0);
         builder.pop();
 
 
@@ -461,6 +465,28 @@ public class PGConfig {
             .defineInRange("acid_rain_warning_seconds_v1", 8, 0, 60);
         hazardQuicksandSlowLevel = builder.comment("赤砂帝國：站在流沙上的緩速等級（原版緩速效果的等級：1＝-15%、2＝-30%、3＝-45%、4＝-60%；0＝不減速）")
             .defineInRange("quicksand_slow_level_v1", 2, 0, 5);
+        hazardBlizzardFirstDelay = builder.comment("極光要塞暴風雪：進入第一階段後多久（秒）才下第一場（再加 0～60 秒隨機）")
+            .defineInRange("blizzard_first_delay_seconds_v1", 180, 0, 3600);
+        hazardBlizzardIntervalMin = builder.comment("極光要塞暴風雪：兩場之間最短間隔（秒，從停止算起）")
+            .defineInRange("blizzard_interval_min_seconds_v1", 120, 10, 3600);
+        hazardBlizzardIntervalMax = builder.comment("極光要塞暴風雪：兩場之間最長間隔（秒）")
+            .defineInRange("blizzard_interval_max_seconds_v1", 240, 10, 3600);
+        hazardBlizzardDuration = builder.comment("極光要塞暴風雪：每場持續秒數（實際為此值的 80%～120%）")
+            .defineInRange("blizzard_duration_seconds_v1", 30, 5, 600);
+        hazardBlizzardWarning = builder.comment("極光要塞暴風雪：降下前幾秒先提示")
+            .defineInRange("blizzard_warning_seconds_v1", 8, 0, 60);
+        hazardBlizzardDamage = builder.comment("極光要塞暴風雪：頭上沒有遮蔽的人每秒凍傷血量（預設比照酸雨）（HP/秒，真實傷害，護盾不擋；0＝只減速不扣血）")
+            .defineInRange("blizzard_damage_per_second_v1", 1.0, 0.0, 100.0);
+        hazardBlizzardSlowLevel = builder.comment("極光要塞暴風雪：頭上沒有遮蔽的人的緩速等級（1＝-15%、2＝-30%；0＝不減速）")
+            .defineInRange("blizzard_slow_level_v1", 0, 0, 5);
+        hazardBellCount = builder.comment("緋櫻古城：開局時在地圖上蓋幾座鐘樓（對局結束還原；0＝不蓋）")
+            .defineInRange("bell_tower_count_v1", 3, 0, 8);
+        hazardBellRadius = builder.comment("緋櫻古城：敲鐘後，鐘周圍幾格內的敵人會被暴露")
+            .defineInRange("bell_expose_radius_v1", 40, 5, 128);
+        hazardBellGlowSeconds = builder.comment("緋櫻古城：敲鐘後，被暴露的敵人對敲鐘者整隊發光幾秒（外框穿牆看得到，不顯示在地圖）")
+            .defineInRange("bell_expose_seconds_v1", 8, 1, 60);
+        hazardBellCooldown = builder.comment("緋櫻古城：同一座鐘敲過後的冷卻秒數")
+            .defineInRange("bell_cooldown_seconds_v1", 90, 5, 3600);
         builder.pop();
 
         builder.push("downed");
