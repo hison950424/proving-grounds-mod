@@ -107,7 +107,7 @@ public final class BlockProtection {
             if (level.dimension() == Level.OVERWORLD && !allowsDamage(level, p)) continue;
             if (holdsTombstone(level, p)) continue;
             BlockState st = level.getBlockState(p);
-            if (st.is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())) { knockAirdrop(level, p.immutable(), center); continue; } // 空投箱炸不壞，被衝擊飛走
+            if (com.provinggrounds.modes.br.AirdropManager.isAirdropBlock(st)) { knockAirdrop(level, p.immutable(), center); continue; } // 空投箱炸不壞，被衝擊飛走
             if (st.isAir() || !st.getFluidState().isEmpty() || (level.getBlockEntity(p) != null && !isCrate(level, p))) continue;
             if (st.getDestroySpeed(level, p) < 0f || st.getBlock().getExplosionResistance() >= MAX_DESTROY_RESISTANCE) continue;
             hit.add(p.immutable());
@@ -294,7 +294,7 @@ public final class BlockProtection {
                             BlockPos bp = new BlockPos(x, y, z);
                             if (existing.contains(bp) || !allowsExplosion(level, bp, ex)) continue;
                             BlockState st = level.getBlockState(bp);
-                            if (st.is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())) continue; // 由下面統一處理
+                            if (com.provinggrounds.modes.br.AirdropManager.isAirdropBlock(st)) continue; // 由下面統一處理
                             if (st.isAir() || !st.getFluidState().isEmpty()) continue;
                             if (st.getDestroySpeed(level, bp) < 0f) continue; // 基岩等不可破壞方塊
                             if (level.getBlockEntity(bp) != null && !isCrate(level, bp)) continue;
@@ -315,11 +315,11 @@ public final class BlockProtection {
             double kr = Math.min(16f, Math.max(3f, explosionRadius(ex)));
             java.util.Set<BlockPos> seen = new java.util.HashSet<>();
             for (BlockPos q : BlockPos.betweenClosed(BlockPos.containing(c0.x - kr, c0.y - kr, c0.z - kr), BlockPos.containing(c0.x + kr, c0.y + kr, c0.z + kr))) {
-                if (q.distToCenterSqr(c0) <= kr * kr && sl2.getBlockState(q).is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())) seen.add(q.immutable());
+                if (q.distToCenterSqr(c0) <= kr * kr && com.provinggrounds.modes.br.AirdropManager.isAirdropBlock(sl2.getBlockState(q))) seen.add(q.immutable());
             }
-            for (BlockPos q : event.getAffectedBlocks()) if (sl2.getBlockState(q).is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())) seen.add(q.immutable());
+            for (BlockPos q : event.getAffectedBlocks()) if (com.provinggrounds.modes.br.AirdropManager.isAirdropBlock(sl2.getBlockState(q))) seen.add(q.immutable());
             for (BlockPos q : seen) if (allowsExplosion(level, q, ex)) knockAirdrop(sl2, q, c0);
-            event.getAffectedBlocks().removeIf(q -> sl2.getBlockState(q).is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get()));
+            event.getAffectedBlocks().removeIf(q -> com.provinggrounds.modes.br.AirdropManager.isAirdropBlock(sl2.getBlockState(q)));
         }
         event.getAffectedBlocks().removeIf(pos -> !allowsExplosion(level, pos, ex) || holdsTombstone(level, pos)
             || (level.dimension() == Level.OVERWORLD && level.getBlockEntity(pos) != null && !isCrate(level, pos)));

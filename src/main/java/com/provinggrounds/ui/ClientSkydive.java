@@ -18,7 +18,8 @@ import net.minecraftforge.fml.common.Mod;
  * 目的: 跳傘的客戶端部分（只在客戶端執行）。
  *   1. 按下跳躍鍵（預設空白鍵）的瞬間送 SkydiveKeyPacket（伺服器判斷）：飛機上 → 跳出、鞘翅滑翔 → 開傘、
  *      開傘 → 自由落體、自由落體 → 開傘（後兩者可以反覆切換）。
- *   2. 鞘翅滑翔用原版行為，只限制視角從正下方最多往上抬 glide_pitch_up_max 度（預設 75，也就是最高只到水平線下 15 度）。
+ *   2. 鞘翅滑翔用原版行為，視角不受限，但滑翔計算的俯仰角最多只算到水平線下 glide_physics_min_down_v1 度（預設 30），
+ *      水平速度另限 glide_max_horizontal_v1（預設 35 格/秒）。
  *      離地 auto_chute_height 格時伺服器會自動開傘。自由落體完全是原版掉落。
  *   3. 開傘中：固定下降速度，水平用移動鍵操控（上限 chute_horizontal）。開傘後就回不到鞘翅。
  *   玩家移動由客戶端決定，所以開傘的速度在客戶端每 tick 設定；數值來自伺服器設定（登入時同步）。
@@ -95,27 +96,39 @@ public final class ClientSkydive {
         return p.onGround() || p.isInWater() || p.getAbilities().flying;
     }
 
-    /** 鞘翅滑翔中允許的最小俯仰角（Float.NaN = 不限制；供 EntityTurnMixin 與每 tick 保護共用）。 */
-    public static float glideMinPitch(LocalPlayer p) {
+    /** 滑翔物理計算時暫換的真實視角（NaN = 目前沒有換）。 */
+    private static float realXRot = Float.NaN;
+
+    /** 鞘翅滑翔的物理俯仰角下限（原版角度：正值＝往下）；NaN＝目前不在大逃殺鞘翅滑翔。 */
+    private static float glidePhysicsPitch(LocalPlayer p) {
         if (p == null || isLocallyLanded(p) || !p.isFallFlying() || effectiveState(p) != ClientBRState.SELF_GLIDE) {
             return Float.NaN;
         }
-        double pitchUp = 75;
+        double down = 30;
         try {
-            pitchUp = PGConfig.SERVER.glidePitchUpMax.get();
+            down = PGConfig.SERVER.glidePitchUpMax.get();
         } catch (IllegalStateException ignored) {
             // 設定還沒同步過來：用預設值
         }
-        // 原版的俯仰角：90 = 正下方、0 = 水平、-90 = 正上方。設定是「從正下方往上抬幾度」，所以最高能看到的角度 = 90 − 設定值
-        return (float) (90.0 - pitchUp);
+        return (float) down;
     }
 
-    /** 鞘翅滑翔中：確保起始俯仰角不超過 glideMinPitch（滑鼠輸入夾限主要由 EntityTurnMixin 在當幀硬擋住）。 */
-    private static void limitGlide(LocalPlayer p) {
-        float minPitch = glideMinPitch(p);
-        if (Float.isNaN(minPitch)) return;
-        if (p.getXRot() < minPitch) p.setXRot(minPitch);
-        if (p.xRotO < minPitch) p.xRotO = minPitch;
+    /**
+     * 視角不受限，但滑翔計算（原版 travel 讀視線方向）時，視線抬得再高也只當成水平線下 N 度：
+     * tick 開始暫時換成夾限後的角度，tick 結束換回真實視角，所以畫面與滑鼠操作完全不受影響。
+     */
+    private static void swapGlidePitchIn(LocalPlayer p) {
+        float min = glidePhysicsPitch(p);
+        if (Float.isNaN(min) || p.getXRot() >= min) return;
+        realXRot = p.getXRot();
+        p.setXRot(min);
+    }
+
+    private static void swapGlidePitchOut(LocalPlayer p) {
+        if (Float.isNaN(realXRot)) return;
+        p.setXRot(realXRot);
+        p.xRotO = realXRot; // baseTick 會把 xRotO 設成夾限後的值，換回來避免畫面插值跳動
+        realXRot = Float.NaN;
     }
 
     /** 大逃殺鞘翅滑翔的最高速度（glide_max_speed_v1）：超過就把速度等比例縮回上限。 */
@@ -130,15 +143,28 @@ public final class ClientSkydive {
         double perTick = max / 20.0;
         var v = p.getDeltaMovement();
         double len = v.length();
-        if (len > perTick) p.setDeltaMovement(v.scale(perTick / len));
+        if (len > perTick) { v = v.scale(perTick / len); p.setDeltaMovement(v); }
+        // 水平速度另外限制（想去哪區就在附近跳傘）；垂直不動
+        double maxH = 35;
+        try {
+            maxH = PGConfig.SERVER.glideMaxHorizontal.get();
+        } catch (IllegalStateException ignored) {
+            // 設定還沒同步過來：用預設值
+        }
+        double hPerTick = maxH / 20.0;
+        double hLen = Math.sqrt(v.x * v.x + v.z * v.z);
+        if (hLen > hPerTick) {
+            double k = hPerTick / hLen;
+            p.setDeltaMovement(v.x * k, v.y, v.z * k);
+        }
     }
 
     /** 開傘中：固定下降速度，移動鍵控制水平（前後 = forwardImpulse，左右 = leftImpulse）。 */
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (!(event.player instanceof LocalPlayer p) || !p.level().isClientSide) return;
-        limitGlide(p);
-        if (event.phase == TickEvent.Phase.END) { limitGlideSpeed(p); return; }
+        if (event.phase == TickEvent.Phase.START) swapGlidePitchIn(p);
+        if (event.phase == TickEvent.Phase.END) { swapGlidePitchOut(p); limitGlideSpeed(p); return; }
         if (effectiveState(p) != ClientBRState.SELF_CHUTE) return;
         if (isLocallyLanded(p)) return;
         double sink = 5, horiz = 12, drift = 4;

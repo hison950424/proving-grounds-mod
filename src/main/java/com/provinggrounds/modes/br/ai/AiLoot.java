@@ -20,6 +20,7 @@ import com.provinggrounds.special.SpecialUse;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -245,6 +246,11 @@ final class AiLoot {
         if (!canReach(pos)) { // 太遠或被方塊擋住：走過去（不能隔牆開箱）
             interrupt();
             Vec3 at = Vec3.atBottomCenterOf(pos);
+            if (airdrop(pos)) { // 3×3×3 實心：走到朝向自己那一側、離中心 2.8 格的地面（底層 y＝中心 -1）
+                Vec3 away = self.position().subtract(at).multiply(1, 0, 1);
+                away = away.lengthSqr() < 1.0E-4 ? new Vec3(1, 0, 0) : away.normalize();
+                at = new Vec3(at.x + away.x * 2.8, at.y - 1, at.z + away.z * 2.8);
+            }
             if (self.position().distanceTo(at) > 16) {
                 brain.travel(at, 1.5);
             } else {
@@ -314,6 +320,7 @@ final class AiLoot {
     }
 
     private AABB bounds(BlockPos pos) {
+        if (airdrop(pos)) return new AABB(pos).inflate(1.0); // 空投箱是 3×3×3（第 24 批）
         VoxelShape shape = self.serverLevel().getBlockState(pos).getShape(self.serverLevel(), pos);
         return shape.isEmpty() ? new AABB(pos) : shape.bounds().move(pos);
     }
@@ -325,9 +332,23 @@ final class AiLoot {
     /** 跟玩家一樣搆得到：眼睛到箱子中心 4.5 格內，中間沒有別的方塊。 */
     private boolean canReach(BlockPos pos) {
         Vec3 eye = self.getEyePosition(), c = center(pos);
+        if (airdrop(pos)) { // 3×3×3：量到最近的一面，射線打到任何一格填充方塊都算
+            AABB box = bounds(pos);
+            Vec3 near = new Vec3(Mth.clamp(eye.x, box.minX, box.maxX), Mth.clamp(eye.y, box.minY, box.maxY), Mth.clamp(eye.z, box.minZ, box.maxZ));
+            if (eye.distanceToSqr(near) > REACH * REACH) return false;
+            BlockHitResult hit = self.serverLevel().clip(new ClipContext(eye, c, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+            return hit.getType() == HitResult.Type.MISS || sameCrate(hit.getBlockPos(), pos);
+        }
         if (eye.distanceToSqr(c) > REACH * REACH) return false;
         BlockHitResult hit = self.serverLevel().clip(new ClipContext(eye, c, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+    }
+
+    /** 射線打到的方塊是不是這個箱子（空投箱含 ±1 格內的填充方塊）。 */
+    private boolean sameCrate(BlockPos hit, BlockPos pos) {
+        if (hit.equals(pos)) return true;
+        return airdrop(pos) && Math.abs(hit.getX() - pos.getX()) <= 1 && Math.abs(hit.getY() - pos.getY()) <= 1
+            && Math.abs(hit.getZ() - pos.getZ()) <= 1 && self.serverLevel().getBlockState(hit).is(PGBlocks.AIRDROP_PART.get());
     }
 
     /** 準心的射線真的打在箱子上。 */
@@ -371,7 +392,7 @@ final class AiLoot {
         Vec3 c = center(p);
         if (!brain.senses.inView(c)) return false;
         BlockHitResult hit = self.serverLevel().clip(new ClipContext(self.getEyePosition(), c, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
-        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(p);
+        return hit.getType() == HitResult.Type.MISS || sameCrate(hit.getBlockPos(), p);
     }
 
     /** 沒看到任何箱子時：挑一棟還沒搜過的建築，從入口進去一間一間看；看完記成搜過。 */

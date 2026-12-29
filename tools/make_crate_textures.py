@@ -1,5 +1,5 @@
 # 檔案: make_crate_textures.py
-# 目的: 第 21 批：物資箱外觀統一。所有分級（低／中／高）共用同一組「亮橘箱身＋深色金屬框」貼圖（原創），
+# 目的（空投箱已改由 make_airdrop_crate_textures.py 產生 3×3×3 版，本檔不再輸出）: 第 21 批：物資箱外觀統一。所有分級（低／中／高）共用同一組「亮橘箱身＋深色金屬框」貼圖（原創），
 #   空投箱改紅白（與橘色一般箱一眼區分）。像素密度比照 TaCZ（方塊每面 16x16，TaCZ 的 ammo_storage 也是 4/64 UV＝16 像素）。
 #   輸出：textures/block/crate_orange_(top|top_open|side|bottom).png、crate_airdrop_(top|side|bottom).png
 #   以及預覽圖 build/crate-preview/crate_preview.png（放大的六面與等角方塊，供離線檢視，不進資源包）。
@@ -173,20 +173,16 @@ def main():
         'crate_orange_top': save('crate_orange_top', orange_top(False)),
         'crate_orange_top_open': save('crate_orange_top_open', orange_top(True)),
         'crate_orange_bottom': save('crate_orange_bottom', orange_bottom()),
-        'crate_airdrop_side': save('crate_airdrop_side', air_side()),
-        'crate_airdrop_top': save('crate_airdrop_top', air_top()),
-        'crate_airdrop_bottom': save('crate_airdrop_bottom', air_bottom()),
     }
     K = 10
-    names = ['crate_orange_top', 'crate_orange_top_open', 'crate_orange_side', 'crate_orange_bottom', 'crate_airdrop_top', 'crate_airdrop_side', 'crate_airdrop_bottom']
+    names = ['crate_orange_top', 'crate_orange_top_open', 'crate_orange_side', 'crate_orange_bottom']
     sheet = np.full((16 * K + 16, len(names) * (16 * K + 8) + 8, 3), 38, np.uint8)
     for i, n in enumerate(names):
         x0 = 8 + i * (16 * K + 8)
         sheet[8:8 + 16 * K, x0:x0 + 16 * K] = up(tex[n], K)
     sheet = np.concatenate([sheet, np.full((16, sheet.shape[1], 3), 38, np.uint8)], 0)
     iso_o = iso(up(tex['crate_orange_top'], 1).astype(float), up(tex['crate_orange_side'], 1).astype(float), up(tex['crate_orange_side'], 1).astype(float))
-    iso_a = iso(up(tex['crate_airdrop_top'], 1).astype(float), up(tex['crate_airdrop_side'], 1).astype(float), up(tex['crate_airdrop_side'], 1).astype(float))
-    row2 = np.concatenate([iso_o, iso_a], 1)
+    row2 = iso_o
     w = max(sheet.shape[1], row2.shape[1])
     pad = lambda a: np.concatenate([a, np.full((a.shape[0], w - a.shape[1], 3), 38, np.uint8)], 1)
     full = np.concatenate([pad(sheet), pad(row2)], 0)

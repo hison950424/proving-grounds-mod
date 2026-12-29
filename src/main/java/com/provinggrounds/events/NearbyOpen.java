@@ -47,6 +47,10 @@ public final class NearbyOpen {
         BlockHitResult aim = level.clip(new ClipContext(eye, eye.add(p.getLookAngle().scale(reach)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
         if (aim.getType() == HitResult.Type.BLOCK) {
             BlockPos ap = aim.getBlockPos();
+            if (level.getBlockState(ap).getBlock() instanceof com.provinggrounds.block.AirdropPartBlock) { // 空投箱填充方塊：轉成中心箱
+                BlockPos ac = com.provinggrounds.block.AirdropPartBlock.centerOf(level, ap);
+                if (ac != null) ap = ac;
+            }
             BlockState as = level.getBlockState(ap);
             if ((as.getBlock() instanceof TombstoneBlock && level.getBlockEntity(ap) instanceof TombstoneBlockEntity tb0 && tb0.fakeOwner() != null) || (as.getBlock() instanceof CrateBlock && level.getBlockEntity(ap) instanceof CrateBlockEntity c && c.isFake())) {
                 use(level, p, ap);
@@ -62,13 +66,15 @@ public final class NearbyOpen {
         for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
             BlockPos pos = c0.offset(dx, dy, dz);
             BlockState st = level.getBlockState(pos);
-            boolean crate = st.getBlock() instanceof CrateBlock, tb = st.getBlock() instanceof TombstoneBlock;
+            boolean part = st.getBlock() instanceof com.provinggrounds.block.AirdropPartBlock; // 空投箱 3×3×3 的填充方塊：看得到任何一格就算看得到
+            boolean crate = st.getBlock() instanceof CrateBlock || part, tb = st.getBlock() instanceof TombstoneBlock;
             if (!crate && !tb) continue;
             Vec3 mid = Vec3.atCenterOf(pos);
             double d = mid.distanceToSqr(eye);
             if (d > reach * reach || !visible(level, p, eye, mid, pos)) continue;
+            if (part) pos = com.provinggrounds.block.AirdropPartBlock.centerOf(level, pos) == null ? pos : com.provinggrounds.block.AirdropPartBlock.centerOf(level, pos);
             if (crate) {
-                if (level.getBlockEntity(pos) instanceof CrateBlockEntity ce && !ce.isFake()) crates.add(pos.immutable());
+                if (level.getBlockEntity(pos) instanceof CrateBlockEntity ce && !ce.isFake() && !crates.contains(pos)) crates.add(pos.immutable());
             } else if (level.getBlockEntity(pos) instanceof TombstoneBlockEntity te) {
                 if (te.fakeOwner() == null) tombs.add(pos.immutable());
                 else if (d < fakeD) { fakeD = d; fakeTomb = pos.immutable(); } // 死屍偽裝：只有附近沒別的東西時才觸發
@@ -108,10 +114,18 @@ public final class NearbyOpen {
         for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
             BlockPos pos = c0.offset(dx, dy, dz);
             BlockState st = level.getBlockState(pos);
-            boolean crate = st.getBlock() instanceof CrateBlock, tb = st.getBlock() instanceof TombstoneBlock;
+            boolean part = st.getBlock() instanceof com.provinggrounds.block.AirdropPartBlock; // 空投箱填充方塊（見上）
+            boolean crate = st.getBlock() instanceof CrateBlock || part, tb = st.getBlock() instanceof TombstoneBlock;
             if (!crate && !tb) continue;
             Vec3 mid = Vec3.atCenterOf(pos);
             if (mid.distanceToSqr(eye) > reach * reach || !visible(level, p, eye, mid, pos)) continue;
+            if (part) {
+                BlockPos cc = com.provinggrounds.block.AirdropPartBlock.centerOf(level, pos);
+                if (cc == null) continue;
+                pos = cc;
+                final BlockPos cfinal = cc;
+                if (out.stream().anyMatch(f -> f.pos().equals(cfinal))) continue;
+            }
             if (crate && !preparing && level.getBlockEntity(pos) instanceof CrateBlockEntity ce && !ce.isFake()) out.add(new Found(pos.immutable(), false, ce));
             else if (tb && level.getBlockEntity(pos) instanceof TombstoneBlockEntity te && te.fakeOwner() == null) out.add(new Found(pos.immutable(), true, te.contents()));
         }

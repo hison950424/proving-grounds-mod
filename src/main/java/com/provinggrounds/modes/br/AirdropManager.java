@@ -165,7 +165,7 @@ public class AirdropManager {
         smoke.values().removeIf(until -> until < now);
         for (BlockPos p : smoke.keySet()) {
             if (level.getBlockState(p).is(PGBlocks.CRATE_AIRDROP.get())) {
-                level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, p.getX() + 0.5, p.getY() + 1.2, p.getZ() + 0.5, 0, 0, 1, 0, 0.07);
+                level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, p.getX() + 0.5, p.getY() + 2.2, p.getZ() + 0.5, 0, 0, 1, 0, 0.07);
             }
         }
     }
@@ -201,8 +201,9 @@ public class AirdropManager {
             if (open(x, z)) break;
         }
 
+        BlockPos target = spotFor(x, z, SPOT_RADIUS); // 3×3×3 的落點（中心格）
+        x = target.getX(); z = target.getZ();
         level.setChunkForced(x >> 4, z >> 4, true); // 掉落期間保持區塊載入
-        BlockPos target = groundAt(x, z);
         int startY = Math.max(target.getY() + 1, Math.min(c.brAirdropHeight.get(), level.getMaxBuildHeight() - 2));
         AirdropLedger.get(level.getServer()).add(target);
 
@@ -248,8 +249,9 @@ public class AirdropManager {
     /** 信號槍空投真正開始掉落。 */
     private void startFlare(int x, int z, @Nullable java.util.UUID fakeOwner) {
         PGConfig c = PGConfig.SERVER;
+        BlockPos target = spotFor(x, z, SPOT_RADIUS);
+        x = target.getX(); z = target.getZ();
         level.setChunkForced(x >> 4, z >> 4, true);
-        BlockPos target = groundAt(x, z);
         int startY = Math.max(target.getY() + 1, Math.min(c.brAirdropHeight.get(), level.getMaxBuildHeight() - 2));
         AirdropLedger.get(level.getServer()).add(target);
         Drop d = new Drop(x, startY, z, target);
@@ -293,12 +295,12 @@ public class AirdropManager {
         if (d.display != null) d.display.discard();
 
         // 掉落期間地形可能改變，重新找一次落點
-        BlockPos pos = groundAt(d.x, d.z);
+        BlockPos pos = spotFor(d.x, d.z, 6);
         AirdropLedger ledger = AirdropLedger.get(level.getServer());
         ledger.remove(d.target);
         ledger.add(pos);
 
-        level.setBlock(pos, PGBlocks.CRATE_AIRDROP.get().defaultBlockState(), Block.UPDATE_ALL);
+        placeCrate(pos);
         if (level.getBlockEntity(pos) instanceof CrateBlockEntity crate) {
             if (d.fakeOwner != null) crate.makeFake(d.fakeOwner);
             else crate.setLootTable(LootSpawner.TABLE_AIRDROP, random.nextLong());
@@ -309,7 +311,7 @@ public class AirdropManager {
         // 落地特效（沿用舊版：爆炸粒子 + 狼煙 + 爆炸音效）
         double px = pos.getX() + 0.5, py = pos.getY() + 0.5, pz = pos.getZ() + 0.5;
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, px, py, pz, 1, 0, 0, 0, 0);
-        level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, px, py, pz, 30, 0.3, 1, 0.3, 0.01);
+        level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, px, py, pz, 30, 1.0, 1, 1.0, 0.01);
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.MASTER, 0.5f, 1.2f);
 
         broadcast(Component.literal("[空投] ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
@@ -330,10 +332,11 @@ public class AirdropManager {
             level.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
             if (level.getBlockState(pos).is(PGBlocks.CRATE_AIRDROP.get())) {
                 if (level.getBlockEntity(pos) instanceof CrateBlockEntity crate) crate.wipe();
-                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL); // 中心的 onRemove 會一併清掉填充方塊
             }
-            AABB column = new AABB(pos.getX() - 1, level.getMinBuildHeight(), pos.getZ() - 1,
-                                   pos.getX() + 2, level.getMaxBuildHeight(), pos.getZ() + 2);
+            removeOrphanParts(level, pos); // 中心不見了還殘留的填充方塊
+            AABB column = new AABB(pos.getX() - 2, level.getMinBuildHeight(), pos.getZ() - 2,
+                                   pos.getX() + 3, level.getMaxBuildHeight(), pos.getZ() + 3);
             for (Entity e : level.getEntities((Entity) null, column, e -> e.getTags().contains(ENTITY_TAG))) {
                 e.discard();
             }
@@ -366,13 +369,83 @@ public class AirdropManager {
         return p.immutable();
     }
 
+    // ═════════════════════════════════════════════════════════════════════════
+    // 3×3×3 空投箱（第 24 批）：中心格＝CRATE_AIRDROP，其餘 26 格＝AIRDROP_PART
+    // ═════════════════════════════════════════════════════════════════════════
+
+    /** 找落點時從指定 x、z 往外搜的最大格數。 */
+    private static final int SPOT_RADIUS = 12;
+
+    /** 這個方塊是空投箱的一部分（中心或填充）。 */
+    public static boolean isAirdropBlock(net.minecraft.world.level.block.state.BlockState s) {
+        return s.is(PGBlocks.CRATE_AIRDROP.get()) || s.is(PGBlocks.AIRDROP_PART.get());
+    }
+
+    /** 3×3×3 內每一格（含中心）。 */
+    private static Iterable<BlockPos> cube(BlockPos center) {
+        return BlockPos.betweenClosed(center.offset(-1, -1, -1), center.offset(1, 1, 1));
+    }
+
+    /**
+     * 找能放下完整 3×3×3 的落點（回傳中心格）：從 (x, z) 起一圈一圈往外，要求 9 欄地面高低差不超過 2、
+     * 底下不是水、27 格全是可取代的空間（所以不會卡進建築或樹）。找不到完整空間就退回 (x, z) 的地面上方（放置時只填得進去的格子）。
+     */
+    private BlockPos spotFor(int x, int z, int maxR) {
+        for (int r = 0; r <= maxR; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue; // 只看這一圈
+                    BlockPos c = fitAt(x + dx, z + dz);
+                    if (c != null) return c;
+                }
+            }
+        }
+        return groundAt(x, z).above();
+    }
+
+    @Nullable
+    private BlockPos fitAt(int cx, int cz) {
+        int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            BlockPos g = groundAt(cx + i, cz + j);
+            lo = Math.min(lo, g.getY()); hi = Math.max(hi, g.getY());
+            if (!level.getBlockState(g.below()).getFluidState().isEmpty()) return null;
+        }
+        if (hi - lo > 2) return null;
+        if (hi + 3 >= level.getMaxBuildHeight()) return null;
+        BlockPos center = new BlockPos(cx, hi + 1, cz); // 底層 y＝hi（最高那欄的地面上方）
+        for (BlockPos q : cube(center)) {
+            if (!level.getBlockState(q).canBeReplaced()) return null;
+        }
+        return center;
+    }
+
+    /** 放下空投箱：先填 26 格填充方塊（只填可取代的格子），最後放中心。 */
+    private void placeCrate(BlockPos center) {
+        net.minecraft.world.level.block.state.BlockState part = PGBlocks.AIRDROP_PART.get().defaultBlockState();
+        for (BlockPos q : cube(center)) {
+            if (q.equals(center)) continue;
+            if (level.getBlockState(q).canBeReplaced()) level.setBlock(q.immutable(), part, Block.UPDATE_ALL);
+        }
+        level.setBlock(center, PGBlocks.CRATE_AIRDROP.get().defaultBlockState(), Block.UPDATE_ALL);
+    }
+
+    /** 清掉中心周圍殘留的填充方塊（中心已經不在時）。 */
+    private static void removeOrphanParts(ServerLevel level, BlockPos center) {
+        for (BlockPos q : BlockPos.betweenClosed(center.offset(-1, -1, -1), center.offset(1, 1, 1))) {
+            if (level.getBlockState(q).is(PGBlocks.AIRDROP_PART.get())) level.setBlock(q.immutable(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        }
+    }
+
     /**
      * 空投箱被爆炸衝擊（0.89.3）：炸不壞，而是立刻往爆炸反方向飛 6～10 格，內容物保留。
      * 落點不限制（可能飛出毒圈）；那一欄沒有地面（虛空）就掉下去消失。回傳新位置（消失回 null）。
      */
     @Nullable
     public BlockPos knock(BlockPos pos, net.minecraft.world.phys.Vec3 center) {
-        if (!level.getBlockState(pos).is(PGBlocks.CRATE_AIRDROP.get())) return null;
+        BlockPos resolved = com.provinggrounds.block.AirdropPartBlock.centerOf(level, pos); // 打到填充方塊也算
+        if (resolved == null) return null;
+        pos = resolved;
         double dx = pos.getX() + 0.5 - center.x, dz = pos.getZ() + 0.5 - center.z;
         double len = Math.sqrt(dx * dx + dz * dz);
         if (len < 0.3) { double a = random.nextDouble() * Math.PI * 2; dx = Math.cos(a); dz = Math.sin(a); len = 1; }
@@ -386,14 +459,12 @@ public class AirdropManager {
         smoke.remove(pos);
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL); // CrateBlock.onRemove 會清空舊的，資料已先存起來
         if (h <= level.getMinBuildHeight() || data == null) return null; // 掉進虛空
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(tx, h, tz);
-        while (!level.getBlockState(p).canBeReplaced() && p.getY() < level.getMaxBuildHeight() - 2) p.move(0, 1, 0);
-        BlockPos np = p.immutable();
-        level.setBlock(np, PGBlocks.CRATE_AIRDROP.get().defaultBlockState(), Block.UPDATE_ALL);
+        BlockPos np = spotFor(tx, tz, 8);
+        placeCrate(np);
         if (level.getBlockEntity(np) instanceof CrateBlockEntity nb) { nb.load(data); nb.setChanged(); }
         ledger.add(np);
         smoke.put(np, level.getGameTime() + 1200);
-        level.sendParticles(ParticleTypes.CLOUD, np.getX() + 0.5, np.getY() + 0.8, np.getZ() + 0.5, 12, 0.3, 0.3, 0.3, 0.02);
+        level.sendParticles(ParticleTypes.CLOUD, np.getX() + 0.5, np.getY() + 0.8, np.getZ() + 0.5, 16, 1.0, 0.8, 1.0, 0.02);
         level.playSound(null, np, SoundEvents.GENERIC_EXPLODE, SoundSource.MASTER, 0.4f, 1.4f);
         return np;
     }
@@ -405,6 +476,8 @@ public class AirdropManager {
         tag.putString("id", "minecraft:block_display");
         tag.put("block_state", NbtUtils.writeBlockState(PGBlocks.CRATE_AIRDROP.get().defaultBlockState()));
         tag.putBoolean("Glowing", true);
+        tag.putFloat("width", 6f);  // 展示實體的裁切範圍放大（模型是 3×3×3，比原本一格大）
+        tag.putFloat("height", 6f);
         tag.putInt("glow_color_override", 0xFFD040);
         ListTag tags = new ListTag();
         tags.add(StringTag.valueOf(ENTITY_TAG));

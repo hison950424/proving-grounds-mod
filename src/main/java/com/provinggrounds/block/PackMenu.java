@@ -189,13 +189,23 @@ public class PackMenu extends AbstractContainerMenu {
         super.broadcastChanges();
     }
 
+    /** 眼睛到箱子的距離平方；空投箱是 3×3×3，量到最近的一面（不然站在邊上、中心遠超過範圍會反覆解除綁定）。 */
+    private static double boundDistSqr(net.minecraft.server.level.ServerLevel lv, net.minecraft.world.phys.Vec3 eye, net.minecraft.core.BlockPos pos) {
+        if (lv.getBlockState(pos).is(com.provinggrounds.registry.PGBlocks.CRATE_AIRDROP.get())) {
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(pos).inflate(1.0);
+            double x = Math.max(box.minX, Math.min(eye.x, box.maxX)), y = Math.max(box.minY, Math.min(eye.y, box.maxY)), z = Math.max(box.minZ, Math.min(eye.z, box.maxZ));
+            return eye.distanceToSqr(x, y, z);
+        }
+        return eye.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos));
+    }
+
     private void refreshBlocks() {
         if (!(user instanceof net.minecraft.server.level.ServerPlayer sp) || !(sp.level() instanceof net.minecraft.server.level.ServerLevel lv)) return;
         net.minecraft.world.phys.Vec3 eye = sp.getEyePosition();
         for (int g = 0; g < groups.size(); g++) {
             if (!(containers.get(g) instanceof DynContainer d) || d.pos == null) continue;
             boolean there = d.stillThere(lv);
-            if (!there || eye.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(d.pos)) > 5.5 * 5.5) {
+            if (!there || boundDistSqr(lv, eye, d.pos) > 5.5 * 5.5) {
                 if (there) d.target.stopOpen(sp);
                 d.unbind();
                 kinds[g].set(0);

@@ -91,7 +91,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue boardLockSeconds;
     public final ForgeConfigSpec.IntValue jumpInvisibleSeconds;
     // 跳傘（計畫書 B1）
-    public final ForgeConfigSpec.DoubleValue skydiveAutoChuteHeight, chuteSink, chuteHorizontal, glidePitchUpMax, chuteDrift, glideMaxSpeed;
+    public final ForgeConfigSpec.DoubleValue skydiveAutoChuteHeight, chuteSink, chuteHorizontal, glidePitchUpMax, chuteDrift, glideMaxSpeed, glideMaxHorizontal;
     public final ForgeConfigSpec.BooleanValue hotbarRulesEnabled;
     public final ForgeConfigSpec.DoubleValue wheelHoldSeconds;
     public final ForgeConfigSpec.BooleanValue uiWalkAllowed;
@@ -304,8 +304,8 @@ public class PGConfig {
         builder.pop();
 
         builder.push("plane");
-        brPlaneHeight = builder.comment("飛機飛行高度（Y）")
-            .defineInRange("height", 220, 100, 310);
+        brPlaneHeight = builder.comment("飛機飛行高度（Y）。0＝依地圖大小自動（半徑 250 以下 220、400 以上 260、其間 230；極光要塞與山吹城再 +30）；大於 0＝全部地圖固定用這個值")
+            .defineInRange("height_v2", 0, 0, 310);
         brPlaneSpeed = builder.comment("飛機速度（格/秒）")
             .defineInRange("speed", 25.0, 5.0, 100.0);
         boardLockSeconds = builder.comment("登機後幾秒內不能跳傘（避免誤觸）")
@@ -317,8 +317,10 @@ public class PGConfig {
         builder.comment("跳傘：空白鍵跳出飛機後用原版鞘翅滑翔；按空白鍵或離地夠近時開傘。開傘後按空白鍵自由落體、再按開傘，可以反覆切換（回不到鞘翅）。").push("skydive");
         skydiveAutoChuteHeight = builder.comment("離地面幾格時自動開傘")
             .defineInRange("auto_chute_height", 50.0, 5.0, 300.0);
-        glidePitchUpMax = builder.comment("鞘翅滑翔時視角從「正下方」最多能往上抬幾度（75 = 最高只到水平線下 15 度，不能拉高；90 = 可抬到水平；180 = 原版可抬到正上方）")
-            .defineInRange("glide_pitch_up_max", 75.0, 0.0, 180.0);
+        glidePitchUpMax = builder.comment("鞘翅滑翔的物理俯仰角下限（水平線下幾度）。視角不受限，但滑翔計算時視線抬得再高也只當成這個角度（30 = 最多算到水平線下 30 度，拉不高；0 = 可算到水平；90 = 一律垂直往下）")
+            .defineInRange("glide_physics_min_down_v1", 30.0, 0.0, 90.0);
+        glideMaxHorizontal = builder.comment("大逃殺鞘翅滑翔的水平速度上限（格/秒）。垂直速度不受此限（仍受 glide_max_speed_v1 總速限制），讓玩家想去哪區就得在附近跳傘")
+            .defineInRange("glide_max_horizontal_v1", 35.0, 5.0, 200.0);
         glideMaxSpeed = builder.comment("大逃殺鞘翅滑翔的最高飛行速度（格/秒）。原版俯衝極速約 78.4，預設 73.4（降低 5）")
             .defineInRange("glide_max_speed_v1", 73.4, 10.0, 200.0);
         chuteSink = builder.comment("開傘後的下降速度（格/秒）")

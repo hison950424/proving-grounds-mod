@@ -750,7 +750,7 @@ public class BattleRoyaleMode {
         planeDir = new Vec3(Math.cos(angle), 0, Math.sin(angle));
         Vec3 perp = new Vec3(-planeDir.z, 0, planeDir.x);
         double offset = (rand.nextDouble() * 2 - 1) * map.radius * 0.4;
-        Vec3 pass = new Vec3(map.centerX, PGConfig.SERVER.brPlaneHeight.get(), map.centerZ).add(perp.scale(offset));
+        Vec3 pass = new Vec3(map.centerX, map.planeHeight(), map.centerZ).add(perp.scale(offset));
         planeLength = map.radius * 2.2;
         planeStart = pass.subtract(planeDir.scale(planeLength / 2));
         planeTravelled = 0;

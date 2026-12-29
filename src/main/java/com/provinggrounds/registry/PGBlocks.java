@@ -39,7 +39,11 @@ public final class PGBlocks {
     public static final RegistryObject<Block> CRATE_LOW     = crate("crate_low", MapColor.WOOD, SoundType.WOOD);
     public static final RegistryObject<Block> CRATE_MID     = crate("crate_mid", MapColor.METAL, SoundType.METAL);
     public static final RegistryObject<Block> CRATE_HIGH    = crate("crate_high", MapColor.GOLD, SoundType.METAL);
-    public static final RegistryObject<Block> CRATE_AIRDROP = crate("crate_airdrop", MapColor.GOLD, SoundType.METAL);
+    /** 空投箱（第 24 批）：3×3×3，中心方塊畫整個外觀，周圍 26 格是 AIRDROP_PART 填充方塊。 */
+    public static final RegistryObject<Block> CRATE_AIRDROP = airdropCrate();
+    public static final RegistryObject<Block> AIRDROP_PART = BLOCKS.register("airdrop_part", () -> new com.provinggrounds.block.AirdropPartBlock(
+        BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(2.5f).sound(SoundType.METAL).noOcclusion()
+            .isViewBlocking((s, l, p) -> false).isSuffocating((s, l, p) -> false)));
 
     @SuppressWarnings("ConstantConditions")
     public static final RegistryObject<BlockEntityType<CrateBlockEntity>> CRATE_BE =
@@ -306,6 +310,14 @@ public final class PGBlocks {
             .build());
 
     private PGBlocks() {}
+
+    private static RegistryObject<Block> airdropCrate() {
+        RegistryObject<Block> block = BLOCKS.register("crate_airdrop", () -> new com.provinggrounds.block.AirdropCrateBlock(
+            BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(2.5f).sound(SoundType.METAL).noOcclusion()
+                .isViewBlocking((s, l, p) -> false).isSuffocating((s, l, p) -> false)));
+        ITEMS.register("crate_airdrop", () -> new BlockItem(block.get(), new Item.Properties()));
+        return block;
+    }
 
     private static RegistryObject<Block> crate(String name, MapColor color, SoundType sound) {
         RegistryObject<Block> block = BLOCKS.register(name, () -> new CrateBlock(

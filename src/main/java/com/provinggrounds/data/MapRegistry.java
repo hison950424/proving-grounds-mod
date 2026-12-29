@@ -60,6 +60,15 @@ public class MapRegistry extends SavedData {
             return p != null && p.theme() == BRMapPresets.Theme.WASTELAND;
         }
 
+        /** 飛機高度（第 24 批）：小圖 220、中圖 230、大圖 260，山地圖（極光要塞、山吹城）再 +30，最高 310。 */
+        public int planeHeight() {
+            int fixed = com.provinggrounds.config.PGConfig.SERVER.brPlaneHeight.get();
+            if (fixed > 0) return fixed;
+            int h = radius <= 250 ? 220 : radius >= 400 ? 260 : 230;
+            if ("極光要塞".equals(name) || "山吹城".equals(name)) h += 30;
+            return Math.min(310, h);
+        }
+
         BRMap(int id, String name, double cx, double cz, double radius) {
             this.id = id; this.name = name; this.centerX = cx; this.centerZ = cz; this.radius = radius;
         }
