@@ -63,6 +63,7 @@ final class BRHydrology {
     // ── 資料 ────────────────────────────────────────────────────────────────
 
     final Preset preset;
+    private final boolean gorge;
     private final int radius;
     private final int n;
     private final int off;
@@ -84,6 +85,7 @@ final class BRHydrology {
 
     private BRHydrology(Preset preset, int salt) {
         this.preset = preset;
+        this.gorge = CastleGorge.is(preset);
         this.radius = preset.radius();
         this.salt = salt;
         int half = radius + 40;
@@ -103,9 +105,9 @@ final class BRHydrology {
         return choose(preset);
     }
 
-    /** 沒有河湖的主題（霓虹深城、焦土廢城）：不建水系，查詢一律回「沒水」。 */
+    /** 不建水系的主題：霓虹深城、焦土廢城查詢一律回「沒水」；山吹城的河谷由 CastleGorge 決定。 */
     static boolean isDry(Preset preset) {
-        return preset.theme() == Theme.NEON || preset.theme() == Theme.WASTELAND;
+        return preset.theme() == Theme.NEON || preset.theme() == Theme.WASTELAND || preset.theme() == Theme.GORGE;
     }
 
     private static BRHydrology choose(Preset preset) {
@@ -356,7 +358,7 @@ final class BRHydrology {
             case ARCTIC -> 0.022;
             case IMPERIAL -> 0.022;
             case CONTINENT -> 0.02;
-            case NEON, WASTELAND -> 0.0;
+            case NEON, WASTELAND, GORGE -> 0.0;
         };
     }
 
@@ -601,6 +603,7 @@ final class BRHydrology {
 
     /** 這附近可能有水面高過海平面（含河、湖、塘）。用來決定要不要多算鄰格。 */
     boolean nearWater(double rx, double rz) {
+        if (gorge) return CastleGorge.nearRiver(preset, rx, rz);
         if (bucket != null) {
             int bx = bucketIndex(rx), bz = bucketIndex(rz);
             if (bucket[bz * bucketN + bx] != null) return true;
@@ -702,12 +705,13 @@ final class BRHydrology {
     }
 
     double carve(double rx, double rz, double base) {
-        if (!nearWater(rx, rz)) return base;
+        if (gorge || !nearWater(rx, rz)) return base;
         return at(rx, rz, base).h;
     }
 
     /** 這個位置的水面高度（水裡最上面那格水方塊的 y）；沒有河湖塘就是 NONE。海不算，海平面由預設的 waterLevel 決定。 */
     int waterTop(double rx, double rz) {
+        if (gorge) return CastleGorge.waterTop(preset, rx, rz);
         if (!nearWater(rx, rz)) return NONE;
         return at(rx, rz, 0.0).water;
     }

@@ -57,6 +57,7 @@ public final class BuildingCatalog {
         MaritimeBuildings.register(BuildingCatalog::add);
         CyberBuildings.register(BuildingCatalog::add);
         WasteBuildings.register(BuildingCatalog::add);
+        CastleBuildings.register(BuildingCatalog::add);
     }
 
     private BuildingCatalog() {}

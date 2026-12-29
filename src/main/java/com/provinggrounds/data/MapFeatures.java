@@ -30,6 +30,7 @@ public final class MapFeatures {
         double blizzardDamage, int blizzardSlowLevel, int blizzardFirst, int blizzardIntervalMin, int blizzardIntervalMax,
         int blizzardDuration, int blizzardWarning,
         int bellCount, int bellGlowSeconds,
+        int castleCloseSeconds, int castleCooldownSeconds, double castleClosedChance,
         double spawnChance, boolean wasteland, double wastelandMultiplier,
         int weightLow, int weightMid, int weightHigh,
         int hotCount, double hotRadius, double hotSpawnMultiplier, double hotHighMultiplier) {}
@@ -40,7 +41,7 @@ public final class MapFeatures {
         List<HotZones.Zone> hot = map.hotZones();
         return describe(new Facts(
             map.name, map.radius, map.planeHeight(),
-            MapHazards.kindOf(map.name), c.hazardsEnabled.get(),
+            MapHazards.kindOf(map.name) == MapHazards.Kind.CASTLE && map.castleSeed == 0 ? MapHazards.Kind.NONE : MapHazards.kindOf(map.name), c.hazardsEnabled.get(),
             c.hazardToxicWaterDamage.get(),
             c.hazardAcidRainDamage.get(), c.hazardAcidFirstDelay.get(), c.hazardAcidIntervalMin.get(), c.hazardAcidIntervalMax.get(),
             c.hazardAcidDuration.get(), c.hazardAcidWarning.get(),
@@ -48,6 +49,7 @@ public final class MapFeatures {
             c.hazardBlizzardDamage.get(), c.hazardBlizzardSlowLevel.get(), c.hazardBlizzardFirstDelay.get(),
             c.hazardBlizzardIntervalMin.get(), c.hazardBlizzardIntervalMax.get(), c.hazardBlizzardDuration.get(), c.hazardBlizzardWarning.get(),
             c.hazardBellCount.get(), c.hazardBellGlowSeconds.get(),
+            c.castleCloseSeconds.get(), c.castleCooldownSeconds.get(), c.castleClosedChance.get(),
             c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(),
             c.lootWeightLow.get(), c.lootWeightMid.get(), c.lootWeightHigh.get(),
             hot.size(), hot.isEmpty() ? 0 : hot.get(0).r(), c.hotSpawnMultiplier.get(), c.hotHighWeightMultiplier.get()));
@@ -76,6 +78,7 @@ public final class MapFeatures {
             case QUICKSAND -> "流沙";
             case BLIZZARD -> "暴風雪";
             case BELL -> "鐘樓";
+            case CASTLE -> "機關城";
             default -> "環境機制";
         };
         if (!f.hazardsOn()) return new Item(title, "這張地圖原本有「" + title + "」機制，但目前伺服器已關閉地圖機制。");
@@ -101,6 +104,11 @@ public final class MapFeatures {
                 : new Item(title, "開局時地圖上會蓋 " + f.bellCount() + " 座鐘樓，位置每局不同，全體玩家在大地圖上都看得到。右鍵敲鐘（拿槍時先收槍）："
                     + "鐘敲一次就損壞，這局不能再敲；全圖所有存活的敵人會對你的整隊發光 " + f.bellGlowSeconds()
                     + " 秒（外框穿牆看得到，不顯示在地圖），被暴露的人會收到提示，大地圖上會改標「已敲響」。鐘聲很遠也聽得到。");
+            case CASTLE -> new Item(title, "西橋、中橋、高橋、山道關門、大城門、小城門共 6 座機關，每局開場各有約 " + pct(f.castleClosedChance())
+                + " 的機率是關著的，大地圖上會標出開或關。每座機關兩側都有機關台（按互動鍵）：開著的拉一下就關閉，"
+                + f.castleCloseSeconds() + " 秒後自動打開，再冷卻 " + f.castleCooldownSeconds()
+                + " 秒才能再關；開場就關著的拉一下就打開。縮圈開始時全部打開，縮圈期間不能關。"
+                + "岩壁與城牆爬不上去；西邊的淺灘永遠能過河，只是比較遠。");
             default -> new Item(title, "");
         };
     }

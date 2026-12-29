@@ -115,7 +115,7 @@ final class BRFloors {
                 return c == 0 ? pick(f, natural, Blocks.SMOOTH_SANDSTONE, 55.0, Blocks.CUT_SANDSTONE, 28.0, Blocks.SANDSTONE, 12.0, Blocks.SMOOTH_STONE, 5.0)
                     : c == 1 ? pick(f, natural, Blocks.SANDSTONE, 38.0, Blocks.CUT_SANDSTONE, 20.0, Blocks.SMOOTH_SANDSTONE, 14.0, Blocks.COBBLESTONE, 14.0, Blocks.STONE, 14.0)
                     : pick(f, natural, Blocks.SAND, 33.0, Blocks.COARSE_DIRT, 18.0, Blocks.GRAVEL, 20.0, Blocks.SANDSTONE, 10.0, null, 19.0);
-            case SAKURA_HIGHLAND, MEDIEVAL_VALLEY:
+            case SAKURA_HIGHLAND, MEDIEVAL_VALLEY, GOLDEN_HILLS:
                 return c == 0 ? pick(f, natural, Blocks.STONE_BRICKS, 58.0, Blocks.SMOOTH_STONE, 20.0, Blocks.POLISHED_ANDESITE, 12.0, Blocks.STONE, 10.0)
                     : c == 1 ? pick(f, natural, Blocks.CRACKED_STONE_BRICKS, 32.0, Blocks.MOSSY_STONE_BRICKS, 24.0, Blocks.COBBLESTONE, 20.0, Blocks.ANDESITE, 24.0)
                     : pick(f, natural, Blocks.GRAVEL, 28.0, Blocks.COARSE_DIRT, 22.0, Blocks.MOSSY_COBBLESTONE, 15.0, Blocks.MOSS_BLOCK, 15.0, null, 20.0);

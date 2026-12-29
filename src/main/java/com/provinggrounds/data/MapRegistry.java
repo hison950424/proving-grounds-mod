@@ -42,7 +42,7 @@ public class MapRegistry extends SavedData {
         public List<HotZones.Zone> hotZones() {
             com.provinggrounds.config.PGConfig c = com.provinggrounds.config.PGConfig.SERVER;
             if (!c.hotZonesEnabled.get()) return List.of();
-            if (BRMapPresets.byDisplayName(name) == null && !c.hotZonesHandmade.get()) return List.of();
+            if (!themed() && !c.hotZonesHandmade.get()) return List.of();
             int key = lootPoints.hashCode() * 31 + (int) Math.round(radius);
             if (key != hotKey) {
                 int n = lootPoints.size(), i = 0;
@@ -52,6 +52,27 @@ public class MapRegistry extends SavedData {
                 hotKey = key;
             }
             return hotCache;
+        }
+
+        /** 山吹城新版地形的佈局種子；0＝還沒用新版生成（舊的外部匯入地形或空位）。機關位置靠它重算。 */
+        public long castleSeed;
+
+        /** 這張圖是新版山吹城（機關城）時回傳它的佈局預設，否則 null。 */
+        @Nullable
+        public BRMapPresets.Preset castlePreset() {
+            BRMapPresets.Preset p = castleSeed == 0 ? null : BRMapPresets.byDisplayName(name);
+            return p != null && CastleGorge.is(p) ? p.withSeed(castleSeed) : null;
+        }
+
+        /** 生成器使用的中心（對齊 16 格）。 */
+        public int[] gridCenter() {
+            return new int[] { ((int) Math.round(centerX) >> 4) << 4, ((int) Math.round(centerZ) >> 4) << 4 };
+        }
+
+        /** 名稱對得上生成主題，而且地形真的是程式生成的（舊存檔的山吹城還是外部匯入圖時不算）。 */
+        public boolean themed() {
+            BRMapPresets.Preset p = BRMapPresets.byDisplayName(name);
+            return p != null && (!CastleGorge.is(p) || castleSeed != 0);
         }
 
         /** 這張圖是不是焦土廢城（物資稀少，整體生成機率再乘一個倍率）。 */
@@ -115,12 +136,12 @@ public class MapRegistry extends SavedData {
 
     private static MapRegistry createWithDefaults() {
         MapRegistry r = new MapRegistry();
-        // 來源：舊 Datapack gamemode/br/map/map1~5.mcfunction（#3、#5 已因沒有作者授權改成主題地圖的空位，
+        // 來源：舊 Datapack gamemode/br/map/map1~5.mcfunction（#3、#5 已因沒有作者授權改成主題地圖的空位，#4 自第 27 批起改成生成的機關城，
         // 位置沿用舊中心，半徑用主題的半徑；用 /pg map generate all 或 regen 蓋出來）
         r.maps.put(1, new BRMap(1, "經典", 0, 0, 400));
         r.maps.put(2, new BRMap(2, "腐蝕之地", -5306, 308, 300));
         r.maps.put(3, themeSlot(3, "neon", -86, 5037));
-        r.maps.put(4, new BRMap(4, "山吹城", 5002, 4, 300));
+        r.maps.put(4, themeSlot(4, "yamabuki", 5002, 4));
         r.maps.put(5, themeSlot(5, "wasteland", -4, -5001));
         r.maps.put(8, themeSlot(8, "arctic", 4992, -5008));
         r.maps.put(9, themeSlot(9, "imperial", 4992, 4992));
@@ -278,6 +299,11 @@ public class MapRegistry extends SavedData {
         return before - map.lootPoints.size();
     }
 
+    public void setCastleSeed(BRMap map, long seed) {
+        map.castleSeed = seed;
+        setDirty();
+    }
+
     public void setWaiting(BRMap map, @Nullable BlockPos pos) {
         map.waitingPos = pos;
         setDirty();
@@ -329,6 +355,7 @@ public class MapRegistry extends SavedData {
                 lbls.add(lt);
             }
             t.put("labels", lbls);
+            if (m.castleSeed != 0) t.putLong("castle_seed", m.castleSeed);
             if (m.waitingPos != null) t.putLong("waiting", m.waitingPos.asLong());
             list.add(t);
         }
@@ -351,6 +378,7 @@ public class MapRegistry extends SavedData {
                 CompoundTag lt = lbls.getCompound(j);
                 m.labels.add(new RegionLabel(lt.getString("n"), lt.getDouble("x"), lt.getDouble("z")));
             }
+            m.castleSeed = t.getLong("castle_seed");
             if (t.contains("waiting")) m.waitingPos = BlockPos.of(t.getLong("waiting"));
             r.maps.put(m.id, m);
         }

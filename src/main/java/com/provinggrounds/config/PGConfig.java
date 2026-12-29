@@ -152,6 +152,8 @@ public class PGConfig {
     public final ForgeConfigSpec.DoubleValue hazardBlizzardDamage;
     public final ForgeConfigSpec.IntValue hazardBlizzardFirstDelay, hazardBlizzardIntervalMin, hazardBlizzardIntervalMax, hazardBlizzardDuration, hazardBlizzardWarning, hazardBlizzardSlowLevel;
     public final ForgeConfigSpec.IntValue hazardBellCount, hazardBellGlowSeconds;
+    public final ForgeConfigSpec.IntValue castleCloseSeconds, castleCooldownSeconds;
+    public final ForgeConfigSpec.DoubleValue castleClosedChance;
 
     // BR 復活牌 / 祭壇
     public final ForgeConfigSpec.IntValue brCardGroundSeconds;
@@ -405,7 +407,7 @@ public class PGConfig {
             .defineInRange("weight_high", 10, 0, 1000);
         hotZonesEnabled = builder.comment("熱點大區域（第 21 批）：每張生成地圖由點位最密的地方選 2～3 個熱點，熱點內箱子較多、高階箱機率較高，大地圖上畫出範圍")
             .define("hot_zones_enabled_v1", true);
-        hotZonesHandmade = builder.comment("手工匯入的地圖（經典、腐蝕之地、山吹城等，名稱不是生成主題）是否也套用熱點；預設只有生成主題地圖")
+        hotZonesHandmade = builder.comment("手工匯入的地圖（經典、腐蝕之地等，名稱不是生成主題）是否也套用熱點；預設只有生成主題地圖")
             .define("hot_zones_handmade_maps_v1", false);
         hotSpawnMultiplier = builder.comment("熱點內每個點位生成箱子的機率倍率（乘在 spawn_chance 上，最多 100%）")
             .defineInRange("hot_spawn_multiplier_v1", 1.35, 1.0, 3.0);
@@ -485,6 +487,12 @@ public class PGConfig {
             .defineInRange("bell_tower_count_v1", 3, 0, 8);
         hazardBellGlowSeconds = builder.comment("緋櫻古城：敲鐘後，全圖所有存活的敵人對敲鐘者整隊發光幾秒（外框穿牆看得到，不顯示在地圖；每座鐘只能敲一次，敲了就損壞）")
             .defineInRange("bell_expose_seconds_v1", 8, 1, 60);
+        castleCloseSeconds = builder.comment("山吹城機關：拉機關台關上橋或門之後，幾秒後自動打開")
+            .defineInRange("castle_close_seconds_v1", 30, 5, 600);
+        castleCooldownSeconds = builder.comment("山吹城機關：重新打開之後，冷卻幾秒才能再關")
+            .defineInRange("castle_cooldown_seconds_v1", 60, 0, 600);
+        castleClosedChance = builder.comment("山吹城機關：每局開場每座機關是關閉狀態的機率（0＝全開、1＝全關；開場關閉的拉一下就打開）")
+            .defineInRange("castle_start_closed_chance_v1", 0.5, 0.0, 1.0);
         builder.pop();
 
         builder.push("downed");

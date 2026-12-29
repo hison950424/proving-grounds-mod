@@ -45,6 +45,8 @@ final class AiBrain {
     final AiPlayer self;
     final AiSenses senses;
     final AiNavigator nav;
+    /** 山吹城（機關城）的跨區走法。 */
+    final AiCastle castle;
     final AiCombat combat;
     final AiSupport support;
     final AiLoot loot;
@@ -127,6 +129,7 @@ final class AiBrain {
         this.self = self;
         this.senses = new AiSenses(self);
         this.nav = new AiNavigator(self, board);
+        this.castle = new AiCastle(self);
         this.combat = new AiCombat(this);
         this.support = new AiSupport(this);
         this.loot = new AiLoot(this);
@@ -1795,9 +1798,21 @@ final class AiBrain {
         boolean transfer = target == null || !target.visible || arbitrator.retreating();
         nav.leaveBuilding = !AiMatch.isDowned(self.getUUID())
             && ((pressure && flat > 12) || (transfer && flat > AiConfig.indoorExitRadius()));
-        boolean arrived = nav.moveTo(goal, near, anyHeight, now);
+        Vec3 via = AiMatch.isDowned(self.getUUID()) ? null : castle.via(goal, now); // 山吹城：先走到橋、山道或城門
+        boolean arrived;
+        if (via == null) {
+            arrived = nav.moveTo(goal, near, anyHeight, now);
+        } else {
+            arrived = false;
+            if (castle.waiting) {
+                nav.stop();
+                holdStill();
+            } else {
+                nav.moveTo(via, 1.5, false, now);
+            }
+        }
         nav.leaveBuilding = false;
-        if (watch && !nav.exiting()) { // 走出口可能要往反方向繞：這段不算沒進展
+        if (watch && via == null && !nav.exiting()) { // 走出口可能要往反方向繞：這段不算沒進展
             if (arrived) {
                 progress.arrived(spot);
             } else if (!status.stunned && !self.pranks.rooted() && nav.breaking == null && !self.isUsingItem() && spot.distanceTo(self.position()) > near + 2

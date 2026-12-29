@@ -27,7 +27,7 @@ import java.util.List;
 public final class BRMapLayout {
 
     /** 佈局規則版本：改了地形、道路或擺放規則就要 +1，舊快照會失效並要求先完整重製。 */
-    public static final int LAYOUT_VERSION = 6;
+    public static final int LAYOUT_VERSION = 7;
 
     /** 分區平均用：4 個方位 × 內外 2 圈。 */
     private static final int SECTORS = 8;
@@ -143,6 +143,7 @@ public final class BRMapLayout {
         public final List<MicroPoi> microPois;
         public final List<CoverSpot> covers;
         private final BRHydrology hydro;
+        private final boolean gorge;
 
         Plan(Preset preset, int centerX, int centerZ, List<PlacedBuilding> buildings,
              List<SmallBuilding> smallBuildings, List<DistrictBox> districts, List<CompoundBox> compounds,
@@ -159,6 +160,7 @@ public final class BRMapLayout {
             this.microPois = List.copyOf(microPois);
             this.covers = List.copyOf(covers);
             this.hydro = BRHydrology.of(preset);
+            this.gorge = CastleGorge.is(preset);
         }
 
         /** 沒有水的值。 */
@@ -221,6 +223,10 @@ public final class BRMapLayout {
             double relZ = wz - (double) centerZ;
             double base = evalNaturalHeight(preset, relX, relZ);
 
+            // 山吹城：岩壁、河谷、城牆旁邊不接坡，也不跨區接坡，屏障才不會被填成斜坡
+            double keep = gorge ? CastleGorge.blendScale(preset, relX, relZ) : 1.0;
+            int side = gorge ? CastleGorge.region(preset, relX, relZ) : 0;
+
             double distWeightSum = 0.0;
             double distWeightedY = 0.0;
             double maxDistrictBlend = 0.0;
@@ -230,7 +236,7 @@ public final class BRMapLayout {
                 double dz = Math.max(0.0, Math.max(d.minZ() - wz, wz - d.maxZ()));
                 double dist = Math.hypot(dx, dz);
                 if (dist <= 0.001) return d.y();
-                if (dist < 22.0) {
+                if (dist < 22.0 && (!gorge || sameSide(side, d.centerX(), d.centerZ()))) {
                     double t = 1.0 - dist / 22.0;
                     double blend = t * t * (3.0 - 2.0 * t);
                     distWeightSum += blend;
@@ -238,6 +244,7 @@ public final class BRMapLayout {
                     if (blend > maxDistrictBlend) maxDistrictBlend = blend;
                 }
             }
+            maxDistrictBlend *= keep;
             if (maxDistrictBlend > 0.0) {
                 base = base * (1.0 - maxDistrictBlend) + (distWeightedY / distWeightSum) * maxDistrictBlend;
             }
@@ -252,7 +259,7 @@ public final class BRMapLayout {
                 double dz = Math.max(0.0, Math.max(c.minZ() - wz, wz - c.maxZ()));
                 double dist = Math.hypot(dx, dz);
                 if (dist <= 0.001) return c.y();
-                if (dist < 14.0) {
+                if (dist < 14.0 && (!gorge || sameSide(side, c.centerX(), c.centerZ()))) {
                     double t = 1.0 - dist / 14.0;
                     double blend = t * t * (3.0 - 2.0 * t);
                     compWeightSum += blend;
@@ -260,6 +267,7 @@ public final class BRMapLayout {
                     if (blend > maxCompBlend) maxCompBlend = blend;
                 }
             }
+            maxCompBlend *= keep;
             if (maxCompBlend > 0.0) {
                 base = base * (1.0 - maxCompBlend) + (compWeightedY / compWeightSum) * maxCompBlend;
             }
@@ -272,9 +280,9 @@ public final class BRMapLayout {
                 double dz = Math.max(0.0, Math.abs(wz - m.z()) - hz - 0.5);
                 double dist = Math.hypot(dx, dz);
                 if (dist <= 0.001) return m.y();
-                if (dist < 7.0) {
+                if (dist < 7.0 && (!gorge || sameSide(side, m.x(), m.z()))) {
                     double t = 1.0 - dist / 7.0;
-                    double w = t * t * (3.0 - 2.0 * t);
+                    double w = t * t * (3.0 - 2.0 * t) * keep;
                     base = base * (1.0 - w) + m.y() * w;
                 }
             }
@@ -284,13 +292,17 @@ public final class BRMapLayout {
                 if (Math.abs(wx - a.getX()) > 15 || Math.abs(wz - a.getZ()) > 15) continue;
                 double d = Math.hypot(wx - (a.getX() + 0.5), wz - (a.getZ() + 0.5));
                 if (d <= 4.5) return a.getY() - 1;
-                if (d < 14.5) {
+                if (d < 14.5 && (!gorge || sameSide(side, a.getX(), a.getZ()))) {
                     double t = 1.0 - (d - 4.5) / 10.0;
-                    double w = t * t * (3.0 - 2.0 * t);
+                    double w = t * t * (3.0 - 2.0 * t) * keep;
                     base = base * (1.0 - w) + (a.getY() - 1) * w;
                 }
             }
             return Math.max(40, Math.min(110, (int) Math.round(base)));
+        }
+
+        private boolean sameSide(int side, int wx, int wz) {
+            return CastleGorge.region(preset, wx - (double) centerX, wz - (double) centerZ) == side;
         }
 
         /** 回傳點距離最近道路外緣的距離（<= 0 代表在路上）。 */
@@ -448,6 +460,7 @@ public final class BRMapLayout {
 
     /** 不含水系雕刻的自然高程。rim＝是否含地圖邊緣的升降（水系計算時不含，河才能流出地圖）。 */
     static double baseHeight(Preset preset, double relX, double relZ, boolean rim) {
+        if (CastleGorge.is(preset)) return CastleGorge.height(preset, relX, relZ);
         long s = preset.seed();
         double n1 = BRMapPresets.noise2D(relX * 0.0085, relZ * 0.0085, s) - 0.5;
         double n2 = BRMapPresets.noise2D(relX * 0.024 + 50.0, relZ * 0.024 - 30.0, s ^ 0x777L) - 0.5;
@@ -509,7 +522,7 @@ public final class BRMapLayout {
             case CONTINENT -> 15.0;
             case DESERT -> 11.0;
             case HARBOR -> 8.0;
-            case NEON, WASTELAND -> 0.0;
+            case NEON, WASTELAND, GORGE -> 0.0;
         };
         // 座標先用低頻雜訊扭曲，稜線才不會是方方正正的等高線
         double wpx = relX + (BRMapPresets.noise2D(relX * 0.007 + 11.0, relZ * 0.007 + 5.0, s ^ 0x5A5L) - 0.5) * 90.0;
@@ -558,6 +571,7 @@ public final class BRMapLayout {
 
     /** 城區平台高度跟著當地地形，四周才不會變成斷崖；水邊至少高出水面 3 格。 */
     private static int districtElevation(Preset preset, DistrictDef d) {
+        if (CastleGorge.is(preset)) return (int) Math.round(CastleGorge.height(preset, d.relX(), d.relZ()));
         double sum = 0.0;
         int n = 0;
         for (int dx = -48; dx <= 48; dx += 24) {
@@ -661,6 +675,11 @@ public final class BRMapLayout {
                 if (a.minX() - 12 <= b.maxX() && b.minX() - 12 <= a.maxX()
                     && a.minZ() - 12 <= b.maxZ() && b.minZ() - 12 <= a.maxZ()) return false;
             }
+        }
+        if (CastleGorge.is(plan.preset)) {
+            // 主城位置固定、範圍含到城牆，不必檢查
+            for (DistrictBox d : plan.districts) if (CastleGorge.region(plan.preset, d.centerX() - plan.centerX, d.centerZ() - plan.centerZ) != CastleGorge.CASTLE
+                && !gorgeFits(plan.preset, plan.centerX, plan.centerZ, d.minX(), d.maxX(), d.minZ(), d.maxZ(), 3.0, d.y(), 9.0)) return false;
         }
         for (BlockPos a : plan.altars) {
             if (pointHitsAnyBuilding(a.getX(), a.getZ(), 4, plan.buildings, plan.smallBuildings)) return false;
@@ -769,6 +788,11 @@ public final class BRMapLayout {
         int scanSignZ = (dirBase < 2) ? 1 : -1;
         // 城區外形：方正、東西向長街、南北向長街、留大廣場、鬆散
         int shape = (int) (BRMapPresets.hash01(d.relX(), d.relZ(), preset.seed() ^ 0x54A9L) * 5);
+        // 山吹城：建築不能跑到崖壁、河或城牆另一邊
+        boolean gorge = CastleGorge.is(preset);
+        int home = gorge ? CastleGorge.region(preset, dcx - mapCx, dcz - mapCz) : 0;
+        if (home == CastleGorge.CASTLE && gorge) return castleSlot(preset, dcx, dcz, d, bp);
+        if (gorge && shape > 2) shape = 0;
         double stretchX = shape == 1 ? 0.7 : (shape == 2 ? 1.35 : 1.0);
         double stretchZ = shape == 1 ? 1.35 : (shape == 2 ? 0.7 : 1.0);
         double plaza = shape == 3 ? 34.0 : 12.0;
@@ -796,6 +820,8 @@ public final class BRMapLayout {
                         int[] box = footprint(bp.width(), bp.depth(), ox, oz, f);
                         if (!allCornersWithin(box, mapCx, mapCz, maxCornerR)) continue;
                         if (overlapsAnyMajor(box, allPlaced, gap)) continue;
+                        if (gorge && CastleGorge.region(preset, 0.5 * (box[0] + box[1]) - mapCx, 0.5 * (box[2] + box[3]) - mapCz) != home) continue;
+                        if (!gorgeFits(preset, mapCx, mapCz, box[0], box[1], box[2], box[3], 9.0, d.elevation(), 9.0)) continue;
                         double cx = 0.5 * (box[0] + box[1]);
                         double cz = 0.5 * (box[2] + box[3]);
                         if (Math.hypot(cx - dcx, cz - dcz) < plaza) continue;
@@ -812,6 +838,21 @@ public final class BRMapLayout {
             if (best != null && shell * Math.min(stretchX, stretchZ) >= bestScore * 0.75) break;
         }
         return best;
+    }
+
+    /**
+     * 山吹城主城：城牆圍起來的空間剛好放三棟，位置固定（天守在內側正中，另外兩棟分站大城門中軸兩邊、左右隨種子對調），
+     * 正門都朝大城門；中軸、小城門通道與牆邊石階都留空。
+     */
+    private static PlacedBuilding castleSlot(Preset preset, int dcx, int dcz, DistrictDef d, BuildingBlueprint bp) {
+        int k = d.buildingIds().indexOf(bp.id()), side = (preset.seed() & 32) == 0 ? 1 : -1;
+        int ax = k == 0 ? 0 : (k == 1 ? side : -side) * (11 + bp.width() / 2), az = k == 0 ? -26 : 20;
+        Direction f = Direction.getNearest(CastleGorge.worldX(preset, 0, 1), 0, CastleGorge.worldZ(preset, 0, 1));
+        int cx = dcx + CastleGorge.worldX(preset, ax, az), cz = dcz + CastleGorge.worldZ(preset, ax, az);
+        int[] at0 = footprint(bp.width(), bp.depth(), 0, 0, f);
+        int ox = cx - Math.floorDiv(at0[0] + at0[1], 2), oz = cz - Math.floorDiv(at0[2] + at0[3], 2);
+        int[] box = footprint(bp.width(), bp.depth(), ox, oz, f);
+        return new PlacedBuilding(bp, d.name(), d.biome(), ox, d.elevation(), oz, f, box[0], box[1], box[2], box[3]);
     }
 
     /** 候選點所屬分區（方位隨種子旋轉，避免分界永遠落在正東西南北）。 */
@@ -955,6 +996,7 @@ public final class BRMapLayout {
 
     private static boolean compoundFits(Preset preset, CompoundBox c, int mapCx, int mapCz, List<DistrictBox> districts,
                                         List<CompoundBox> others, List<BlockPos> altars, List<MicroPoi> micros) {
+        if (!gorgeFits(preset, mapCx, mapCz, c.minX(), c.maxX(), c.minZ(), c.maxZ(), 6.0, c.y(), 6.0)) return false;
         for (DistrictBox d : districts) {
             if (c.minX() - 12 <= d.maxX() && d.minX() - 12 <= c.maxX() && c.minZ() - 12 <= d.maxZ() && d.minZ() - 12 <= c.maxZ()) return false;
         }
@@ -1232,6 +1274,7 @@ public final class BRMapLayout {
 
     /** 道路：先用最短的路把所有城區連起來，再補幾條短的替代路線；路面帶彎，不再是放射加環狀。 */
     private static List<RoadSeg> buildMainRoads(Preset preset, int cx, int cz) {
+        if (CastleGorge.is(preset)) return new ArrayList<>(CastleGorge.mainRoads(preset, cx, cz));
         List<RoadSeg> segs = new ArrayList<>();
         List<DistrictDef> ds = preset.districts();
         int n = ds.size();
@@ -1378,6 +1421,7 @@ public final class BRMapLayout {
 
     /** 祭壇廣場要離開水面、道路、建築與聚落；已經有微據點時（只搬祭壇）也不能動到它的地面。 */
     private static boolean altarFits(Preset preset, int x, int z, Plan terrain) {
+        if (!gorgeFits(preset, terrain.centerX, terrain.centerZ, x - 5, x + 5, z - 5, z + 5, 9.0, terrain.surfaceY(x, z), 5.0)) return false;
         if (terrain.surfaceY(x, z) <= preset.waterLevel() + 1 || terrain.wetNear(x, z, 14) || terrain.roadDistance(x, z) < 8.0) return false;
         for (int dx = -8; dx <= 8; dx += 4) { // 細河可能從 4 個方向取樣點之間穿過去，廣場範圍內再逐點確認
             for (int dz = -8; dz <= 8; dz += 4) {
@@ -1517,6 +1561,7 @@ public final class BRMapLayout {
     private static boolean microFits(Preset preset, MicroPoi m, double roadDist, List<PlacedBuilding> majors, List<SmallBuilding> smalls,
                                      List<BlockPos> altars, Plan terrain) {
         int hx = m.halfX(), hz = m.halfZ();
+        if (!gorgeFits(preset, terrain.centerX, terrain.centerZ, m.x() - hx, m.x() + hx, m.z() - hz, m.z() + hz, 6.0, m.y(), 4.0)) return false;
         if (roadDist < Math.max(4.5, Math.min(hx, hz) - 1.0)) return false;
         int[] box = { m.x() - hx, m.x() + hx, m.z() - hz, m.z() + hz };
         if (!allCornersWithin(box, terrain.centerX, terrain.centerZ, preset.radius() - 14.0)) return false;
@@ -1617,6 +1662,7 @@ public final class BRMapLayout {
     private static boolean coverFits(CoverSpot c, List<CoverSpot> list, List<PlacedBuilding> majors, List<SmallBuilding> smalls,
                                      List<MicroPoi> microPois, List<BlockPos> altars, Plan terrain) {
         int r = WildCovers.byId(c.kind()).radius;
+        if (!gorgeFits(terrain.preset, terrain.centerX, terrain.centerZ, c.x() - r, c.x() + r, c.z() - r, c.z() + r, 5.0, terrain.surfaceY(c.x(), c.z()), 4.0)) return false;
         if (terrain.roadDistance(c.x(), c.z()) < Math.max(3.5, r)) return false;
         if (pointHitsAnyBuilding(c.x(), c.z(), r + 2, majors, smalls)) return false;
         for (MicroPoi m : microPois) {
@@ -1627,6 +1673,11 @@ public final class BRMapLayout {
             if (Math.hypot(o.x() - c.x(), o.z() - c.z()) < r + WildCovers.byId(o.kind()).radius + 2.0) return false;
         }
         return true;
+    }
+
+    /** 山吹城專用：整塊範圍在同一區、離屏障夠遠、夠平才能放東西；其他主題一律可以。 */
+    private static boolean gorgeFits(Preset preset, int mapCx, int mapCz, int minX, int maxX, int minZ, int maxZ, double margin, double y, double rise) {
+        return !CastleGorge.is(preset) || CastleGorge.fits(preset, minX - mapCx, maxX - mapCx, minZ - mapCz, maxZ - mapCz, margin, y, rise);
     }
 
     static boolean hasShelterNear(int x, int z, double range, List<CoverSpot> covers, List<PlacedBuilding> majors,

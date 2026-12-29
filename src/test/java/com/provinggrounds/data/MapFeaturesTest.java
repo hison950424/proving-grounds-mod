@@ -17,6 +17,7 @@ class MapFeaturesTest {
             2,
             1.5, 1, 200, 100, 300, 40, 6,
             3, 8,
+            30, 60, 0.5,
             0.65, wasteland, 0.75,
             60, 30, 10,
             hot, 72, 1.35, 3.0);
@@ -48,6 +49,12 @@ class MapFeaturesTest {
         assertTrue(s.contains("30 秒"), s);
         assertTrue(s.contains("8 秒先預警"), s);
         assertTrue(s.contains("每秒受到 1 點"), s);
+    }
+
+    @Test
+    void castleListsMechanismNumbers() {
+        String s = all(MapFeatures.describe(facts("山吹城", MapHazards.Kind.CASTLE, true, false, 2)));
+        assertTrue(s.contains("機關城") && s.contains("30 秒後自動打開") && s.contains("冷卻 60") && s.contains("50%"), s);
     }
 
     @Test

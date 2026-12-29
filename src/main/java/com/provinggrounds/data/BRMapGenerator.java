@@ -192,7 +192,7 @@ public final class BRMapGenerator {
     }
 
     static int[] centerOf(MapRegistry.BRMap m) {
-        return new int[] { ((int) Math.round(m.centerX) >> 4) << 4, ((int) Math.round(m.centerZ) >> 4) << 4 };
+        return m.gridCenter();
     }
 
     public static String layerMaskLabel(int mask) {
@@ -213,7 +213,19 @@ public final class BRMapGenerator {
         if (guard != null) return guard;
         QUEUE.clear();
         queueSource = src;
+        MapRegistry.BRMap imported = importedCastle(MapRegistry.get(server), preset);
+        if (imported != null) {
+            return String.format("地圖 #%d 還是舊版的山吹城。要直接覆蓋成新的機關城，請先備份世界，再執行 /pg map generate regen %d yamabuki。", imported.id, imported.id);
+        }
         launchNext(server, itemFor(MapRegistry.get(server), preset, new java.util.HashSet<>()), src);
+        return null;
+    }
+
+    /** 存檔裡的山吹城還是舊的外部匯入圖：回傳它（不要另開同名新編號，要用 regen 在原地覆蓋）。 */
+    @Nullable
+    private static MapRegistry.BRMap importedCastle(MapRegistry reg, Preset p) {
+        if (!CastleGorge.is(p)) return null;
+        for (MapRegistry.BRMap m : reg.all()) if (matchPreset(m) == p && !m.themed() && !m.lootPoints.isEmpty()) return m;
         return null;
     }
 
@@ -235,7 +247,7 @@ public final class BRMapGenerator {
         // 已登記但還沒蓋過的同名空位（例如預設表的 #3 緋櫻古城、#5 極光要塞）原地蓋，不再另開新編號
         MapRegistry reg = MapRegistry.get(server);
         java.util.Set<Integer> usedSlots = new java.util.HashSet<>();
-        for (Preset p : BRMapPresets.all()) QUEUE.add(itemFor(reg, p, usedSlots));
+        for (Preset p : BRMapPresets.all()) if (importedCastle(reg, p) == null) QUEUE.add(itemFor(reg, p, usedSlots));
         queueSource = src;
         QueueItem first = QUEUE.poll();
         if (first != null) {
@@ -246,7 +258,7 @@ public final class BRMapGenerator {
         return null;
     }
 
-    /** 自動找出目前已存在的 7 張主題地圖並在原地重建成高密度版本（保留編號與位置）。 */
+    /** 自動找出目前已存在的主題地圖並在原地重建成高密度版本（保留編號與位置）。 */
     @Nullable
     public static String startRegenAll(MinecraftServer server, CommandSourceStack src) {
         return startRegenAllLayers(server, LAYER_ALL, src);
@@ -262,13 +274,14 @@ public final class BRMapGenerator {
         List<QueueItem> matched = new ArrayList<>();
         for (MapRegistry.BRMap m : reg.all()) {
             Preset p = matchPreset(m);
-            if (p != null) {
+            // 舊存檔的山吹城是外部匯入圖：不跟著「全部重製」一起蓋掉，要指定編號才重做
+            if (p != null && (m.themed() || m.lootPoints.isEmpty())) {
                 int[] center = centerOf(m);
                 matched.add(new QueueItem(p, m.id, center, mask));
             }
         }
         if (matched.isEmpty()) {
-            return "找不到已生成的 7 張主題地圖；請先使用 /pg map generate all 生成，或指定編號 /pg map generate regen <編號> <預設>。";
+            return "找不到已生成的主題地圖；請先使用 /pg map generate all 生成，或指定編號 /pg map generate regen <編號> <預設>。";
         }
         if (mask != LAYER_ALL) {
             for (QueueItem q : matched) {
@@ -397,6 +410,7 @@ public final class BRMapGenerator {
             slot = item.forcedCenter() != null ? item.forcedCenter() : freeSlot(reg, preset.radius());
             MapRegistry.BRMap oldMap = reg.getMap(id);
             if (oldMap != null && !partial) {
+                reg.setCastleSeed(oldMap, 0L); // 做完才寫回
                 reg.clearPoints(oldMap);
                 AltarLedger ledger = AltarLedger.get(server);
                 for (BlockPos ap : new ArrayList<>(ledger.entries())) {
@@ -641,6 +655,8 @@ public final class BRMapGenerator {
             if (nearRoad.kind() == BRRoadNet.TRAIL && BRRoadNet.trailBroken(wx, wz, seed)) road = false;
             else if (insideMicro(plan, wx, wz)) road = false;
         }
+        boolean gorge = CastleGorge.is(plan.preset);
+        if (gorge && wt != Plan.NO_WATER) road = false; // 山吹城的橋由 CastleWorks 蓋，淺灘直接涉水
         int kind = road ? nearRoad.kind() : BRRoadNet.MAIN;
         boolean countryPath = road && kind != BRRoadNet.MAIN;
         boolean roadEdge = road && !countryPath && roadDist > -0.9;
@@ -726,7 +742,24 @@ public final class BRMapGenerator {
                 }
             }
         }
+        if (gorge && !inWater && gorgeCliff(plan, wx, wz, sy)) {
+            // 山吹城的峭壁：整面用不能攀爬的岩石，露出來的邊緣也算
+            BlockState rock = com.provinggrounds.block.CastleBlocks.rock();
+            return new ColSpec(sy, wt, rock, rock, rock, 0, false);
+        }
         return new ColSpec(sy, wt, top, sub, deep, deckY, rail);
+    }
+
+    /** 旁邊 8 格有比自己低 4 格以上的地面（水面算水面高度）：這一欄是峭壁。 */
+    static boolean gorgeCliff(Plan plan, int wx, int wz, int sy) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                int wt = plan.waterTop(wx + dx, wz + dz);
+                if (sy - (wt != Plan.NO_WATER ? wt : plan.surfaceY(wx + dx, wz + dz)) >= 4) return true;
+            }
+        }
+        return false;
     }
 
     /** 這一格在野外據點的建築範圍內（含外圈 1 格）。 */
@@ -898,6 +931,18 @@ public final class BRMapGenerator {
                 return false;
             }
         }
+        if (job.preset.theme() == BRMapPresets.Theme.GORGE) {
+            // 山吹城的城牆、橋、城門與機關台：局部重製也整組重蓋，避免清除範圍把它們挖掉一塊
+            progress(job, "建造城牆、橋與機關", 0.85f);
+            BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+            CastleWorks.build(job.preset, job.plan.centerX, job.plan.centerZ, (x, y, z, s) -> {
+                mp.set(x, y, z);
+                if (job.level.getBlockState(mp) != s) job.level.setBlock(mp, s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            });
+            MapRegistry reg = MapRegistry.get(job.level.getServer());
+            MapRegistry.BRMap map = reg.getMap(job.mapId);
+            if (map != null) reg.setCastleSeed(map, job.preset.seed());
+        }
         BRLayoutStore.get(job.level.getServer()).put(job.mapId, job.plan);
         job.phase = Phase.RELIGHT;
         return false;
@@ -1053,6 +1098,8 @@ public final class BRMapGenerator {
             case OXEYE_DAISY -> Blocks.OXEYE_DAISY.defaultBlockState();
             case ALLIUM -> Blocks.ALLIUM.defaultBlockState();
             case PINK_TULIP -> Blocks.PINK_TULIP.defaultBlockState();
+            case GINKGO_LEAF -> leafState(com.provinggrounds.block.CastleBlocks.ginkgoLeaves());
+            case YAMABUKI -> com.provinggrounds.block.CastleBlocks.yamabuki();
         };
     }
 
@@ -1350,7 +1397,7 @@ public final class BRMapGenerator {
         Block floorBlk = switch (biome) {
             case DESERT_SAND, RED_CANYON -> Blocks.SMOOTH_SANDSTONE;
             case ARCTIC_SNOW -> Blocks.QUARTZ_BLOCK;
-            case SAKURA_HIGHLAND, MEDIEVAL_VALLEY -> Blocks.STONE_BRICKS;
+            case SAKURA_HIGHLAND, MEDIEVAL_VALLEY, GOLDEN_HILLS -> Blocks.STONE_BRICKS;
             case NEON_CITY, NEON_SLUM -> Blocks.POLISHED_BLACKSTONE;
             default -> Blocks.POLISHED_DEEPSLATE;
         };

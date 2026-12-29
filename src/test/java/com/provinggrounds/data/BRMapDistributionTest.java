@@ -204,7 +204,7 @@ class BRMapDistributionTest {
 
     @Test
     void handmadeMapsWithSameRadiusAreNotMatched() {
-        for (String name : new String[] { "經典", "腐蝕之地", "山吹城", "櫻峰之城", "普羅米修斯禁區", null }) {
+        for (String name : new String[] { "經典", "腐蝕之地", "櫻峰之城", "普羅米修斯禁區", null }) {
             assertNull(BRMapPresets.byDisplayName(name));
         }
         for (Preset p : BRMapPresets.all()) assertSame(p, BRMapPresets.byDisplayName(p.displayName()));

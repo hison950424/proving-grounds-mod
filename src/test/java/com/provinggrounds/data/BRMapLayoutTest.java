@@ -34,8 +34,8 @@ class BRMapLayoutTest {
     @Test
     void fivePresetsCoverExpectedRadiiAndLookups() {
         List<Preset> all = BRMapPresets.all();
-        assertEquals(7, all.size());
-        assertEquals(List.of(300, 400, 500, 600, 700, 200, 400), all.stream().map(Preset::radius).toList());
+        assertEquals(8, all.size());
+        assertEquals(List.of(300, 400, 500, 600, 700, 200, 400, 300), all.stream().map(Preset::radius).toList());
 
         Set<String> keys = new HashSet<>();
         for (Preset p : all) {
@@ -54,9 +54,9 @@ class BRMapLayoutTest {
 
     @Test
     void allFivePlansPackDenseThreeTierStructuresWithoutOverlap() {
-        int[] expectedAltars = { 4, 5, 7, 8, 9, 4, 5 };
-        int[] minCompounds = { 2, 4, 6, 8, 10, 0, 3 }; // 霓虹深城 200 格塞滿高樓，小房區可以沒有
-        int[] minCovers = { 50, 90, 140, 200, 260, 50, 60 };
+        int[] expectedAltars = { 4, 5, 7, 8, 9, 4, 5, 4 };
+        int[] minCompounds = { 2, 4, 6, 8, 10, 0, 3, 2 }; // 霓虹深城 200 格塞滿高樓，小房區可以沒有
+        int[] minCovers = { 50, 90, 140, 200, 260, 50, 60, 50 };
 
         assertEquals(32, com.provinggrounds.admin.build.WildStructures.SmallKind.values().length, "小房區建築種類應為 32 種");
         assertEquals(22, com.provinggrounds.admin.build.WildStructures.MicroKind.values().length, "野區微據點種類應為 22 種");

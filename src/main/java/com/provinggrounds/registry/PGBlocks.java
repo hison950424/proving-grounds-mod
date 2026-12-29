@@ -36,6 +36,9 @@ public final class PGBlocks {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
         DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, ProvingGroundsMod.MOD_ID);
 
+    /** 山吹城專用方塊的物品（創造分頁用；要宣告在方塊之前）。 */
+    public static final java.util.List<RegistryObject<Item>> CASTLE_ITEMS = new java.util.ArrayList<>();
+
     public static final RegistryObject<Block> CRATE_LOW     = crate("crate_low", MapColor.WOOD, SoundType.WOOD);
     public static final RegistryObject<Block> CRATE_MID     = crate("crate_mid", MapColor.METAL, SoundType.METAL);
     public static final RegistryObject<Block> CRATE_HIGH    = crate("crate_high", MapColor.GOLD, SoundType.METAL);
@@ -126,6 +129,30 @@ public final class PGBlocks {
     @SuppressWarnings("ConstantConditions")
     public static final RegistryObject<BlockEntityType<com.provinggrounds.block.ZiplineAnchorBlockEntity>> ZIPLINE_ANCHOR_BE =
         BLOCK_ENTITIES.register("zipline_anchor", () -> BlockEntityType.Builder.of(com.provinggrounds.block.ZiplineAnchorBlockEntity::new, ZIPLINE_ANCHOR.get()).build(null));
+
+    /** 山吹城（第 27 批）：光滑岩壁、石垣、白灰泥牆（都不能攀爬、炸不壞）、城門門板、橋面、機關台、銀杏葉、山吹花。 */
+    public static final RegistryObject<Block> GORGE_ROCK = slick("gorge_rock", MapColor.STONE, SoundType.STONE, 50f);
+    public static final RegistryObject<Block> CASTLE_WALL = slick("castle_wall", MapColor.STONE, SoundType.STONE, 50f);
+    public static final RegistryObject<Block> CASTLE_PLASTER = slick("castle_plaster", MapColor.SNOW, SoundType.STONE, 50f);
+    public static final RegistryObject<Block> CASTLE_GATE = slick("castle_gate", MapColor.WOOD, SoundType.WOOD, -1f);
+    public static final RegistryObject<Block> GORGE_BRIDGE_DECK = slick("gorge_bridge_deck", MapColor.WOOD, SoundType.WOOD, -1f);
+    public static final RegistryObject<Block> MECHANISM_CONSOLE = castle("mechanism_console", () -> new com.provinggrounds.block.MechanismConsoleBlock(
+        BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(-1f, 3600000f).sound(SoundType.STONE).noOcclusion().noLootTable().lightLevel(s -> 8)));
+    public static final RegistryObject<Block> GINKGO_LEAVES = castle("ginkgo_leaves", () -> new net.minecraft.world.level.block.LeavesBlock(
+        BlockBehaviour.Properties.copy(net.minecraft.world.level.block.Blocks.BIRCH_LEAVES).mapColor(MapColor.COLOR_YELLOW).noLootTable()));
+    public static final RegistryObject<Block> YAMABUKI_FLOWER = castle("yamabuki_flower", () -> new net.minecraft.world.level.block.FlowerBlock(
+        () -> net.minecraft.world.effect.MobEffects.SATURATION, 0, BlockBehaviour.Properties.copy(net.minecraft.world.level.block.Blocks.DANDELION).noLootTable()));
+
+    private static RegistryObject<Block> slick(String id, MapColor color, SoundType sound, float hardness) {
+        return castle(id, () -> new com.provinggrounds.block.CastleBlocks.SlickBlock(
+            BlockBehaviour.Properties.of().mapColor(color).strength(hardness, 3600000f).sound(sound).noLootTable()));
+    }
+
+    private static RegistryObject<Block> castle(String id, java.util.function.Supplier<Block> maker) {
+        RegistryObject<Block> block = BLOCKS.register(id, maker);
+        CASTLE_ITEMS.add(ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties())));
+        return block;
+    }
 
     /** 戰術拋繩梯：垂掛的繩梯方塊（只能用投擲物展開）、投擲物品、飛行中的實體。 */
     public static final RegistryObject<com.provinggrounds.block.RopeLadderBlock> ROPE_LADDER_BLOCK = BLOCKS.register("rope_ladder",
@@ -293,6 +320,7 @@ public final class PGBlocks {
                 out.accept(ALTAR_ITEM.get());
                 out.accept(MAZE_LEAVES_ITEM.get());
                 out.accept(ELEVATOR_ITEM.get());
+                CASTLE_ITEMS.forEach(r -> out.accept(r.get()));
                 out.accept(HEAL_PACK_SPAWNER_ITEM.get());
                 out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());
                 out.accept(PARKOUR_FUNCTION_ITEM.get()); out.accept(PARKOUR_END_ITEM.get()); out.accept(PARKOUR_STOP_ITEM.get());

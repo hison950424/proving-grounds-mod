@@ -159,6 +159,7 @@ public final class ClientInteract {
     static String label(BlockState s, Minecraft mc, BlockPos pos) {
         Block b = s.getBlock();
         if (b instanceof AltarBlock) return "F 復活";
+        if (b instanceof com.provinggrounds.block.MechanismConsoleBlock) return "F 操作機關";
         if (b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock) return "F 開關";
         if (b instanceof ButtonBlock || b instanceof LeverBlock) return "F 使用";
         if (b instanceof TombstoneBlock || b instanceof CrateBlock || b instanceof com.provinggrounds.block.AirdropPartBlock || b instanceof ChestBlock || b instanceof BarrelBlock

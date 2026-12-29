@@ -161,13 +161,18 @@ final class BRRoadNet {
             double lim = preset.radius() - EDGE_MARGIN;
             for (int cj = 0; cj < t.n; cj++) {
                 for (int ci = 0; ci < t.n; ci++) {
-                    if (Math.hypot(t.centerOf(ci), t.centerOf(cj)) > lim) blocked[cj * t.n + ci] = 1;
+                    if (Math.hypot(t.centerOf(ci), t.centerOf(cj)) > lim || nearBarrier(t.centerOf(ci), t.centerOf(cj))) blocked[cj * t.n + ci] = 1;
                 }
             }
             this.existing = existing;
         }
 
         private final List<RoadSeg> existing;
+
+        /** 山吹城：小路不靠近河谷、岩壁、山道與城牆（那些地方只有主幹道能過）。 */
+        private boolean nearBarrier(double rx, double rz) {
+            return CastleGorge.is(preset) && CastleGorge.barrierDist(preset, rx, rz) < 7.0;
+        }
 
         /** 障礙都加好之後呼叫：把已有的道路記進去（在障礙範圍內的取樣點不能當接點）。 */
         Ctx ready() {
@@ -186,7 +191,7 @@ final class BRRoadNet {
         }
 
         boolean pointBlocked(double x, double z, int[] own) {
-            if (Math.hypot(x - mapCx, z - mapCz) > preset.radius() - EDGE_MARGIN) return true;
+            if (Math.hypot(x - mapCx, z - mapCz) > preset.radius() - EDGE_MARGIN || nearBarrier(x - mapCx, z - mapCz)) return true;
             for (int[] b : boxes) {
                 if (b == own) continue;
                 if (x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]) return true;

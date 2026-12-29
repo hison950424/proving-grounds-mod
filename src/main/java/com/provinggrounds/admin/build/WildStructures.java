@@ -119,6 +119,10 @@ public final class WildStructures {
                 k(SmallKind.TEAHOUSE, SmallKind.CABIN, SmallKind.KIOSK, SmallKind.SHED),
                 k(SmallKind.MINKA, SmallKind.SHRINE_HALL, SmallKind.STABLE, SmallKind.MARKET, SmallKind.GREENHOUSE),
                 k(SmallKind.INN, SmallKind.ROWHOUSE, SmallKind.SCHOOL));
+            case GOLDEN_HILLS -> new SmallPalette(
+                k(SmallKind.TEAHOUSE, SmallKind.CABIN, SmallKind.SHED, SmallKind.KIOSK),
+                k(SmallKind.MINKA, SmallKind.SHRINE_HALL, SmallKind.STABLE, SmallKind.MARKET, SmallKind.BARN),
+                k(SmallKind.INN, SmallKind.ROWHOUSE));
             case MEDIEVAL_VALLEY -> new SmallPalette(
                 k(SmallKind.CABIN, SmallKind.SHED, SmallKind.TENT, SmallKind.KIOSK),
                 k(SmallKind.COTTAGE, SmallKind.BARN, SmallKind.WATCHTOWER, SmallKind.STABLE, SmallKind.MARKET),
@@ -160,6 +164,7 @@ public final class WildStructures {
             case DESERT_SAND, RED_CANYON -> new MicroKind[] { MicroKind.WELL, MicroKind.STONE_CIRCLE, MicroKind.AQUEDUCT, MicroKind.PLANE_WRECK };
             case ARCTIC_SNOW -> new MicroKind[] { MicroKind.RADIO_MAST, MicroKind.PLANE_WRECK, MicroKind.LUMBER_CAMP, MicroKind.SUPPLY_DROP };
             case SAKURA_HIGHLAND -> new MicroKind[] { MicroKind.STONE_CIRCLE, MicroKind.WELL, MicroKind.FARM_FIELD, MicroKind.LUMBER_CAMP };
+            case GOLDEN_HILLS -> new MicroKind[] { MicroKind.WELL, MicroKind.FARM_FIELD, MicroKind.LUMBER_CAMP, MicroKind.STONE_CIRCLE };
             case MEDIEVAL_VALLEY -> new MicroKind[] { MicroKind.AQUEDUCT, MicroKind.BURNT_HOUSE, MicroKind.FARM_FIELD, MicroKind.WELL };
             case INDUSTRIAL_YARD -> new MicroKind[] { MicroKind.SCRAPYARD, MicroKind.CONTAINER_YARD, MicroKind.RADIO_MAST, MicroKind.ARTILLERY };
             case HARBOR_COAST -> new MicroKind[] { MicroKind.BOAT_WRECK, MicroKind.CONTAINER_YARD, MicroKind.SCRAPYARD, MicroKind.BOAT_WRECK };

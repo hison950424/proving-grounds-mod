@@ -488,7 +488,7 @@ public class PGCommand {
     private static int mapGenerateRegenOne(CommandSourceStack src, int mapId, String token) {
         var preset = com.provinggrounds.data.BRMapPresets.byKeyOrSize(token);
         if (preset == null) {
-            fail(src, "找不到地圖預設「" + token + "」。可用：harbor(300)、desert(400)、arctic(500)、imperial(600)、continent(700)、neon(200)、wasteland(400)");
+            fail(src, "找不到地圖預設「" + token + "」。可用：harbor(300)、desert(400)、arctic(500)、imperial(600)、continent(700)、neon(200)、wasteland(400)、yamabuki");
             return 0;
         }
         String err = com.provinggrounds.data.BRMapGenerator.startRegenOne(src.getServer(), mapId, preset, src);
@@ -499,7 +499,7 @@ public class PGCommand {
     private static int mapGenerateOne(CommandSourceStack src, String token) {
         var preset = com.provinggrounds.data.BRMapPresets.byKeyOrSize(token);
         if (preset == null) {
-            fail(src, "找不到地圖預設「" + token + "」。可用：harbor(300)、desert(400)、arctic(500)、imperial(600)、continent(700)、neon(200)、wasteland(400)");
+            fail(src, "找不到地圖預設「" + token + "」。可用：harbor(300)、desert(400)、arctic(500)、imperial(600)、continent(700)、neon(200)、wasteland(400)、yamabuki");
             return 0;
         }
         String err = com.provinggrounds.data.BRMapGenerator.startSingle(src.getServer(), preset, src);

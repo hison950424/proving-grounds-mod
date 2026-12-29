@@ -25,6 +25,9 @@ record WildPalette(Block base, Block floor, Block wall, Block trim, Block deck, 
             case SAKURA_HIGHLAND -> new WildPalette(Blocks.STONE_BRICKS, Blocks.SPRUCE_PLANKS, Blocks.WHITE_TERRACOTTA, Blocks.STRIPPED_DARK_OAK_WOOD,
                 Blocks.DARK_OAK_PLANKS, Blocks.DARK_OAK_STAIRS, Blocks.DARK_OAK_PLANKS, Blocks.SPRUCE_SLAB,
                 Blocks.WHITE_STAINED_GLASS_PANE, Blocks.SHROOMLIGHT, Blocks.STONE_BRICK_WALL, Blocks.MOSS_BLOCK, Blocks.PINK_WOOL);
+            case GOLDEN_HILLS -> new WildPalette(Blocks.STONE_BRICKS, Blocks.SPRUCE_PLANKS, Blocks.WHITE_TERRACOTTA, Blocks.STRIPPED_DARK_OAK_WOOD,
+                Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_STAIRS, Blocks.DARK_OAK_PLANKS, Blocks.DARK_OAK_SLAB,
+                Blocks.WHITE_STAINED_GLASS_PANE, Blocks.SHROOMLIGHT, Blocks.STONE_BRICK_WALL, Blocks.COARSE_DIRT, Blocks.YELLOW_WOOL);
             case MEDIEVAL_VALLEY -> new WildPalette(Blocks.COBBLESTONE, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STRIPPED_SPRUCE_WOOD,
                 Blocks.SPRUCE_PLANKS, Blocks.SPRUCE_STAIRS, Blocks.COBBLESTONE, Blocks.STONE_BRICK_SLAB,
                 Blocks.GLASS_PANE, Blocks.SHROOMLIGHT, Blocks.COBBLESTONE_WALL, Blocks.COARSE_DIRT, Blocks.RED_WOOL);

@@ -15,7 +15,7 @@ import java.util.Locale;
 public final class BRMapPresets {
 
     /** 新主題只能加在最後面（存檔不依賴順序，但測試與選單依序列出）。 */
-    public enum Theme { HARBOR, DESERT, ARCTIC, IMPERIAL, CONTINENT, NEON, WASTELAND }
+    public enum Theme { HARBOR, DESERT, ARCTIC, IMPERIAL, CONTINENT, NEON, WASTELAND, GORGE }
 
     /** 順序會存進佈局紀錄（ordinal），新地區只能加在最後面。 */
     public enum RegionBiome {
@@ -34,7 +34,9 @@ public final class BRMapPresets {
         /** 焦土廢城：焦黑荒原（灰燼、焦土、龜裂地）。 */
         ASH_WASTE,
         /** 焦土廢城：倒塌的廢墟城區（碎磚、鋼筋混凝土）。 */
-        SCORCHED_RUINS
+        SCORCHED_RUINS,
+        /** 山吹城：金秋山城（草地、銀杏、山吹花）。 */
+        GOLDEN_HILLS
     }
 
     public record DistrictDef(
@@ -95,6 +97,7 @@ public final class BRMapPresets {
 
     /** 抽骨架、方位、微調，再把同風格的建築從小鎮搬到主城，讓大區域有大有小。 */
     private static Preset arrange(Preset def, long seed) {
+        if (def.theme == Theme.GORGE) return arrangeGorge(def, seed);
         Skeleton sk = def.skeletons.get((int) (hash01(1, 0, seed ^ 0x5CE1L) * def.skeletons.size()));
         int turn = (int) (hash01(2, 0, seed ^ 0x7012L) * 8);
         int n = def.districts.size();
@@ -134,6 +137,20 @@ public final class BRMapPresets {
         }
         return new Preset(def.key, def.displayName, def.radius, def.theme, seed, def.waterLevel, List.copyOf(placed),
             def.altarCount, def.skeletons, turn, sk.lakeX * def.radius, sk.lakeZ * def.radius);
+    }
+
+    /** 山吹城：城區綁在河谷、山道與城牆上，不搬建築也不套骨架，只跟著種子微調位置與方位。 */
+    private static Preset arrangeGorge(Preset def, long seed) {
+        int turn = (int) (hash01(2, 0, seed ^ 0x7012L) * 8);
+        int[][] spots = CastleGorge.districtSpots(seed, def.radius);
+        List<DistrictDef> placed = new ArrayList<>();
+        for (int i = 0; i < def.districts.size(); i++) {
+            DistrictDef d = def.districts.get(i);
+            placed.add(new DistrictDef(d.name(), (int) worldX(turn, spots[i][0], spots[i][1]), (int) worldZ(turn, spots[i][0], spots[i][1]),
+                0, d.biome(), d.buildingIds()));
+        }
+        return new Preset(def.key, def.displayName, def.radius, def.theme, seed, def.waterLevel, List.copyOf(placed),
+            def.altarCount, def.skeletons, turn, 9999, 9999);
     }
 
     private static double worldX(int turn, double x, double z) {
@@ -372,6 +389,35 @@ public final class BRMapPresets {
                 Skeleton.of(9, 9, -0.5, -0.4, 0.45, 0.4, 0.1, -0.1, -0.4, 0.25, 0.55, -0.35, 0.05, 0.62, -0.2, -0.65),
                 Skeleton.of(9, 9, 0.35, 0.5, -0.55, 0.0, 0.0, -0.45, 0.6, 0.0, -0.3, 0.55, 0.15, 0.05, -0.1, -0.15)
             ), 0, 9, 9
+        ),
+
+        // 8. 300 格：山吹城（機關城；7 區・19 棟建築・4 座祭壇；河谷、橋、山道、城門的位置在 CastleGorge，區的順序同 districtSpots）
+        new Preset(
+            "yamabuki", "山吹城", 300, Theme.GORGE, 600302L, 45,
+            List.of(
+                new DistrictDef("山頂主城", 0, 0, 0, RegionBiome.GOLDEN_HILLS, List.of(
+                    "jp_tenshukaku", "jp_castle_barracks", "jp_dojo_compound"
+                )),
+                new DistrictDef("武家屋敷", 0, 0, 0, RegionBiome.GOLDEN_HILLS, List.of(
+                    "cs_buke_yashiki", "cs_buke_yashiki"
+                )),
+                new DistrictDef("城下町", 0, 0, 0, RegionBiome.GOLDEN_HILLS, List.of(
+                    "jp_edo_street", "cs_machiya"
+                )),
+                new DistrictDef("河岸町", 0, 0, 0, RegionBiome.GOLDEN_HILLS, List.of(
+                    "cs_machiya", "cs_watermill", "cs_wharf_store", "cs_machiya"
+                )),
+                new DistrictDef("山吹村", 0, 0, 0, RegionBiome.GOLDEN_HILLS, List.of(
+                    "jp_grand_temple", "cs_machiya", "cs_buke_yashiki"
+                )),
+                new DistrictDef("東見臺", 0, 0, 0, RegionBiome.GOLDEN_HILLS, List.of(
+                    "jp_shrine_complex", "cs_machiya", "cs_wharf_store"
+                )),
+                new DistrictDef("高地湯宿", 0, 0, 0, RegionBiome.GOLDEN_HILLS, List.of(
+                    "jp_onsen_ryokan", "cs_machiya"
+                ))
+            ),
+            4, List.of(), 0, 9, 9
         )
     );
 

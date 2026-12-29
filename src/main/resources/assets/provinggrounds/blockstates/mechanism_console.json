@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "state=open": {
+      "model": "provinggrounds:block/mechanism_console_open"
+    },
+    "state=closed": {
+      "model": "provinggrounds:block/mechanism_console_closed"
+    },
+    "state=cooldown": {
+      "model": "provinggrounds:block/mechanism_console_cooldown"
+    }
+  }
+}

@@ -173,6 +173,14 @@ public final class MapRender {
                     if (names) g.drawString(font, rung ? "已敲響" : "鐘樓", sx - font.width(rung ? "已敲響" : "鐘樓") / 2, sz + 6,
                         rung ? 0xFFB0B0B0 : 0xFFFFD060, true);
                 }
+                case MapMarkersPacket.GATE_OPEN, MapMarkersPacket.GATE_CLOSED -> {
+                    boolean open = m.kind() == MapMarkersPacket.GATE_OPEN;
+                    gateIcon(g, sx, sz, open);
+                    if (names) {
+                        String t = m.name() + (open ? "（開）" : "（關）");
+                        g.drawString(font, t, sx - font.width(t) / 2, sz + 6, open ? 0xFF80F080 : 0xFFFF7060, true);
+                    }
+                }
                 case MapMarkersPacket.AIRDROP_FALLING -> { if ((now / 300) % 2 == 0) airdropBox(g, sx, sz); }
                 case MapMarkersPacket.ENEMY -> {
                     float alpha = 1f - Math.min(1f, m.age() / 60f) * 0.7f;
@@ -359,6 +367,20 @@ public final class MapRender {
     }
 
     /** 鐘樓圖示（第 25 批）：金色小鐘；已敲響（損壞）改灰色並畫紅叉。 */
+    /** 山吹城機關：開＝綠色門框，關＝紅色門板。 */
+    private static void gateIcon(GuiGraphics g, int x, int z, boolean open) {
+        int c = open ? 0xFF50D050 : 0xFFE04838;
+        g.fill(x - 5, z - 5, x + 6, z + 5, 0xFF000000);
+        g.fill(x - 4, z - 4, x + 5, z - 2, c);
+        if (open) {
+            g.fill(x - 4, z - 2, x - 2, z + 4, c);
+            g.fill(x + 3, z - 2, x + 5, z + 4, c);
+        } else {
+            for (int i = -4; i <= 4; i += 2) g.fill(x + i, z - 2, x + i + 1, z + 4, c);
+            g.fill(x - 4, z, x + 5, z + 1, c);
+        }
+    }
+
     private static void bellIcon(GuiGraphics g, int x, int z, boolean rung) {
         int c = rung ? 0xFF8A8A8A : 0xFFFFC040;
         g.fill(x - 1, z - 5, x + 2, z - 4, 0xFF000000);   // 頂環

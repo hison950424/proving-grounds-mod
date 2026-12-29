@@ -14,7 +14,8 @@ public enum BuildingStyle {
     DESERT("desert", "沙漠戰區", "適合：荒漠、廢土與古遺跡地形", 0xFFF0C850),
     MARITIME("maritime", "海港極地", "適合：海岸港口、雪山與特殊巨構", 0xFF88C8FF),
     CYBER("cyber", "霓虹高樓", "適合：霓虹深城", 0xFFFF40C8),
-    WASTE("waste", "焦土廢墟", "適合：焦土廢城", 0xFFB08050);
+    WASTE("waste", "焦土廢墟", "適合：焦土廢城", 0xFFB08050),
+    CASTLE("castle", "機關城下町", "適合：山吹城", 0xFFF0B428);
 
     public final String id, displayName, mapHint;
     public final int color;

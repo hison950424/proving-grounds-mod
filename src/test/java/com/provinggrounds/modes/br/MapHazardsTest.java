@@ -15,7 +15,8 @@ class MapHazardsTest {
         assertEquals(MapHazards.Kind.QUICKSAND, MapHazards.kindOf("赤砂帝國"));
         assertEquals(MapHazards.Kind.BLIZZARD, MapHazards.kindOf("極光要塞"));
         assertEquals(MapHazards.Kind.BELL, MapHazards.kindOf("緋櫻古城"));
-        for (String other : new String[] { "經典", "經典地圖", "山吹城", "霓虹深城", "", null }) {
+        assertEquals(MapHazards.Kind.CASTLE, MapHazards.kindOf("山吹城"));
+        for (String other : new String[] { "經典", "經典地圖", "霓虹深城", "", null }) {
             assertEquals(MapHazards.Kind.NONE, MapHazards.kindOf(other), String.valueOf(other));
         }
     }

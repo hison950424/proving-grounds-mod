@@ -502,6 +502,7 @@ public class BattleRoyaleMode {
             double dx = pos.getX() + 0.5 - mcx, dz = pos.getZ() + 0.5 - mcz;
             return dx * dx + dz * dz <= mr * mr;
         }, (int) Math.floor(mcx - mr), (int) Math.floor(mcz - mr), (int) Math.ceil(mcx + mr), (int) Math.ceil(mcz + mr));
+        com.provinggrounds.modes.br.CastleMechanisms.begin(level, m); // 山吹城機關（要在方塊紀錄開始之後，結束與當機才會還原）
         airdrops = new AirdropManager(level);
         loot = new LootSpawner(level, m, LootSpawner.Mode.SPAWN);
         planPlane();
@@ -616,6 +617,7 @@ public class BattleRoyaleMode {
             default -> {}
         }
 
+        if (phase == Phase.PLANE || phase == Phase.ACTIVE) com.provinggrounds.modes.br.CastleMechanisms.tick(circle != null && circle.isShrinking());
         int syncEvery = (phase == Phase.ACTIVE && circle != null && circle.isShrinking()) ? 2 : 5;
         if (phase != Phase.IDLE && tickCount % syncEvery == 0) syncClients(server);
         if (phase != Phase.IDLE && tickCount % 20 == 3) syncBoard(server); // 戰績面板（計畫書 6 B1）
@@ -2622,6 +2624,7 @@ public class BattleRoyaleMode {
             savedDaylightCycle = null;
         }
         com.provinggrounds.core.MapDeathMarks.clear(); // 正常結束與強制停止都會走到這裡
+        com.provinggrounds.modes.br.CastleMechanisms.stop();
         com.provinggrounds.modes.br.MapHazards.stop(running); // 還原天氣設定並清掉地圖危害狀態
         phase = Phase.IDLE;
         participants.clear();
@@ -2923,6 +2926,9 @@ public class BattleRoyaleMode {
         }
     }
 
+    /** 對全場公告（地圖機制用）。 */
+    public void announce(Component msg) { broadcast(msg); }
+
     /** 每 5 tick 送地圖標記給每位玩家。 */
     private void syncMarkers(MinecraftServer server) {
         updateSpotting();
@@ -2943,6 +2949,11 @@ public class BattleRoyaleMode {
         for (com.provinggrounds.modes.br.MapBells.Point b : com.provinggrounds.modes.br.MapBells.mapPoints()) {
             drops.add(new MapMarkersPacket.Marker(b.rung() ? MapMarkersPacket.BELL_RUNG : MapMarkersPacket.BELL,
                 b.x() + 0.5f, b.z() + 0.5f, 0, 0xFFC040, "", 0));
+        }
+        // 山吹城機關（第 27 批）：全體標記，看得到目前開或關
+        for (com.provinggrounds.modes.br.CastleMechanisms.Point c : com.provinggrounds.modes.br.CastleMechanisms.mapPoints()) {
+            drops.add(new MapMarkersPacket.Marker(c.open() ? MapMarkersPacket.GATE_OPEN : MapMarkersPacket.GATE_CLOSED,
+                c.x() + 0.5f, c.z() + 0.5f, 0, 0x60D060, c.name(), 0));
         }
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             List<MapMarkersPacket.Marker> list = new ArrayList<>(drops);

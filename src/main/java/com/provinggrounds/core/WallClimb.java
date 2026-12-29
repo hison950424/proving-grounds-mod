@@ -1721,7 +1721,7 @@ public final class WallClimb {
         boolean jumping = SERVER_JUMP_FLIGHT.containsKey(p.getUUID());
         if ((!sliding && !jumping) || !canStartBase(p) || isFreeFallLocked(p) || !peekModeAllowed(p)) return null;
         ServerLevel level = p.serverLevel();
-        if (!level.isLoaded(wallPos)) return null;
+        if (!level.isLoaded(wallPos) || isLeaf(level.getBlockState(wallPos))) return null;
         VoxelShape shape = level.getBlockState(wallPos).getCollisionShape(level, wallPos);
         if (shape.isEmpty()) return null;
         AABB sb = shape.bounds().move(wallPos);
@@ -1733,9 +1733,10 @@ public final class WallClimb {
         return WallMovementMath.canAdoptClientHang(sliding, jumping, d.x, d.y, d.z, tolerance) ? hang : null;
     }
 
-    /** 原版樹葉與迷宮樹葉：人走得進去，不能當牆來攀爬或窺探。 */
+    /** 不能當牆來攀爬或窺探的方塊：原版樹葉（人走得進去）、迷宮樹葉、山吹城的光滑岩壁與城牆。 */
     private static boolean isLeaf(BlockState st) {
-        return st.is(net.minecraft.tags.BlockTags.LEAVES) || st.getBlock() instanceof com.provinggrounds.block.MazeLeavesBlock;
+        return st.is(net.minecraft.tags.BlockTags.LEAVES) || st.getBlock() instanceof com.provinggrounds.block.MazeLeavesBlock
+            || com.provinggrounds.block.CastleBlocks.unclimbable(st);
     }
 
     private static boolean startPeekServer(ServerPlayer p, BlockPos wallPos, float yaw) {
@@ -2675,6 +2676,7 @@ public final class WallClimb {
         for (int dy = 1; dy >= -1; dy--) {
             for (BlockPos base : new BlockPos[] { wallPos, frontPos }) {
                 BlockPos bp = new BlockPos(base.getX(), chestY + dy, base.getZ());
+                if (com.provinggrounds.block.CastleBlocks.unclimbable(level.getBlockState(bp))) continue; // 不能從別的牆滑到光滑岩壁上
                 VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
                 if (sh.isEmpty()) continue;
                 AABB sb = sh.bounds();

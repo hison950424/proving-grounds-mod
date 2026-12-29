@@ -56,6 +56,10 @@ public final class WildCovers {
                 k(CoverKind.LANTERNS, CoverKind.BUSHES, CoverKind.ROCK, CoverKind.CART),
                 k(CoverKind.BIG_TREE, CoverKind.BOULDERS, CoverKind.LOW_WALL, CoverKind.FALLEN_LOG),
                 k(CoverKind.GROVE, CoverKind.HEDGE) };
+            case GOLDEN_HILLS -> new CoverKind[][] {
+                k(CoverKind.LANTERNS, CoverKind.BUSHES, CoverKind.ROCK, CoverKind.CART, CoverKind.HAY),
+                k(CoverKind.BIG_TREE, CoverKind.BOULDERS, CoverKind.LOW_WALL, CoverKind.FALLEN_LOG, CoverKind.CRATES),
+                k(CoverKind.GROVE, CoverKind.HEDGE, CoverKind.ROCK_ARCH) };
             case MEDIEVAL_VALLEY -> new CoverKind[][] {
                 k(CoverKind.HAY, CoverKind.CART, CoverKind.BUSHES, CoverKind.ROCK),
                 k(CoverKind.BROKEN_CORNER, CoverKind.LOW_WALL, CoverKind.BIG_TREE, CoverKind.FALLEN_LOG),
@@ -130,13 +134,14 @@ public final class WildCovers {
         BlockState leaves = leaf(switch (biome) {
             case ARCTIC_SNOW -> Blocks.SPRUCE_LEAVES;
             case SAKURA_HIGHLAND -> Blocks.CHERRY_LEAVES;
+            case GOLDEN_HILLS -> com.provinggrounds.block.CastleBlocks.ginkgoLeaves();
             default -> Blocks.OAK_LEAVES;
         });
         Block rock = switch (biome) {
             case DESERT_SAND -> Blocks.SANDSTONE;
             case RED_CANYON -> Blocks.RED_SANDSTONE;
             case ARCTIC_SNOW -> Blocks.PACKED_ICE;
-            case MEDIEVAL_VALLEY, SAKURA_HIGHLAND -> Blocks.MOSSY_COBBLESTONE;
+            case MEDIEVAL_VALLEY, SAKURA_HIGHLAND, GOLDEN_HILLS -> Blocks.MOSSY_COBBLESTONE;
             case NEON_CITY, NEON_SLUM -> Blocks.BLACKSTONE;
             case ASH_WASTE, SCORCHED_RUINS -> Blocks.COBBLED_DEEPSLATE;
             default -> Blocks.ANDESITE;
@@ -145,7 +150,7 @@ public final class WildCovers {
             case DESERT_SAND -> Blocks.SANDSTONE_SLAB;
             case RED_CANYON -> Blocks.RED_SANDSTONE_SLAB;
             case ARCTIC_SNOW -> Blocks.SMOOTH_QUARTZ_SLAB;
-            case MEDIEVAL_VALLEY, SAKURA_HIGHLAND -> Blocks.MOSSY_COBBLESTONE_SLAB;
+            case MEDIEVAL_VALLEY, SAKURA_HIGHLAND, GOLDEN_HILLS -> Blocks.MOSSY_COBBLESTONE_SLAB;
             case NEON_CITY, NEON_SLUM -> Blocks.BLACKSTONE_SLAB;
             case ASH_WASTE, SCORCHED_RUINS -> Blocks.COBBLED_DEEPSLATE_SLAB;
             default -> Blocks.ANDESITE_SLAB;

@@ -34,6 +34,7 @@ import java.util.UUID;
  *   赤砂帝國＝流沙（站在 {@link BRQuicksand#block()} 上緩速）；
  *   極光要塞＝暴風雪（排程；頭上沒遮蔽的人每秒凍傷（可選減速），沿用酸雨的天氣與避雨判定）；
  *   緋櫻古城＝鐘樓（開局蓋幾座鐘樓，敲鐘讓周圍敵人對敲鐘者整隊發光，細節在 {@link MapBells}）。
+ *   山吹城＝機關城（橋、山道、城門可開關，細節在 {@link CastleMechanisms}；只有新版生成地形才有）。
  *   經典等其他地圖沒有機制；非大逃殺模式完全不呼叫這裡。
  * 傷害一律用原版圈外傷害（OUTSIDE_BORDER）：護盾引擎不接管、不震動畫面、不打斷祭壇讀條，與毒圈同一套規則。
  * 辨識地圖靠名稱（與預設地圖的顯示名稱一致）；數值全在設定 [battle_royale.map_hazards]。
@@ -44,7 +45,7 @@ public final class MapHazards {
 
     private MapHazards() {}
 
-    public enum Kind { NONE, TOXIC_WATER, ACID_RAIN, QUICKSAND, BLIZZARD, BELL }
+    public enum Kind { NONE, TOXIC_WATER, ACID_RAIN, QUICKSAND, BLIZZARD, BELL, CASTLE }
 
     private static volatile Kind active = Kind.NONE;
     private static volatile boolean raining;
@@ -66,6 +67,7 @@ public final class MapHazards {
             case "赤砂帝國" -> Kind.QUICKSAND;
             case "極光要塞" -> Kind.BLIZZARD;
             case "緋櫻古城" -> Kind.BELL;
+            case "山吹城" -> Kind.CASTLE;
             default -> Kind.NONE;
         };
     }

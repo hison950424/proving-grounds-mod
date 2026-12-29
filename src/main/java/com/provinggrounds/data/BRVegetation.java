@@ -20,7 +20,7 @@ final class BRVegetation {
 
     /** 植物種類。 */
     enum Kind { OAK, BIRCH, SPRUCE, DARK_OAK, CHERRY, ACACIA, SNAG, CACTUS, BUSH, DEAD_BUSH, GRASS, FERN, FLOWER, CANE,
-        FIELD, CAMP, RUIN, BOULDER, FALLEN_LOG, CHARRED }
+        FIELD, CAMP, RUIN, BOULDER, FALLEN_LOG, CHARRED, GINKGO }
 
     /** 放在方塊上的材質（對照在 BRMapGenerator）。 */
     enum Mat {
@@ -32,7 +32,8 @@ final class BRVegetation {
         COBBLESTONE, STONE, ANDESITE, MOSSY_COBBLESTONE, SANDSTONE, CUT_SANDSTONE, RED_SANDSTONE, TERRACOTTA,
         STONE_BRICKS, MOSSY_STONE_BRICKS, CRACKED_STONE_BRICKS,
         OAK_LOG_X, OAK_LOG_Z, SPRUCE_LOG_X, SPRUCE_LOG_Z, BIRCH_LOG_X, BIRCH_LOG_Z, ACACIA_LOG_X, ACACIA_LOG_Z,
-        WOOL_RED, WOOL_GREEN, WOOL_GRAY, WOOL_BROWN
+        WOOL_RED, WOOL_GREEN, WOOL_GRAY, WOOL_BROWN,
+        GINKGO_LEAF, YAMABUKI
     }
 
     /** 一株植物：x、z 是樹幹／植株位置，y 是地面高度（方塊從 y+1 開始），h 是高度，var 是外觀變化。 */
@@ -57,6 +58,8 @@ final class BRVegetation {
 
     /** 樹冠最大半徑，找影響某範圍的樹時要多看這麼遠。 */
     static final int CANOPY = 3;
+    /** FLOWER 的 h 用這個值代表山吹花。 */
+    private static final int YAMABUKI_FLOWER = 100;
     private static final int TREE_CELL = 5;
     private static final int SITE_CELL = 26;
     /** 小場景最大半徑，找影響某範圍的場景時要多看這麼遠。 */
@@ -164,6 +167,9 @@ final class BRVegetation {
         Preset p = plan.preset;
         if (Math.hypot(x - plan.centerX, z - plan.centerZ) > p.radius() - 6) return Surf.NONE;
         if (p.theme() == Theme.NEON) return Surf.NONE;
+        // 山吹城：岩壁、河谷、山道與城牆旁不種（樹不能變成翻牆的踏腳石），城內也不種
+        if (p.theme() == Theme.GORGE && (CastleGorge.barrierDist(p, x - plan.centerX, z - plan.centerZ) < 7.0
+            || CastleGorge.region(p, x - plan.centerX, z - plan.centerZ) == CastleGorge.CASTLE)) return Surf.NONE;
         if (p.theme() == Theme.WASTELAND && BRWasteland.puddle(p, x - plan.centerX, z - plan.centerZ)) return Surf.NONE;
         if (p.theme() == Theme.DESERT && BRQuicksand.patch(p, x - plan.centerX, z - plan.centerZ)) return Surf.NONE; // 流沙上不長東西
         int sy = reg.sy(x, z);
@@ -209,6 +215,7 @@ final class BRVegetation {
             case CONTINENT -> 0.41;
             case NEON -> 99.0; // 霓虹深城：沒有林地
             case WASTELAND -> 0.62;
+            case GORGE -> 0.42;
         };
     }
 
@@ -256,10 +263,11 @@ final class BRVegetation {
             case ARCTIC -> Kind.SPRUCE;
             case NEON -> Kind.SNAG;
             case WASTELAND -> Kind.CHARRED; // 焦黑枯木
+            case GORGE -> mix < 0.72 ? Kind.GINKGO : mix < 0.88 ? Kind.SPRUCE : Kind.OAK; // 金黃銀杏為主
         };
         int h = switch (kind) {
             case SPRUCE -> 6 + (int) (r * 4);
-            case BIRCH -> 5 + (int) (r * 3);
+            case BIRCH, GINKGO -> 5 + (int) (r * 3);
             case SNAG, CHARRED -> 2 + (int) (r * 3);
             case ACACIA -> 4 + (int) (r * 2);
             case DARK_OAK, CHERRY -> 4 + (int) (r * 2);
@@ -318,7 +326,9 @@ final class BRVegetation {
         double thr = threshold(p.theme());
         if (Math.abs(f - thr) < 0.05 && u < 0.05 && !isTrunk(reg, x, z)) return plant(x, z, sy, Kind.BUSH, 2, v);
         double flowerField = n(p, x, z, 16, 0x62FL);
-        if (flowerField > 0.68 && v < 0.35) return plant(x, z, sy, Kind.FLOWER, (int) (n(p, x, z, 45, 0x630L) * 7), v);
+        if (p.theme() == Theme.GORGE) {
+            if (flowerField > 0.52 && v < 0.6) return plant(x, z, sy, Kind.FLOWER, YAMABUKI_FLOWER, v);
+        } else if (flowerField > 0.68 && v < 0.35) return plant(x, z, sy, Kind.FLOWER, (int) (n(p, x, z, 45, 0x630L) * 7), v);
         double grassField = n(p, x, z, 28, 0x631L);
         if (u < 0.05 + 0.20 * grassField) {
             if (isTrunk(reg, x, z)) return null;
@@ -355,6 +365,7 @@ final class BRVegetation {
         switch (pl.kind()) {
             case OAK -> roundTree(out, pl, Mat.OAK_LOG, Mat.OAK_LEAF);
             case BIRCH -> roundTree(out, pl, Mat.BIRCH_LOG, Mat.BIRCH_LEAF);
+            case GINKGO -> roundTree(out, pl, Mat.OAK_LOG, Mat.GINKGO_LEAF);
             case SPRUCE -> {
                 for (int y = 1; y <= h; y++) out.add(new Cell(x, g + y, z, Mat.SPRUCE_LOG));
                 int[] radii = { 0, 1, 2, 1, 2, 3, 2, 3, 3 };
@@ -407,7 +418,7 @@ final class BRVegetation {
             case FERN -> out.add(new Cell(x, g + 1, z, Mat.FERN));
             case FLOWER -> {
                 Mat[] flowers = { Mat.POPPY, Mat.DANDELION, Mat.CORNFLOWER, Mat.AZURE_BLUET, Mat.OXEYE_DAISY, Mat.ALLIUM, Mat.PINK_TULIP };
-                out.add(new Cell(x, g + 1, z, flowers[Math.floorMod(pl.h(), flowers.length)]));
+                out.add(new Cell(x, g + 1, z, pl.h() == YAMABUKI_FLOWER ? Mat.YAMABUKI : flowers[Math.floorMod(pl.h(), flowers.length)]));
             }
         }
         return out;
