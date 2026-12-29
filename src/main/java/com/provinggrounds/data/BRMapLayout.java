@@ -27,7 +27,7 @@ import java.util.List;
 public final class BRMapLayout {
 
     /** 佈局規則版本：改了地形、道路或擺放規則就要 +1，舊快照會失效並要求先完整重製。 */
-    public static final int LAYOUT_VERSION = 4;
+    public static final int LAYOUT_VERSION = 5;
 
     /** 分區平均用：4 個方位 × 內外 2 圈。 */
     private static final int SECTORS = 8;
@@ -129,6 +129,7 @@ public final class BRMapLayout {
         public final List<BlockPos> altars;
         public final List<MicroPoi> microPois;
         public final List<CoverSpot> covers;
+        private final BRHydrology hydro;
 
         Plan(Preset preset, int centerX, int centerZ, List<PlacedBuilding> buildings,
              List<SmallBuilding> smallBuildings, List<DistrictBox> districts, List<CompoundBox> compounds,
@@ -144,10 +145,65 @@ public final class BRMapLayout {
             this.altars = List.copyOf(altars);
             this.microPois = List.copyOf(microPois);
             this.covers = List.copyOf(covers);
+            this.hydro = BRHydrology.of(preset);
         }
 
-        /** 計算指定世界座標的自然高程（平滑揉合大城區、小房區、微據點、祭壇廣場、河道與邊界）。 */
+        /** 沒有水的值。 */
+        public static final int NO_WATER = BRHydrology.NONE;
+
+        /**
+         * 計算指定世界座標的地面高度（最上面一格方塊的 y）：自然高程揉合大城區、小房區、微據點、祭壇廣場，
+         * 再補上「擋水」：河湖塘的水不能旁邊有比水面低的陸地（不然水會漏出去），所以水邊低處墊到與水面齊平，
+         * 水面落差處留一排淺灘擋住上游水。
+         */
         public int surfaceY(int wx, int wz) {
+            int raw = rawY(wx, wz);
+            double rx = wx - (double) centerX, rz = wz - (double) centerZ;
+            if (!hydro.nearWater(rx, rz)) return raw;
+            int lift = raw;
+            int[] dx = { 1, -1, 0, 0 };
+            int[] dz = { 0, 0, 1, -1 };
+            int level = preset.waterLevel();
+            int top = Math.max(level, hydro.waterTop(rx, rz));
+            for (int k = 0; k < 4; k++) {
+                int nx = wx + dx[k], nz = wz + dz[k];
+                double nrx = nx - (double) centerX, nrz = nz - (double) centerZ;
+                int nt = Math.max(level, hydro.waterTop(nrx, nrz));
+                if (nt <= level) continue;
+                int ny = rawY(nx, nz);
+                if (ny >= nt) continue; // 鄰格不是水
+                boolean ok = raw < top && top >= nt || raw >= nt;
+                if (!ok) lift = Math.max(lift, nt);
+            }
+            return Math.min(110, lift);
+        }
+
+        /** 這一欄的水面高度（水面最上層水方塊的 y），沒有水就是 {@link #NO_WATER}。 */
+        public int waterTop(int wx, int wz) {
+            int g = surfaceY(wx, wz);
+            double rx = wx - (double) centerX, rz = wz - (double) centerZ;
+            int top = Math.max(preset.waterLevel(), hydro.waterTop(rx, rz));
+            return g < top ? top : NO_WATER;
+        }
+
+        /** 河、湖、塘（不含海）：這一欄有水且水面高於海平面，或水面剛好在海平面但屬河湖。 */
+        public boolean inlandWater(int wx, int wz) {
+            int t = waterTop(wx, wz);
+            return t != NO_WATER && hydro.waterTop(wx - (double) centerX, wz - (double) centerZ) != BRHydrology.NONE;
+        }
+
+        /** 中心與四個方向 r 格外有任何一處是水邊。 */
+        public boolean wetNear(int wx, int wz, int r) {
+            return wetAt(wx, wz) || wetAt(wx + r, wz) || wetAt(wx - r, wz) || wetAt(wx, wz + r) || wetAt(wx, wz - r);
+        }
+
+        /** 不能蓋東西的水邊：有水，或地面不比海平面高。 */
+        public boolean wetAt(int wx, int wz) {
+            return surfaceY(wx, wz) <= preset.waterLevel() || waterTop(wx, wz) != NO_WATER;
+        }
+
+        /** 未擋水前的高程（平滑揉合大城區、小房區、微據點、祭壇廣場、河道與邊界）。 */
+        int rawY(int wx, int wz) {
             double relX = wx - (double) centerX;
             double relZ = wz - (double) centerZ;
             double base = evalNaturalHeight(preset, relX, relZ);
@@ -275,7 +331,40 @@ public final class BRMapLayout {
 
     private BRMapLayout() {}
 
+    /** 自然高程（含河谷、湖盆、小水塘雕刻）；其他程式一律問這個，不要直接用 {@link #baseHeight}。 */
     static double evalNaturalHeight(Preset preset, double relX, double relZ) {
+        double base = baseHeight(preset, relX, relZ, true);
+        return BRHydrology.of(preset).carve(relX, relZ, base);
+    }
+
+    /** 這個位置的河湖塘水面高度（水面最上層水方塊的 y）；沒有就是 {@link BRHydrology#NONE}。海平面不算在內。 */
+    static int hydroWaterTop(Preset preset, double relX, double relZ) {
+        return BRHydrology.of(preset).waterTop(relX, relZ);
+    }
+
+    /**
+     * 規劃階段（還沒有城區平台）判斷「這裡是水或太靠近水」：海（高度不超過水面加 margin）或河湖塘（地面不超過水面加 margin）。
+     */
+    static boolean wetNatural(Preset preset, double relX, double relZ, double margin) {
+        double h = evalNaturalHeight(preset, relX, relZ);
+        if (h <= preset.waterLevel() + margin) return true;
+        int top = hydroWaterTop(preset, relX, relZ);
+        return top != BRHydrology.NONE && h <= top + margin;
+    }
+
+    private static double smoothstep01(double t) {
+        t = Math.max(0.0, Math.min(1.0, t));
+        return t * t * (3.0 - 2.0 * t);
+    }
+
+    private static double nearestDistrictDist(Preset preset, double relX, double relZ) {
+        double best = Double.MAX_VALUE;
+        for (DistrictDef d : preset.districts()) best = Math.min(best, Math.hypot(d.relX() - relX, d.relZ() - relZ));
+        return best;
+    }
+
+    /** 不含水系雕刻的自然高程。rim＝是否含地圖邊緣的升降（水系計算時不含，河才能流出地圖）。 */
+    static double baseHeight(Preset preset, double relX, double relZ, boolean rim) {
         long s = preset.seed();
         double n1 = BRMapPresets.noise2D(relX * 0.0085, relZ * 0.0085, s) - 0.5;
         double n2 = BRMapPresets.noise2D(relX * 0.024 + 50.0, relZ * 0.024 - 30.0, s ^ 0x777L) - 0.5;
@@ -326,6 +415,32 @@ public final class BRMapLayout {
             if (cz > coast) hill -= Math.min(1.0, (cz - coast) / 170.0) * 10.0;
         }
 
+        // 山脊與岩壁（第 16 批）：稜線雜訊分兩段陡升，遠離城區才長；各主題高度不同
+        double dDist = nearestDistrictDist(preset, relX, relZ);
+        double ridgeAmp = switch (th) {
+            case ARCTIC -> 19.0;
+            case IMPERIAL -> 17.0;
+            case CONTINENT -> 15.0;
+            case DESERT -> 11.0;
+            case HARBOR -> 8.0;
+        };
+        // 座標先用低頻雜訊扭曲，稜線才不會是方方正正的等高線
+        double wpx = relX + (BRMapPresets.noise2D(relX * 0.007 + 11.0, relZ * 0.007 + 5.0, s ^ 0x5A5L) - 0.5) * 90.0;
+        double wpz = relZ + (BRMapPresets.noise2D(relX * 0.007 - 23.0, relZ * 0.007 + 31.0, s ^ 0x5A6L) - 0.5) * 90.0;
+        double mask = smoothstep01((BRMapPresets.noise2D(wpx * 0.0042 + 7.0, wpz * 0.0042 - 3.0, s ^ 0x3A11L) - 0.5) / 0.2);
+        if (mask > 0.0) {
+            double rn = BRMapPresets.noise2D(wpx * 0.012 + 90.0, wpz * 0.012 + 20.0, s ^ 0x44BL);
+            double ridge = 1.0 - Math.abs(2.0 * rn - 1.0);
+            double v = 0.55 * smoothstep01((ridge - 0.30) / 0.14) + 0.45 * smoothstep01((ridge - 0.62) / 0.14);
+            double away = smoothstep01((dDist - 60.0) / 55.0);
+            hill += ridgeAmp * mask * v * away;
+        }
+        // 城區所在的緩丘：聚落蓋在近水平的高地上，水系自然繞開
+        for (DistrictDef d : preset.districts()) {
+            double dist = Math.hypot(d.relX() - relX, d.relZ() - relZ);
+            if (dist < 110.0) hill += 5.0 * smoothstep01(1.0 - dist / 110.0);
+        }
+
         // 湖泊（綠洲旁的水塘、冰湖）
         double lakeR = th == Theme.ARCTIC ? 66.0 : 42.0;
         double dl = Math.hypot(cx - preset.lakeX(), cz - preset.lakeZ());
@@ -335,7 +450,7 @@ public final class BRMapLayout {
             hill += (preset.waterLevel() - 5.0 - hill) * w * w * (3.0 - 2.0 * w);
         }
 
-        if (r > edgeR) {
+        if (rim && r > edgeR) {
             double k = Math.min(1.0, (r - edgeR) / 24.0);
             if (th == Theme.HARBOR || th == Theme.CONTINENT) hill -= k * 14.0;
             else hill += k * 14.0;
@@ -663,7 +778,7 @@ public final class BRMapLayout {
 
                 // 避開水域（例如港口與護城河），只把房區蓋在陸地上
                 double nh = evalNaturalHeight(preset, relX, relZ);
-                if (nh <= preset.waterLevel() + 1.5) continue;
+                if (wetNatural(preset, relX, relZ, 1.5)) continue;
 
                 // 避開各大城區腹地
                 boolean blocked = false;
@@ -721,7 +836,7 @@ public final class BRMapLayout {
                 }
                 for (int i = 1; i < 12; i++) { // 小路不穿過湖面與河面
                     double px = cx + (nearRoadX - cx) * i / 12.0 - mapCx, pz = cz + (nearRoadZ - cz) * i / 12.0 - mapCz;
-                    pathClear &= evalNaturalHeight(preset, px, pz) > preset.waterLevel() + 0.5;
+                    pathClear &= !wetNatural(preset, px, pz, 0.5);
                 }
                 if (minRoadDist <= 165.0 && pathClear) {
                     roads.add(new RoadSeg(cx, cz, nearRoadX, nearRoadZ, 1, true));
@@ -752,11 +867,16 @@ public final class BRMapLayout {
         for (BlockPos a : altars) if (boxDist(c, a.getX(), a.getZ()) < 18.0) return false;
         for (MicroPoi m : micros) if (boxDist(c, m.x(), m.z()) < Math.max(m.halfX(), m.halfZ()) + 15.0) return false;
         // 四角與四邊中點都要是陸地，而且跟院落的高低差不能太大（否則接坡會變成斷崖）
+        for (int x = c.minX() - 4; x <= c.maxX() + 4; x += 3) { // 河很窄，只看 9 個點會漏掉：整塊每 3 格看一次
+            for (int z = c.minZ() - 4; z <= c.maxZ() + 4; z += 3) {
+                if (wetNatural(preset, x - mapCx, z - mapCz, 1.5)) return false;
+            }
+        }
         int[] xs = { c.minX(), (c.minX() + c.maxX()) / 2, c.maxX() }, zs = { c.minZ(), (c.minZ() + c.maxZ()) / 2, c.maxZ() };
         for (int x : xs) {
             for (int z : zs) {
                 double h = evalNaturalHeight(preset, x - mapCx, z - mapCz);
-                if (h <= preset.waterLevel() + 0.5 || Math.abs(h - c.y()) > 6.0) return false;
+                if (wetNatural(preset, x - mapCx, z - mapCz, 0.5) || Math.abs(h - c.y()) > 6.0) return false;
             }
         }
         return true;
@@ -972,6 +1092,11 @@ public final class BRMapLayout {
         return false;
     }
 
+    /** 主幹道（只看預設，不看地形）；水系規劃時用來避開與道路平行的河段。 */
+    static List<RoadSeg> mainRoads(Preset preset, int cx, int cz) {
+        return buildMainRoads(preset, cx, cz);
+    }
+
     /** 道路：先用最短的路把所有城區連起來，再補幾條短的替代路線；路面帶彎，不再是放射加環狀。 */
     private static List<RoadSeg> buildMainRoads(Preset preset, int cx, int cz) {
         List<RoadSeg> segs = new ArrayList<>();
@@ -1050,7 +1175,7 @@ public final class BRMapLayout {
         double landR = preset.radius() * 0.95;
         for (int gx = -(int) landR; gx <= landR; gx += step) {
             for (int gz = -(int) landR; gz <= landR; gz += step) {
-                if (Math.hypot(gx, gz) <= landR && terrain.surfaceY(mapCx + gx, mapCz + gz) > preset.waterLevel()) {
+                if (Math.hypot(gx, gz) <= landR && !terrain.wetAt(mapCx + gx, mapCz + gz)) {
                     land.add(new int[] { mapCx + gx, mapCz + gz });
                 }
             }
@@ -1115,7 +1240,7 @@ public final class BRMapLayout {
 
     /** 祭壇廣場要離開水面、道路、建築與聚落；已經有微據點時（只搬祭壇）也不能動到它的地面。 */
     private static boolean altarFits(Preset preset, int x, int z, Plan terrain) {
-        if (terrain.surfaceY(x, z) <= preset.waterLevel() + 1 || terrain.roadDistance(x, z) < 8.0) return false;
+        if (terrain.surfaceY(x, z) <= preset.waterLevel() + 1 || terrain.wetNear(x, z, 14) || terrain.roadDistance(x, z) < 8.0) return false;
         if (pointHitsAnyBuilding(x, z, 9, terrain.buildings, terrain.smallBuildings)) return false;
         for (DistrictBox d : terrain.districts) {
             if (x >= d.minX() - 6 && x <= d.maxX() + 6 && z >= d.minZ() - 6 && z <= d.maxZ() + 6) return false;
@@ -1203,7 +1328,7 @@ public final class BRMapLayout {
                 if (pass == 0 && roadside && chance > 0.65) continue;
 
                 int sy = terrain.surfaceY(wx, wz);
-                if (sy <= preset.waterLevel() + 1) continue;
+                if (sy <= preset.waterLevel() + 1 || terrain.wetNear(wx, wz, 8)) continue;
                 if (rd < 4.5) continue;
                 if (pointHitsAnyBuilding(wx, wz, 7, majors, smalls)) continue;
 
@@ -1264,7 +1389,7 @@ public final class BRMapLayout {
         for (int dx = -hx; dx <= hx; dx += Math.max(1, hx)) {
             for (int dz = -hz; dz <= hz; dz += Math.max(1, hz)) {
                 int y = terrain.surfaceY(m.x() + dx, m.z() + dz);
-                if (y <= preset.waterLevel() || Math.abs(y - m.y()) > 4) return false;
+                if (y <= preset.waterLevel() || terrain.wetAt(m.x() + dx, m.z() + dz) || Math.abs(y - m.y()) > 4) return false;
                 if (terrain.roadDistance(m.x() + dx, m.z() + dz) < 0.5) return false;
             }
         }
@@ -1294,7 +1419,7 @@ public final class BRMapLayout {
                 if (gate > keepProb) continue;
 
                 int sy = terrain.surfaceY(wx, wz);
-                if (sy <= preset.waterLevel()) continue;
+                if (sy <= preset.waterLevel() || terrain.wetNear(wx, wz, 3)) continue;
 
                 RegionBiome biome = terrain.biomeAtWorld(wx, wz);
                 // 林地帶以大型樹叢為主，空曠帶以中小型為主；放不下就換小一級
@@ -1325,7 +1450,7 @@ public final class BRMapLayout {
                 for (int t = 0; t < 4; t++) {
                     int wx = mapCx + gx + (int) Math.round((BRMapPresets.hash01(gx + t, gz, seed ^ 0x505L) - 0.5) * 18.0);
                     int wz = mapCz + gz + (int) Math.round((BRMapPresets.hash01(gx, gz + t, seed ^ 0x506L) - 0.5) * 18.0);
-                    if (Math.hypot(wx - mapCx, wz - mapCz) > lim || terrain.surfaceY(wx, wz) <= preset.waterLevel()) continue;
+                    if (Math.hypot(wx - mapCx, wz - mapCz) > lim || terrain.wetNear(wx, wz, 3)) continue;
                     if (within != null && within.stream().noneMatch(a -> a.near(wx, wz, 0))) continue;
                     if (hasShelterNear(wx, wz, 21.0, list, majors, smalls, microPois)) break;
                     CoverSpot spot = coverOf(terrain.biomeAtWorld(wx, wz), 1, wx, wz, seed);

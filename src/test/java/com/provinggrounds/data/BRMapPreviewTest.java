@@ -1,0 +1,100 @@
+package com.provinggrounds.data;
+
+import com.provinggrounds.data.BRMapLayout.Plan;
+import com.provinggrounds.data.BRMapPresets.Preset;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.File;
+
+/**
+ * 檔案: BRMapPreviewTest.java
+ * 目的: 不進遊戲就把五張主題地圖的地形、水系、道路與建築畫成俯視圖（build/map-preview/*.png），
+ *       調整生成器時用肉眼檢查。只有設定環境變數 PG_MAP_PREVIEW=1 才會跑（平常 check 不跑，省時間）。
+ */
+class BRMapPreviewTest {
+
+    @Test
+    void renderPreviews() throws Exception {
+        Assumptions.assumeTrue(System.getenv("PG_MAP_PREVIEW") != null, "未設定 PG_MAP_PREVIEW，略過俯視圖");
+        File dir = new File("build/map-preview");
+        dir.mkdirs();
+        for (Preset preset : BRMapPresets.all()) {
+            long t0 = System.currentTimeMillis();
+            Plan plan = BRMapLayout.rollPlan(preset, preset.seed(), 5000, 5000);
+            long t1 = System.currentTimeMillis();
+            int r = preset.radius();
+            int scale = 2;
+            int size = (2 * r + 40) / scale;
+            BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+            int cx = plan.centerX, cz = plan.centerZ;
+            for (int py = 0; py < size; py++) {
+                for (int px = 0; px < size; px++) {
+                    int wx = cx - r - 20 + px * scale, wz = cz - r - 20 + py * scale;
+                    img.setRGB(px, py, colorAt(plan, wx, wz, scale));
+                }
+            }
+            for (BRMapLayout.RoadSeg s : plan.roads) {
+                drawLine(img, plan, s.x0(), s.z0(), s.x1(), s.z1(), r, scale, s.countryPath() ? 0xB0A080 : 0x404040);
+            }
+            for (BRMapLayout.PlacedBuilding b : plan.buildings) fill(img, plan, b.minX(), b.maxX(), b.minZ(), b.maxZ(), r, scale, 0xD04030);
+            for (BRMapLayout.SmallBuilding b : plan.smallBuildings) fill(img, plan, b.minX(), b.maxX(), b.minZ(), b.maxZ(), r, scale, 0xE08040);
+            for (net.minecraft.core.BlockPos a : plan.altars) fill(img, plan, a.getX() - 3, a.getX() + 3, a.getZ() - 3, a.getZ() + 3, r, scale, 0xFFFF00);
+            ImageIO.write(img, "png", new File(dir, preset.key() + ".png"));
+            int inland = 0, sea = 0, tot = 0;
+            for (int x = -r; x <= r; x += 4) {
+                for (int z = -r; z <= r; z += 4) {
+                    if (Math.hypot(x, z) > r) continue;
+                    tot++;
+                    if (plan.inlandWater(cx + x, cz + z)) inland++;
+                    else if (plan.waterTop(cx + x, cz + z) != Plan.NO_WATER) sea++;
+                }
+            }
+            System.out.printf("%s water ratio: inland %.1f%% sea %.1f%%%n", preset.key(), 100.0 * inland / tot, 100.0 * sea / tot);
+            BRHydrology hy = BRHydrology.of(plan.preset);
+            System.out.printf("%s plan %d ms segs %d riverLen %.0f lakeCells %d ponds %d salt %d conflicts %d%n",
+                preset.key(), t1 - t0, hy.segments(), hy.riverLength, hy.lakeCells, hy.ponds(), hy.salt(), hy.conflicts);
+        }
+    }
+
+    static int colorAt(Plan plan, int wx, int wz, int step) {
+        int y = plan.surfaceY(wx, wz);
+        int wt = plan.waterTop(wx, wz);
+        double slope = (plan.surfaceY(wx + step, wz) - plan.surfaceY(wx - step, wz)) * 0.9
+            + (plan.surfaceY(wx, wz + step) - plan.surfaceY(wx, wz - step)) * 0.9;
+        double shade = Math.max(-0.6, Math.min(0.6, -slope * 0.12));
+        if (wt != Plan.NO_WATER) {
+            int depth = wt - y;
+            int b = Math.max(90, 230 - depth * 18);
+            return (40 << 16) | (90 + (int) (20 * shade) << 8) | b;
+        }
+        double h = Math.max(0, Math.min(1, (y - 60) / 40.0));
+        int rr = (int) (70 + 130 * h), gg = (int) (130 + 70 * (1 - Math.abs(h - 0.35))), bb = (int) (60 + 120 * h * h);
+        rr = clamp((int) (rr * (1 + shade)));
+        gg = clamp((int) (gg * (1 + shade)));
+        bb = clamp((int) (bb * (1 + shade)));
+        return (rr << 16) | (gg << 8) | bb;
+    }
+
+    private static int clamp(int v) { return Math.max(0, Math.min(255, v)); }
+
+    private static void fill(BufferedImage img, Plan plan, int x0, int x1, int z0, int z1, int r, int scale, int rgb) {
+        for (int x = x0; x <= x1; x += 1) {
+            for (int z = z0; z <= z1; z += 1) set(img, plan, x, z, r, scale, rgb);
+        }
+    }
+
+    private static void drawLine(BufferedImage img, Plan plan, int x0, int z0, int x1, int z1, int r, int scale, int rgb) {
+        int n = Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0));
+        for (int i = 0; i <= n; i++) {
+            set(img, plan, x0 + (x1 - x0) * i / Math.max(1, n), z0 + (z1 - z0) * i / Math.max(1, n), r, scale, rgb);
+        }
+    }
+
+    private static void set(BufferedImage img, Plan plan, int wx, int wz, int r, int scale, int rgb) {
+        int px = (wx - (plan.centerX - r - 20)) / scale, py = (wz - (plan.centerZ - r - 20)) / scale;
+        if (px >= 0 && py >= 0 && px < img.getWidth() && py < img.getHeight()) img.setRGB(px, py, rgb);
+    }
+}

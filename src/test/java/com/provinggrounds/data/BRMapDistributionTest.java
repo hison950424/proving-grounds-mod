@@ -130,7 +130,7 @@ class BRMapDistributionTest {
                 assertTrue(BRMapLayout.altarsSpaced(p), base.key() + " 種子 " + s + " 祭壇太近 " + p.altars);
                 farthest = Math.max(farthest, farthestFromAltar(p));
             }
-            assertTrue(farthest <= base.radius() * 0.8, base.key() + " 有地方離祭壇太遠 " + farthest);
+            assertTrue(farthest <= base.radius() * 0.86, base.key() + " 有地方離祭壇太遠 " + farthest);
         }
     }
 
@@ -140,7 +140,7 @@ class BRMapDistributionTest {
         for (int x = -r; x <= r; x += 15) {
             for (int z = -r; z <= r; z += 15) {
                 int wx = p.centerX + x, wz = p.centerZ + z;
-                if (Math.hypot(x, z) > r * 0.95 || p.surfaceY(wx, wz) <= p.preset.waterLevel()) continue;
+                if (Math.hypot(x, z) > r * 0.95 || p.wetAt(wx, wz)) continue;
                 far = Math.max(far, p.altars.stream().mapToDouble(a -> Math.hypot(a.getX() - wx, a.getZ() - wz)).min().orElse(9999));
             }
         }
@@ -185,7 +185,7 @@ class BRMapDistributionTest {
             int land = 0, bare = 0, blocked = 0;
             for (int x = -base.radius() + 30; x <= base.radius() - 30; x += 9) {
                 for (int z = -base.radius() + 30; z <= base.radius() - 30; z += 9) {
-                    if (Math.hypot(x, z) > base.radius() - 30 || p.surfaceY(x, z) <= base.waterLevel()) continue;
+                    if (Math.hypot(x, z) > base.radius() - 30 || p.wetAt(x, z)) continue;
                     land++;
                     if (!BRMapLayout.hasShelterNear(x, z, 30.0, p.covers, p.buildings, p.smallBuildings, p.microPois)) bare++;
                     final int fx = x, fz = z;

@@ -580,86 +580,125 @@ public final class BRMapGenerator {
     private static void restoreColumnTerrain(Job job, int wx, int wz, BlockPos.MutableBlockPos mp) {
         ServerLevel level = job.level;
         Plan plan = job.plan;
-        int waterLevel = job.preset.waterLevel();
-        RegionBiome biome = plan.biomeAtWorld(wx, wz);
-        int sy = plan.surfaceY(wx, wz);
+        ColSpec c = columnSpec(plan, job.preset.seed(), wx, wz);
+        int sy = c.sy();
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
 
         BlockState air = Blocks.AIR.defaultBlockState();
         BlockState water = Blocks.WATER.defaultBlockState();
 
-        RoadSeg nearRoad = plan.nearestRoad(wx, wz);
-        double roadDist = nearRoad == null ? Double.MAX_VALUE : pointToSegmentDist(
-            wx + 0.5, wz + 0.5, nearRoad.x0() + 0.5, nearRoad.z0() + 0.5, nearRoad.x1() + 0.5, nearRoad.z1() + 0.5) - nearRoad.halfWidth();
-        double dDist = districtEdgeDist(plan, wx, wz);
-        double cDist = compoundEdgeDist(plan, wx, wz);
-        boolean road = roadDist <= 0.0 && dDist > 1.0 && cDist > 0.5;
-        boolean countryPath = road && nearRoad.countryPath();
-        boolean roadEdge = road && !countryPath && roadDist > -0.9;
-
-        BlockState top;
-        BlockState sub;
-        if (sy <= waterLevel) {
-            top = Blocks.SAND.defaultBlockState();
-            sub = Blocks.SANDSTONE.defaultBlockState();
-        } else if (countryPath) {
-            double soft = BRMapPresets.hash01(wx, wz, job.preset.seed() ^ 0xA11L);
-            top = (roadDist > -0.6 && soft < 0.35)
-                ? naturalTopBlock(biome, sy, wx, wz, job.preset.seed())
-                : ((biome == RegionBiome.DESERT_SAND || biome == RegionBiome.RED_CANYON)
-                    ? Blocks.SMOOTH_SANDSTONE.defaultBlockState()
-                    : (soft < 0.72 ? Blocks.GRAVEL.defaultBlockState() : Blocks.COARSE_DIRT.defaultBlockState()));
-            sub = Blocks.COBBLESTONE.defaultBlockState();
-        } else if (road) {
-            boolean centerLine = roadDist <= -2.1 && Math.abs((wx + wz) % 6) < 3;
-            top = centerLine ? Blocks.WHITE_CONCRETE.defaultBlockState()
-                : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState());
-            sub = Blocks.COBBLESTONE.defaultBlockState();
-        } else if (dDist <= 0.0) {
-            top = districtGroundBlock(biome);
-            sub = Blocks.STONE.defaultBlockState();
-        } else if (dDist <= 7.0) {
-            double fade = 1.0 - dDist / 7.0;
-            double v = fade + (BRMapPresets.hash01(wx, wz, job.preset.seed() ^ 0x919L) - 0.5) * 0.42
-                + (BRMapPresets.noise2D(wx * 0.16, wz * 0.16, job.preset.seed() ^ 0x91AL) - 0.5) * 0.32;
-            top = v >= 0.72 ? districtGroundBlock(biome)
-                : v >= 0.34 ? districtTransitionBlock(biome, wx, wz, job.preset.seed())
-                : naturalTopBlock(biome, sy, wx, wz, job.preset.seed());
-            sub = naturalSubBlock(biome);
-        } else if (cDist <= 0.0) {
-            top = compoundYardBlock(biome, wx, wz, job.preset.seed());
-            sub = naturalSubBlock(biome);
-        } else if (cDist <= 4.0) {
-            double fade = 1.0 - cDist / 4.0;
-            double v = fade + (BRMapPresets.hash01(wx, wz, job.preset.seed() ^ 0x920L) - 0.5) * 0.55;
-            top = v >= 0.45 ? compoundYardBlock(biome, wx, wz, job.preset.seed()) : naturalTopBlock(biome, sy, wx, wz, job.preset.seed());
-            sub = naturalSubBlock(biome);
-        } else {
-            top = naturalTopBlock(biome, sy, wx, wz, job.preset.seed());
-            sub = naturalSubBlock(biome);
-        }
-
         // 先清掉地表以上的舊建築與地下 6 格殘留（徹底清除舊版曾插到地底的玻璃片／鐵柵欄）
         int clearTop = Math.min(level.getMaxBuildHeight() - 1, Math.max(160, sy + 64));
         // 往下補到 12 格：新舊佈局的平地高度不同，墊高時底下不能留空洞
-        boolean bridge = road && sy <= waterLevel;
-        boolean bridgeRail = bridge && (roadEdge || countryPath && roadDist > -0.7) && ((wx + wz) & 1) == 0;
         for (int y = sy - 12; y <= clearTop; y++) {
             mp.set(wx, y, wz);
             BlockState want;
-            if (y < sy) want = sub;
-            else if (y == sy) want = top;
-            else if (sy <= waterLevel && y <= waterLevel) {
-                want = job.preset.theme() == BRMapPresets.Theme.ARCTIC && y == waterLevel ? Blocks.PACKED_ICE.defaultBlockState() : water;
+            if (y < sy) want = c.sub();
+            else if (y == sy) want = c.top();
+            else if (c.wt() != Plan.NO_WATER && y <= c.wt()) {
+                want = job.preset.theme() == BRMapPresets.Theme.ARCTIC && y == c.wt() ? Blocks.PACKED_ICE.defaultBlockState() : water;
             }
-            else if (bridge && y == waterLevel + 2) want = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
-            else if (bridgeRail && y == waterLevel + 3) want = Blocks.STONE_BRICK_WALL.defaultBlockState();
+            else if (c.deckY() > 0 && y == c.deckY()) want = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+            else if (c.rail() && y == c.deckY() + 1) want = Blocks.STONE_BRICK_WALL.defaultBlockState();
             else want = air;
             if (level.getBlockState(mp) != want) {
                 level.removeBlockEntity(mp);
                 level.setBlock(mp, want, flags);
             }
         }
+    }
+
+    /** 一欄地形的設計：地面高度、水面高度、各層方塊、橋面高度與欄杆。 */
+    private record ColSpec(int sy, int wt, BlockState top, BlockState sub, BlockState deep, int deckY, boolean rail) {}
+
+    private static ColSpec columnSpec(Plan plan, long seed, int wx, int wz) {
+        int waterLevel = plan.preset.waterLevel();
+        RegionBiome biome = plan.biomeAtWorld(wx, wz);
+        int sy = plan.surfaceY(wx, wz);
+        int wt = plan.waterTop(wx, wz);
+        RoadSeg nearRoad = plan.nearestRoad(wx, wz);
+        double roadDist = nearRoad == null ? Double.MAX_VALUE : pointToSegmentDist(
+            wx + 0.5, wz + 0.5, nearRoad.x0() + 0.5, nearRoad.z0() + 0.5, nearRoad.x1() + 0.5, nearRoad.z1() + 0.5) - nearRoad.halfWidth();
+        double dDist = districtEdgeDist(plan, wx, wz);
+        double cDist = compoundEdgeDist(plan, wx, wz);
+        // 道路與支線停止於城區／小房區廣場外緣，不直接插進區內地板
+        boolean road = roadDist <= 0.0 && dDist > 1.0 && cDist > 0.5;
+        boolean countryPath = road && nearRoad.countryPath();
+        boolean roadEdge = road && !countryPath && roadDist > -0.9;
+        boolean inWater = wt != Plan.NO_WATER;
+        boolean inland = inWater && plan.inlandWater(wx, wz);
+
+        BlockState stone = Blocks.STONE.defaultBlockState();
+        BlockState top;
+        BlockState sub;
+        BlockState deep = stone;
+        int deckY = 0;
+        boolean rail = false;
+        if (road && (inWater || sy <= waterLevel)) {
+            // 橋：海上橋面高出海面 2 格；河湖上橋面與岸邊齊平（比水面高 1 格）
+            deckY = inland ? wt + 1 : waterLevel + 2;
+            rail = (roadEdge || countryPath && roadDist > -0.7) && ((wx + wz) & 1) == 0;
+            top = bedBlock(plan, seed, wx, wz, inland, true);
+            sub = stone;
+        } else if (inWater || sy <= waterLevel) {
+            top = bedBlock(plan, seed, wx, wz, inland, false);
+            sub = inland ? Blocks.DIRT.defaultBlockState() : Blocks.SANDSTONE.defaultBlockState();
+        } else if (countryPath) {
+            double soft = BRMapPresets.hash01(wx, wz, seed ^ 0xA11L);
+            boolean pathRim = roadDist > -0.6 && soft < 0.35;
+            top = pathRim
+                ? naturalTopBlock(biome, sy, wx, wz, seed)
+                : ((biome == RegionBiome.DESERT_SAND || biome == RegionBiome.RED_CANYON)
+                    ? Blocks.SMOOTH_SANDSTONE.defaultBlockState()
+                    : (soft < 0.72 ? Blocks.GRAVEL.defaultBlockState() : Blocks.COARSE_DIRT.defaultBlockState()));
+            sub = Blocks.COBBLESTONE.defaultBlockState();
+        } else if (road) {
+            boolean centerLine = roadDist <= -2.1 && Math.abs((wx + wz) % 6) < 3;
+            top = centerLine
+                ? Blocks.WHITE_CONCRETE.defaultBlockState()
+                : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState());
+            sub = Blocks.COBBLESTONE.defaultBlockState();
+        } else if (dDist <= 0.0) {
+            top = districtGroundBlock(biome);
+            sub = stone;
+        } else if (dDist <= 7.0) {
+            // 區域地板與周邊自然方塊間進行 7 格漸層交融（廣場磚 → 過渡碎石/粗泥 → 自然草地/沙）
+            double fade = 1.0 - dDist / 7.0;
+            double jitter = (BRMapPresets.hash01(wx, wz, seed ^ 0x919L) - 0.5) * 0.42
+                + (BRMapPresets.noise2D(wx * 0.16, wz * 0.16, seed ^ 0x91AL) - 0.5) * 0.32;
+            double v = fade + jitter;
+            top = v >= 0.72 ? districtGroundBlock(biome)
+                : v >= 0.34 ? districtTransitionBlock(biome, wx, wz, seed)
+                : naturalTopBlock(biome, sy, wx, wz, seed);
+            sub = naturalSubBlock(biome);
+            deep = naturalDeepBlock(biome, sy);
+        } else if (cDist <= 0.0) {
+            top = compoundYardBlock(biome, wx, wz, seed);
+            sub = naturalSubBlock(biome);
+        } else if (cDist <= 4.0) {
+            double fade = 1.0 - cDist / 4.0;
+            double v = fade + (BRMapPresets.hash01(wx, wz, seed ^ 0x920L) - 0.5) * 0.55;
+            top = v >= 0.45 ? compoundYardBlock(biome, wx, wz, seed) : naturalTopBlock(biome, sy, wx, wz, seed);
+            sub = naturalSubBlock(biome);
+            deep = naturalDeepBlock(biome, sy);
+        } else {
+            boolean sill = plan.rawY(wx, wz) < sy;
+            top = sill ? Blocks.GRAVEL.defaultBlockState() : naturalTopBlock(biome, sy, wx, wz, seed);
+            sub = naturalSubBlock(biome);
+            deep = naturalDeepBlock(biome, sy);
+        }
+        return new ColSpec(sy, wt, top, sub, deep, deckY, rail);
+    }
+
+    /** 水底與橋下的底質：海是沙；河湖是沙、礫石、黏土混合（寒帶多礫石）。 */
+    private static BlockState bedBlock(Plan plan, long seed, int wx, int wz, boolean inland, boolean underBridge) {
+        if (underBridge) return Blocks.GRAVEL.defaultBlockState();
+        if (!inland) return Blocks.SAND.defaultBlockState();
+        double p = BRMapPresets.hash01(wx, wz, seed ^ 0xB3DL);
+        double patch = BRMapPresets.noise2D(wx * 0.07, wz * 0.07, seed ^ 0xB3EL);
+        if (plan.preset.theme() == BRMapPresets.Theme.ARCTIC) return p < 0.7 ? Blocks.GRAVEL.defaultBlockState() : Blocks.STONE.defaultBlockState();
+        if (patch > 0.78) return Blocks.CLAY.defaultBlockState();
+        return p < 0.4 ? Blocks.GRAVEL.defaultBlockState() : Blocks.SAND.defaultBlockState();
     }
 
     private static void progress(Job job, String stage, float frac) {
@@ -885,103 +924,28 @@ public final class BRMapGenerator {
 
         int minSectionY = level.getMinSection();
         int maxClearY = 136;
-        int waterLevel = job.preset.waterLevel();
         Plan plan = job.plan;
 
         int[][] topY = new int[16][16];
+        int[][] waterTopArr = new int[16][16];
+        int[][] deckArr = new int[16][16];
+        boolean[][] railArr = new boolean[16][16];
         BlockState[][] topBlock = new BlockState[16][16];
         BlockState[][] subBlock = new BlockState[16][16];
         BlockState[][] deepBlock = new BlockState[16][16];
-        boolean[][] isWater = new boolean[16][16];
-        boolean[][] isBridge = new boolean[16][16];
-        boolean[][] isBridgeRail = new boolean[16][16];
 
         for (int lx = 0; lx < 16; lx++) {
             int wx = cp.getMinBlockX() + lx;
             for (int lz = 0; lz < 16; lz++) {
                 int wz = cp.getMinBlockZ() + lz;
-                RegionBiome biome = plan.biomeAtWorld(wx, wz);
-                int sy = plan.surfaceY(wx, wz);
-                RoadSeg nearRoad = plan.nearestRoad(wx, wz);
-                double roadDist = nearRoad == null ? Double.MAX_VALUE : pointToSegmentDist(
-                    wx + 0.5, wz + 0.5, nearRoad.x0() + 0.5, nearRoad.z0() + 0.5, nearRoad.x1() + 0.5, nearRoad.z1() + 0.5) - nearRoad.halfWidth();
-                double dDist = districtEdgeDist(plan, wx, wz);
-                double cDist = compoundEdgeDist(plan, wx, wz);
-                // 道路與支線停止於城區／小房區廣場外緣，不直接插進區內地板
-                boolean road = roadDist <= 0.0 && dDist > 1.0 && cDist > 0.5;
-                boolean countryPath = road && nearRoad.countryPath();
-                boolean roadEdge = road && !countryPath && roadDist > -0.9;
-
-                if (road && sy <= waterLevel) {
-                    isBridge[lx][lz] = true;
-                    isBridgeRail[lx][lz] = (roadEdge || countryPath && roadDist > -0.7) && ((wx + wz) & 1) == 0;
-                    topY[lx][lz] = sy;
-                    isWater[lx][lz] = true;
-                    topBlock[lx][lz] = Blocks.GRAVEL.defaultBlockState();
-                    subBlock[lx][lz] = Blocks.STONE.defaultBlockState();
-                    deepBlock[lx][lz] = Blocks.STONE.defaultBlockState();
-                } else if (sy <= waterLevel) {
-                    isWater[lx][lz] = true;
-                    topY[lx][lz] = sy;
-                    topBlock[lx][lz] = Blocks.SAND.defaultBlockState();
-                    subBlock[lx][lz] = Blocks.SANDSTONE.defaultBlockState();
-                    deepBlock[lx][lz] = Blocks.STONE.defaultBlockState();
-                } else {
-                    topY[lx][lz] = sy;
-                    if (countryPath) {
-                        double soft = BRMapPresets.hash01(wx, wz, job.preset.seed() ^ 0xA11L);
-                        boolean pathRim = roadDist > -0.6 && soft < 0.35;
-                        topBlock[lx][lz] = pathRim
-                            ? naturalTopBlock(biome, sy, wx, wz, job.preset.seed())
-                            : ((biome == RegionBiome.DESERT_SAND || biome == RegionBiome.RED_CANYON)
-                                ? Blocks.SMOOTH_SANDSTONE.defaultBlockState()
-                                : (soft < 0.72 ? Blocks.GRAVEL.defaultBlockState() : Blocks.COARSE_DIRT.defaultBlockState()));
-                        subBlock[lx][lz] = Blocks.COBBLESTONE.defaultBlockState();
-                        deepBlock[lx][lz] = Blocks.STONE.defaultBlockState();
-                    } else if (road) {
-                        boolean centerLine = roadDist <= -2.1 && Math.abs((wx + wz) % 6) < 3;
-                        topBlock[lx][lz] = centerLine
-                            ? Blocks.WHITE_CONCRETE.defaultBlockState()
-                            : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState());
-                        subBlock[lx][lz] = Blocks.COBBLESTONE.defaultBlockState();
-                        deepBlock[lx][lz] = Blocks.STONE.defaultBlockState();
-                    } else if (dDist <= 0.0) {
-                        topBlock[lx][lz] = districtGroundBlock(biome);
-                        subBlock[lx][lz] = Blocks.STONE.defaultBlockState();
-                        deepBlock[lx][lz] = Blocks.STONE.defaultBlockState();
-                    } else if (dDist <= 7.0) {
-                        // 區域地板與周邊自然方塊間進行 7 格漸層交融（廣場磚 → 過渡碎石/粗泥 → 自然草地/沙）
-                        double fade = 1.0 - dDist / 7.0;
-                        double jitter = (BRMapPresets.hash01(wx, wz, job.preset.seed() ^ 0x919L) - 0.5) * 0.42
-                            + (BRMapPresets.noise2D(wx * 0.16, wz * 0.16, job.preset.seed() ^ 0x91AL) - 0.5) * 0.32;
-                        double v = fade + jitter;
-                        if (v >= 0.72) {
-                            topBlock[lx][lz] = districtGroundBlock(biome);
-                        } else if (v >= 0.34) {
-                            topBlock[lx][lz] = districtTransitionBlock(biome, wx, wz, job.preset.seed());
-                        } else {
-                            topBlock[lx][lz] = naturalTopBlock(biome, sy, wx, wz, job.preset.seed());
-                        }
-                        subBlock[lx][lz] = naturalSubBlock(biome);
-                        deepBlock[lx][lz] = naturalDeepBlock(biome, sy);
-                    } else if (cDist <= 0.0) {
-                        topBlock[lx][lz] = compoundYardBlock(biome, wx, wz, job.preset.seed());
-                        subBlock[lx][lz] = naturalSubBlock(biome);
-                        deepBlock[lx][lz] = Blocks.STONE.defaultBlockState();
-                    } else if (cDist <= 4.0) {
-                        double fade = 1.0 - cDist / 4.0;
-                        double v = fade + (BRMapPresets.hash01(wx, wz, job.preset.seed() ^ 0x920L) - 0.5) * 0.55;
-                        topBlock[lx][lz] = v >= 0.45
-                            ? compoundYardBlock(biome, wx, wz, job.preset.seed())
-                            : naturalTopBlock(biome, sy, wx, wz, job.preset.seed());
-                        subBlock[lx][lz] = naturalSubBlock(biome);
-                        deepBlock[lx][lz] = naturalDeepBlock(biome, sy);
-                    } else {
-                        topBlock[lx][lz] = naturalTopBlock(biome, sy, wx, wz, job.preset.seed());
-                        subBlock[lx][lz] = naturalSubBlock(biome);
-                        deepBlock[lx][lz] = naturalDeepBlock(biome, sy);
-                    }
-                }
+                ColSpec c = columnSpec(plan, job.preset.seed(), wx, wz);
+                topY[lx][lz] = c.sy();
+                waterTopArr[lx][lz] = c.wt();
+                deckArr[lx][lz] = c.deckY();
+                railArr[lx][lz] = c.rail();
+                topBlock[lx][lz] = c.top();
+                subBlock[lx][lz] = c.sub();
+                deepBlock[lx][lz] = c.deep();
             }
         }
 
@@ -1015,13 +979,13 @@ public final class BRMapGenerator {
                             bs = subBlock[lx][lz];
                         } else if (wy == sy) {
                             bs = topBlock[lx][lz];
-                        } else if (isWater[lx][lz] && wy <= waterLevel) {
-                            bs = (job.preset.theme() == BRMapPresets.Theme.ARCTIC && wy == waterLevel)
+                        } else if (waterTopArr[lx][lz] != Plan.NO_WATER && wy <= waterTopArr[lx][lz]) {
+                            bs = (job.preset.theme() == BRMapPresets.Theme.ARCTIC && wy == waterTopArr[lx][lz])
                                 ? Blocks.PACKED_ICE.defaultBlockState()
                                 : water;
-                        } else if (isBridge[lx][lz] && wy == waterLevel + 2) {
+                        } else if (deckArr[lx][lz] > 0 && wy == deckArr[lx][lz]) {
                             bs = bridgeDeck;
-                        } else if (isBridgeRail[lx][lz] && wy == waterLevel + 3) {
+                        } else if (railArr[lx][lz] && wy == deckArr[lx][lz] + 1) {
                             bs = bridgeRail;
                         } else {
                             bs = air;
