@@ -43,6 +43,7 @@ public final class ClientSkydive {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !hotbarLocked()) return;
         for (var key : mc.options.keyHotbarSlots) while (key.consumeClick()) { /* 吃掉 */ }
+        while (ClientWheel.THROW_KEY.consumeClick()) { /* 吃掉 */ }
         mc.player.getInventory().selected = com.provinggrounds.item.ParachuteItem.SLOT;
     }
 

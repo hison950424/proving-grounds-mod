@@ -19,7 +19,7 @@ import java.util.Map;
  * 目的: Proving Grounds 的預設按鍵（使用者指定），新版第一次開遊戲時自動套用一次（客戶端設定 default_keys_applied_v1）。
  *   套用後玩家自己在按鍵設定改的都會保留，不會再被蓋掉。
  *
- *   使用者指定：使用特殊物品 Q、丟棄 G、TACZ 切換射擊模式 B、TACZ 倍鏡倍率 V、趴下 C、物品欄（背包）Tab、
+ *   使用者指定：使用特殊物品 E、丟棄 Q、投擲物格 G、TACZ 切換射擊模式 B、TACZ 倍鏡倍率 V、趴下 C、物品欄（背包）Tab、
  *              靜走 Shift、蹲下 Ctrl（疾跑鍵不綁定，改成自動奔跑）。
  *   為了不撞鍵，另外調整（原本會和上面撞在一起）：
  *     TACZ 匍匐（原本 C）→ 不綁定（趴下改用本模組的 C）
@@ -87,6 +87,43 @@ public final class ClientKeyDefaults {
         ProvingGroundsMod.LOGGER.info("Applied Proving Grounds default key bindings v3 (ping = X, melee = Y).");
     }
 
+    /**
+     * 第四批預設按鍵（使用者指定，第 23 批）：特殊物品 Q→E、丟棄 G→Q、新增 G＝切投擲物格（長按開輪盤）。
+     * 只在按鍵還是舊預設時才換（玩家自己改過的保留）；換完若別的按鍵（含 TACZ）占了 E／Q／G 就解除綁定，避免一鍵觸發兩件事
+     * （原版物品欄 key.inventory 例外：它若被玩家改到這些鍵，只記警告不動）。只做一次。
+     */
+    private static void applyKeysV4(Minecraft mc) {
+        if (PGClientConfig.CLIENT.defaultKeysV4Applied.get()) return;
+        InputConstants.Key q = InputConstants.getKey("key.keyboard.q");
+        InputConstants.Key e = InputConstants.getKey("key.keyboard.e");
+        InputConstants.Key g = InputConstants.getKey("key.keyboard.g");
+        for (KeyMapping km : mc.options.keyMappings) {
+            switch (km.getName()) {
+                case "key.provinggrounds.special" -> { if (km.getKey().equals(q)) km.setKeyModifierAndCode(KeyModifier.NONE, e); }
+                case "key.drop" -> { if (km.getKey().equals(g)) km.setKeyModifierAndCode(KeyModifier.NONE, q); }
+                case "key.provinggrounds.throw_slot" -> km.setKeyModifierAndCode(KeyModifier.NONE, g);
+                default -> { }
+            }
+        }
+        for (KeyMapping km : mc.options.keyMappings) {
+            String n = km.getName();
+            if (n.equals("key.provinggrounds.special") || n.equals("key.drop") || n.equals("key.provinggrounds.throw_slot")) continue;
+            InputConstants.Key k = km.getKey();
+            if (km.getKeyModifier() != KeyModifier.NONE || !(k.equals(q) || k.equals(e) || k.equals(g))) continue;
+            if (n.equals("key.inventory")) {
+                ProvingGroundsMod.LOGGER.warn("Key {} is bound to the inventory key; it conflicts with the new defaults (E/Q/G).", k.getName());
+                continue;
+            }
+            ProvingGroundsMod.LOGGER.info("Unbound {} (was {}) because of the new default keys.", n, k.getName());
+            km.setKeyModifierAndCode(KeyModifier.NONE, InputConstants.UNKNOWN);
+        }
+        KeyMapping.resetMapping();
+        mc.options.save();
+        PGClientConfig.CLIENT.defaultKeysV4Applied.set(true);
+        PGClientConfig.CLIENT.defaultKeysV4Applied.save();
+        ProvingGroundsMod.LOGGER.info("Applied Proving Grounds default key bindings v4 (special = E, drop = Q, throwable slot = G).");
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (checked || event.phase != TickEvent.Phase.END) return;
@@ -97,6 +134,7 @@ public final class ClientKeyDefaults {
             applyDirectionalAudio(mc);
             applyKeysV2(mc);
             applyKeysV3(mc);
+            applyKeysV4(mc);
             com.provinggrounds.compat.ClientGunAim.applyDotCrosshairOnce();
             com.provinggrounds.compat.ClientGunAim.hideTaczInteractText(); // 不顯示 TACZ 的「按 [鍵] 互動」
             if (PGClientConfig.CLIENT.defaultKeysApplied.get()) return;
@@ -105,8 +143,9 @@ public final class ClientKeyDefaults {
             return;
         }
         Map<String, String> want = new LinkedHashMap<>();
-        want.put("key.provinggrounds.special", "key.keyboard.q");
-        want.put("key.drop", "key.keyboard.g");
+        want.put("key.provinggrounds.special", "key.keyboard.e");
+        want.put("key.drop", "key.keyboard.q");
+        want.put("key.provinggrounds.throw_slot", "key.keyboard.g");
         want.put("key.tacz.fire_select.desc", "key.keyboard.b");
         want.put("key.tacz.zoom.desc", "key.keyboard.v");
         want.put("key.provinggrounds.prone", "key.keyboard.c");

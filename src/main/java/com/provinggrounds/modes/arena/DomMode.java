@@ -277,7 +277,7 @@ public final class DomMode extends ArenaMode {
             ItemStack s = com.provinggrounds.special.DomGear.randomArena(level);
             if (s.isEmpty()) continue;
             SpecialSlot.set(p, s);
-            p.displayClientMessage(Component.literal("獲得特殊道具（按 Q 拿起、右鍵施放）").withStyle(ChatFormatting.GOLD), true);
+            p.displayClientMessage(Component.literal("獲得特殊道具（按 E 拿起、右鍵施放）").withStyle(ChatFormatting.GOLD), true);
         }
     }
 

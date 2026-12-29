@@ -63,3 +63,5 @@
 - 單元測試在 `src/test`（`gradlew check` 會跑）；地圖建築另有走訪測試（`WildStructuresWalkTest`、`StairFlightTest`）。
 - 遊戲內實測清單寫進 `docs/HANDOFF.md` 的「待測」，細項見 `docs/TESTING.md`。
 - **物資箱外觀與熱點大區域（第 21 批）**：細節在 CLAUDE.md §3「物資箱外觀與熱點大區域」。慣例：①箱子外觀不分階級，要新增箱子外觀只改 `crate_orange_*` 貼圖（跑 `py tools/make_crate_textures.py`，同時會重畫空投紅白與預覽圖），不要再讓階級在外觀上可辨；②熱點是由點位算出的衍生資料，不要存檔、不要手動寫入 `BRMap`，要改選取規則改 `HotZones.find` 並跑 `HotZonesTest`；③新增「按點位位置調整生成」的規則一律放 `LootSpawner.processPoint`／`spawnChance`，期望箱數 `expectedCrates` 要同步；④改 `MapLabelsPacket` 這類封包欄位要升 `PGNetwork.VERSION`，並用暫時世界跑 runServer、`/pg loot count <地圖>` 檢查熱點結果。
+
+- **按鍵預設（第 23 批）**：特殊物品 E、丟棄 Q、G＝投擲物格（短按切第 5 格、長按開輪盤，與數字鍵 5 同效；`ClientWheel.THROW_KEY`）。預設按鍵一律在 `ClientKeyDefaults` 以「批」為單位一次性遷移（`applyKeysV2／V3／V4`＋客戶端設定旗標），新增或改預設就加下一批、只換仍是舊預設的鍵（玩家自改的保留），並檢查撞鍵（含 TACZ，原版物品欄除外只警告）；任何會吃掉數字鍵的鎖（`ClientControlLock`、`ClientSkydive`、`SpecialPreviewClient`）新增按鍵時要一併處理；提示文字用 `getTranslatedKeyMessage()` 讀目前綁定，不要寫死字母。

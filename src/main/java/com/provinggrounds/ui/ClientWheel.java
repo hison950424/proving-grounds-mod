@@ -6,7 +6,10 @@ import com.provinggrounds.config.PGConfig;
 import com.provinggrounds.modes.br.HotbarRules;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.WheelSelectPacket;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import net.minecraftforge.client.settings.KeyConflictContext;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.tags.TagKey;
@@ -25,7 +28,8 @@ import java.util.List;
 /**
  * 檔案: ClientWheel.java
  * 目的: 補品／投擲物快捷輪盤（計畫書 B2，只在客戶端）。
- *   長按「快捷欄 4」開補品輪盤、長按「快捷欄 5」開投擲物輪盤（跟著玩家的按鍵設定，不寫死數字鍵）；
+ *   長按「快捷欄 4」開補品輪盤、長按「快捷欄 5」或 G 鍵開投擲物輪盤（跟著玩家的按鍵設定，不寫死數字鍵）；
+ *   G 鍵短按＝切到第 5 格（與數字鍵 5 同效）；
  *   長按門檻 wheel_hold_seconds（預設 0.25 秒），短按維持原版選格。
  *   輪盤列出身上（快捷欄與背包）該類別的每一種物品與總數。按住時用滑鼠指向，放開按鍵就選取，
  *   送 WheelSelectPacket 給伺服器，由伺服器驗證並搬到第 4／5 格。
@@ -40,7 +44,13 @@ public final class ClientWheel {
     /** 輪盤上的一種物品：代表的那一疊在第幾格、總數。 */
     private record Entry(ItemStack stack, int slot, int total) {}
 
+    /** G 鍵（使用者指定）：短按＝切到第 5 格（投擲物），長按＝開投擲物輪盤，與數字鍵 5 完全同效。 */
+    public static final KeyMapping THROW_KEY = new KeyMapping("key.provinggrounds.throw_slot", KeyConflictContext.IN_GAME,
+        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, "key.categories.provinggrounds");
+
     private static final int[] holdTicks = new int[6];
+    private static int holdThrowKey;
+    private static boolean openedByThrowKey; // 這次輪盤是 G 開的（放開 G 才關）
     private static int openTarget = -1; // 3～8（第 4～9 格）；-1 = 沒開
     private static List<Entry> entries = List.of();
     private static int hovered = -1;
@@ -54,8 +64,12 @@ public final class ClientWheel {
         if (mc.player == null) { close(false); return; }
 
         tickPending(mc);
+        // G 短按：同數字鍵 5 切到第 5 格（開畫面、旁觀時不動；洗腦與跳傘鎖由各自的 START 事件先吃掉按鍵）
+        while (THROW_KEY.consumeClick()) {
+            if (mc.screen == null && !mc.player.isSpectator()) mc.player.getInventory().selected = HotbarRules.THROW;
+        }
         if (openTarget >= 0) {
-            KeyMapping key = mc.options.keyHotbarSlots[openTarget];
+            KeyMapping key = openedByThrowKey ? THROW_KEY : mc.options.keyHotbarSlots[openTarget];
             if (mc.screen != null || !allowed(mc) || mc.mouseHandler.isMouseGrabbed()) { close(false); return; }
             // 輪盤開著時不能使用物品（不能邊選邊吃補品、邊丟投擲物）
             while (mc.options.keyUse.consumeClick()) { /* 丟掉 */ }
@@ -72,21 +86,27 @@ public final class ClientWheel {
             int target = HotbarRules.HEAL + i;
             if (!mc.options.keyHotbarSlots[target].isDown()) { holdTicks[i] = 0; continue; }
             holdTicks[i]++;
-            if (holdTicks[i] == threshold && mc.screen == null && allowed(mc)) {
-                List<Entry> list = collect(mc.player.getInventory(), predOf(target), target);
-                if (!list.isEmpty()) {
-                    entries = list;
-                    openTarget = target;
-                    hovered = -1;
-                    mc.mouseHandler.releaseMouse(); // 游標放開（回到畫面中央），用來指向扇形
-                    // 長按開輪盤時，取消手上正在使用的補品／投擲物（客戶端停止動作，伺服器也中斷，不會觸發丟出）
-                    // 正在使用醫療品／電池時不中斷：選好的物品等用完或取消才換（pending）
-                    if (!usingHealing(mc)) {
-                        mc.player.stopUsingItem();
-                        PGNetwork.sendToServer(new WheelSelectPacket(target, WheelSelectPacket.OPENED));
-                    }
-                }
-            }
+            if (holdTicks[i] == threshold) tryOpen(mc, target, false);
+        }
+        // G 長按：開投擲物輪盤（按著 G 時數字鍵 5 的輪盤已經開了就不重複）
+        if (!THROW_KEY.isDown()) holdThrowKey = 0;
+        else if (++holdThrowKey == threshold) tryOpen(mc, HotbarRules.THROW, true);
+    }
+
+    private static void tryOpen(Minecraft mc, int target, boolean byThrowKey) {
+        if (openTarget >= 0 || mc.screen != null || !allowed(mc)) return;
+        List<Entry> list = collect(mc.player.getInventory(), predOf(target), target);
+        if (list.isEmpty()) return;
+        entries = list;
+        openTarget = target;
+        openedByThrowKey = byThrowKey;
+        hovered = -1;
+        mc.mouseHandler.releaseMouse(); // 游標放開（回到畫面中央），用來指向扇形
+        // 長按開輪盤時，取消手上正在使用的補品／投擲物（客戶端停止動作，伺服器也中斷，不會觸發丟出）
+        // 正在使用醫療品／電池時不中斷：選好的物品等用完或取消才換（pending）
+        if (!usingHealing(mc)) {
+            mc.player.stopUsingItem();
+            PGNetwork.sendToServer(new WheelSelectPacket(target, WheelSelectPacket.OPENED));
         }
     }
 
@@ -140,6 +160,7 @@ public final class ClientWheel {
             }
         }
         openTarget = -1;
+        openedByThrowKey = false;
         entries = List.of();
         hovered = -1;
         java.util.Arrays.fill(holdTicks, 0);

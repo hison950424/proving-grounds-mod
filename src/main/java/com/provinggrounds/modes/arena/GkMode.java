@@ -388,7 +388,7 @@ public final class GkMode extends ArenaMode {
         if (sp.isEmpty()) return;
         com.provinggrounds.special.SpecialSlot.set(p, sp);
         com.provinggrounds.special.SpecialType t = com.provinggrounds.special.SpecialItem.typeOf(sp);
-        p.displayClientMessage(Component.literal(why + "：獲得 " + (t == null ? "特殊道具" : t.zh) + "（按 Q 拿起、右鍵施放）").withStyle(ChatFormatting.GOLD), true);
+        p.displayClientMessage(Component.literal(why + "：獲得 " + (t == null ? "特殊道具" : t.zh) + "（按 E 拿起、右鍵施放）").withStyle(ChatFormatting.GOLD), true);
     }
 
     /** 特殊道具欄裡有沒有東西（身上其他格的特殊道具也算）。 */

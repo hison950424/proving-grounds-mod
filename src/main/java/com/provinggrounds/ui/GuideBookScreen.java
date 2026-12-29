@@ -641,7 +641,7 @@ public class GuideBookScreen extends Screen {
             new GuideCard("快捷欄 1 ～ 9 專用格規則", "防誤放＋輪盤", List.of(
                 "• 數字鍵 1、2：主副槍械專用格（所有槍械含手槍皆放這兩格，最多攜帶 2 把槍）。",
                 "• 數字鍵 3：近戰武器專用格（匕首／戰術刀等，拔刀移動速度更快）。",
-                "• 數字鍵 4（補品）／ 5（投擲物）：專屬快捷格；長按 4 或 5 開輪盤，按住滑鼠指向、放開按鍵就選取，按住時仍可移動。",
+                "• 數字鍵 4（補品）／ 5（投擲物）：專屬快捷格；長按 4 或 5 開輪盤（投擲物也能用 " + ClientWheel.THROW_KEY.getTranslatedKeyMessage().getString() + " 鍵：短按切到第 5 格、長按開輪盤），按住滑鼠指向、放開按鍵就選取，按住時仍可移動。",
                 "• 數字鍵 6 ～ 9：一般物資格，長按 6～9 開「其他物品」輪盤（不含配件、彈藥、護甲）；背包畫面裡停在物品上按 6～9 也能直接放入，或直接拖到下方 4 個快捷格。",
                 "• 醫療用品（單次消耗、用完沒有冷卻、按一下右鍵開始使用，再按一次取消）：AI-2 讀條 5 秒回 30（疊 4）｜Surv12 讀條 8 秒補滿（疊 1）；讀條不會被受傷打斷。",
                 "• 佔點身上最多帶 4 個補品；初始手槍是 CZ75（開局放在第 3 格，商店不販售）。團隊死鬥每次重生發整套自選裝備。"
@@ -916,7 +916,7 @@ public class GuideBookScreen extends Screen {
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();
-            tags.add(com.provinggrounds.special.SpecialPreviewSpec.needsAim(t) ? "Q 拿起・右鍵施放" : "按 Q 直接使用");
+            tags.add(com.provinggrounds.special.SpecialPreviewSpec.needsAim(t) ? "E 拿起・右鍵施放" : "按 E 直接使用");
             if (t.maxUses() > 1) tags.add("可用 " + t.maxUses() + " 次");
             if (t.isBounceBall()) tags.add("可反彈牆壁");
             if (t.isMine() || t.isDevice()) tags.add(t.isMine() ? "地雷陷阱" : "可以被打掉");
@@ -941,7 +941,7 @@ public class GuideBookScreen extends Screen {
         out.add(new ItemEntry("knockback_shield_held", "擊退盾（舉盾型態）", "Knockback Shield (Held)", Category.DEFENSE,
             new ItemStack(SpecialRegistry.SHIELD_HELD.get()), 0xFF80C8FF,
             "使用「擊退盾」特殊道具後自動裝備於主手",
-            "耐久 500 的重型戰術盾牌，可格擋正面火力；再次按 Q 向前衝撞釋放衝擊波。",
+            "耐久 500 的重型戰術盾牌，可格擋正面火力；再次按 E 向前衝撞釋放衝擊波。",
             "狹窄走道（如黑曜地堡）突破防線非常強勢。",
             List.of("格擋", "衝撞")));
 
@@ -1049,11 +1049,11 @@ public class GuideBookScreen extends Screen {
         if (t.isBounceBall()) return "善用牆壁反彈 1 次的特性，不用露頭就能把球丟進轉角或房間內！";
         if (t == SpecialType.FIRST_AID_SHOT) return "集「瞬扶隊友、倒地自救、即時補血」三合一，建議留到關鍵交火時機。";
         if (t == SpecialType.TOTEM || t == SpecialType.SHIELD_BUBBLE) return "開戰前或進房衝鋒前先開啟，可大幅提高對槍容錯率。";
-        if (t == SpecialType.RECALL || t == SpecialType.RECALL_PLUS) return "先在安全掩體按下記錄，再大膽探點或偷襲，20 秒內可隨時再按 Q 閃回。";
+        if (t == SpecialType.RECALL || t == SpecialType.RECALL_PLUS) return "先在安全掩體按下記錄，再大膽探點或偷襲，20 秒內可隨時再按 E 閃回。";
         if (t == SpecialType.FLARE_GUN || t == SpecialType.FAKE_FLARE) return "召喚空投會廣播通知全場，建議選有掩體的地形再發射。";
         if (t == SpecialType.DOMAIN_EXPANSION) return "展開後 15 秒內無法出入，記得提前確認自己帶了近戰武器！";
         if (t == SpecialType.ETHEREAL) return "可直接穿過厚度 1 格的牆壁撤退或繞背，但持續 5 秒內無法攻擊。";
         return com.provinggrounds.special.SpecialPreviewSpec.needsAim(t)
-            ? "放入物品欄上方的特殊物品欄後，按 Q 拿到手上，再按右鍵施放。" : "放入物品欄上方的特殊物品欄後，按 Q 直接使用。";
+            ? "放入物品欄上方的特殊物品欄後，按 E 拿到手上，再按右鍵施放。" : "放入物品欄上方的特殊物品欄後，按 E 直接使用。";
     }
 }

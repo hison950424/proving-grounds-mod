@@ -40,6 +40,7 @@ public final class ClientControlLock {
         if (mc.player == null || !ActionLock.brainwashed(mc.player)) return;
         while (mc.options.keyInventory.consumeClick()) { /* 吃掉 */ }
         for (var key : mc.options.keyHotbarSlots) while (key.consumeClick()) { /* 吃掉 */ }
+        while (com.provinggrounds.ui.ClientWheel.THROW_KEY.consumeClick()) { /* 吃掉 */ }
         if (mc.screen instanceof InventoryScreen) mc.player.closeContainer();
     }
 

@@ -123,7 +123,8 @@ public final class ClientModEvents {
     public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
         event.register(OPEN_MENU);
         event.register(PRONE);
-        event.register(com.provinggrounds.special.client.ClientSpecial.USE_KEY); // 使用特殊物品（預設 Q）
+        event.register(com.provinggrounds.special.client.ClientSpecial.USE_KEY); // 使用特殊物品（預設 E）
+        event.register(ClientWheel.THROW_KEY); // 切到投擲物格、長按開投擲物輪盤（預設 G）
         event.register(ClientMovement.QUIET_WALK); // 靜走（預設 Shift）
         event.register(ClientInteract.INTERACT); // 互動（預設 F；計畫書 5）
         event.register(ScoreboardPanel.KEY); // 戰績面板（預設 Caps Lock）

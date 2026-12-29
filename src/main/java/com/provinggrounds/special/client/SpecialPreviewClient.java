@@ -45,7 +45,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 檔案: SpecialPreviewClient.java
  * 目的: 特殊道具「按 Q 拿到手上 → 右鍵施放」的客戶端（取自 0cbf2ed 的 AX-03／AY-09）：
- *   1. Q 拿起、再按 Q 收起；滾輪、數字鍵、換格、打開任何畫面也會收起。快捷欄選的格子始終不變。
+ *   1. E 拿起、再按 E 收起；滾輪、數字鍵、換格、打開任何畫面也會收起。快捷欄選的格子始終不變。
  *   2. 右鍵：一般道具點一下施放；投擲類按住預備、放開丟出。施放後等伺服器回覆才收起，沒用成就繼續拿著。
  *   3. 拿著時左鍵、丟棄鍵、原本武器的動作都不作用；第一、第三人稱手上顯示那件道具。
  *   4. 有範圍的道具在目標處畫框：綠色 = 可以，紅色 = 伺服器會拒絕（例如 3 格內沒有牆）。只是提示，能不能用由伺服器決定。
@@ -248,6 +248,7 @@ public final class SpecialPreviewClient {
         if (localType == null || p == null) return;
         if (event.phase == TickEvent.Phase.START) { // 在原版處理按鍵之前
             for (var key : mc.options.keyHotbarSlots) if (key.isDown()) { stow(); return; } // 同一格的數字鍵也算切回武器
+            if (com.provinggrounds.ui.ClientWheel.THROW_KEY.isDown()) { stow(); return; }  // G 同數字鍵 5
             while (mc.options.keyUse.consumeClick()) { /* 吃掉 */ }
             while (mc.options.keyAttack.consumeClick()) { /* 吃掉 */ }
             while (mc.options.keyDrop.consumeClick()) { /* 吃掉：不要丟掉看不見的武器 */ }
