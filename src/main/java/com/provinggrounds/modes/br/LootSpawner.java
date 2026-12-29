@@ -108,11 +108,11 @@ public class LootSpawner {
         // 載入點位所在區塊（只會載入當前地圖範圍內的點位）
         level.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
         clearAt(pos);
-        if (mode == Mode.SPAWN) {
+        if (mode == Mode.SPAWN && map.pointActive(pos)) {
             PGConfig c = PGConfig.SERVER;
             boolean hot = inHot(pos);
             if (hot) hotPoints++;
-            double chance = spawnChance(c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(), hot, c.hotSpawnMultiplier.get());
+            double chance = spawnChance(c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(), hot, map.hotSpawnMultiplier());
             if (random.nextDouble() < chance && spawnAt(pos, hot) && hot) spawnedInHot++;
         }
     }
@@ -158,11 +158,14 @@ public class LootSpawner {
     /** 預期本局箱數 = 點位數 × 生成機率。 */
     public static double expectedCrates(MapRegistry.BRMap map) {
         PGConfig c = PGConfig.SERVER;
-        int hot = 0;
         java.util.List<com.provinggrounds.data.HotZones.Zone> zs = map.hotZones();
-        if (!zs.isEmpty()) for (BlockPos p : map.lootPoints) for (com.provinggrounds.data.HotZones.Zone z : zs) if (z.contains(p.getX() + 0.5, p.getZ() + 0.5)) { hot++; break; }
-        int cold = map.lootPoints.size() - hot;
+        int hot = 0, cold = 0;
+        for (BlockPos p : map.lootPoints) {
+            if (!map.pointActive(p)) continue;
+            if (zs.stream().anyMatch(z -> com.provinggrounds.data.HotLoot.inside(z, p))) hot++;
+            else cold++;
+        }
         return cold * spawnChance(c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(), false, 1.0)
-            + hot * spawnChance(c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(), true, c.hotSpawnMultiplier.get());
+            + hot * spawnChance(c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(), true, map.hotSpawnMultiplier());
     }
 }

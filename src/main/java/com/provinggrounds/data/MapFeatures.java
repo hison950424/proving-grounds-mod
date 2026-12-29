@@ -35,7 +35,7 @@ public final class MapFeatures {
         int balloonStations, int balloonRise, int balloonRange, int balloonExpose, double balloonHealth, int balloonCooldown,
         double spawnChance, boolean wasteland, double wastelandMultiplier,
         int weightLow, int weightMid, int weightHigh,
-        int hotCount, double hotRadius, double hotSpawnMultiplier, double hotHighMultiplier) {}
+        int hotCount, double hotRadius, double hotSpawnMultiplier, double hotHighMultiplier, double hotPointRatio) {}
 
     /** 從設定與地圖收集數字再組文字。 */
     public static List<Item> of(MapRegistry.BRMap map) {
@@ -57,7 +57,7 @@ public final class MapFeatures {
             c.balloonStations.get(), c.balloonRiseSeconds.get(), c.balloonRange.get(), c.balloonExposeSeconds.get(), c.balloonHealth.get(), c.balloonCooldownSeconds.get(),
             c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(),
             c.lootWeightLow.get(), c.lootWeightMid.get(), c.lootWeightHigh.get(),
-            hot.size(), hot.isEmpty() ? 0 : hot.get(0).r(), c.hotSpawnMultiplier.get(), c.hotHighWeightMultiplier.get()));
+            hot.size(), hot.isEmpty() ? 0 : hot.get(0).r(), map.hotSpawnMultiplier(), c.hotHighWeightMultiplier.get(), map.hotPointRatio()));
     }
 
     public static List<Item> describe(Facts f) {
@@ -164,8 +164,10 @@ public final class MapFeatures {
         if (f.hotCount() <= 0) {
             return new Item("物資熱點", "這張地圖沒有物資熱點（手工匯入的地圖預設不設，或熱點功能已關閉、物資點太少）。各處出箱率一致。");
         }
-        return new Item("物資熱點", "共 " + f.hotCount() + " 處，大地圖上以橘色圈標示（半徑約 " + num(f.hotRadius()) + " 格）。圈內每個物資點約 "
-            + pct(hotChance(f)) + " 會出箱，高階箱占比由 " + pct(highShare(f, false)) + " 提高到約 " + pct(highShare(f, true))
+        String same = Math.abs(hotChance(f) - coldChance(f)) < 0.001 ? "（與其他區域相同）" : "";
+        String dense = f.hotPointRatio() > 1.05 ? "圈內物資點加密到約 " + num(Math.round(f.hotPointRatio() * 10) / 10.0) + " 倍，每個點約 " : "圈內每個物資點約 ";
+        return new Item("物資熱點", "共 " + f.hotCount() + " 處，大地圖上以橘色圈標示（半徑約 " + num(f.hotRadius()) + " 格）。" + dense
+            + pct(hotChance(f)) + " 會出箱" + same + "，高階箱占比由 " + pct(highShare(f, false)) + " 提高到約 " + pct(highShare(f, true))
             + "（不是必出）。想搶好東西就去熱點，但也會有更多人。");
     }
 

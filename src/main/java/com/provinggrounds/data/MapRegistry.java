@@ -32,6 +32,16 @@ public class MapRegistry extends SavedData {
         /** 開局等待區（計畫書 10）；null＝自動在地圖中心上空搭屏障平台。 */
         @Nullable public BlockPos waitingPos;
 
+        /**
+         * 熱點加密（第 34 批，完整重製過的生成地圖才有）：hotDoubled＝這張圖已經照新規則加密，熱點位置固定存在 hotSaved；
+         * hotExtra＝為了加密而多放的物資點（也都在 lootPoints 裡）；hotSpares＝全圖備用點，局部重製後重新挑選用。
+         * 沒重製過的舊地圖 hotDoubled 為 false，維持舊規則（熱點即時計算、出箱率乘倍率）。
+         */
+        public boolean hotDoubled;
+        public final LinkedHashSet<BlockPos> hotExtra = new LinkedHashSet<>();
+        private final List<HotLoot.Spare> hotSpares = new ArrayList<>();
+        private List<HotZones.Zone> hotSaved = List.of();
+
         private int hotKey = Integer.MIN_VALUE;
         private List<HotZones.Zone> hotCache = List.of();
 
@@ -40,9 +50,8 @@ public class MapRegistry extends SavedData {
          * 總開關關閉、或手工匯入的地圖（名稱不是生成主題且設定沒開）回傳空清單。
          */
         public List<HotZones.Zone> hotZones() {
-            com.provinggrounds.config.PGConfig c = com.provinggrounds.config.PGConfig.SERVER;
-            if (!c.hotZonesEnabled.get()) return List.of();
-            if (!themed() && !c.hotZonesHandmade.get()) return List.of();
+            if (!hotActive()) return List.of();
+            if (hotDoubled) return hotSaved;
             int key = lootPoints.hashCode() * 31 + (int) Math.round(radius);
             if (key != hotKey) {
                 int n = lootPoints.size(), i = 0;
@@ -53,6 +62,41 @@ public class MapRegistry extends SavedData {
             }
             return hotCache;
         }
+
+        /** 這張圖現在有沒有套用熱點（總開關、手工地圖設定）。 */
+        private boolean hotActive() {
+            com.provinggrounds.config.PGConfig c = com.provinggrounds.config.PGConfig.SERVER;
+            return c.hotZonesEnabled.get() && (themed() || c.hotZonesHandmade.get());
+        }
+
+        /** 這個物資點這局要不要用：關掉熱點時，為了加密多放的點也跟著停用。 */
+        public boolean pointActive(BlockPos p) { return !hotExtra.contains(p) || hotActive(); }
+
+        /** 熱點內的出箱機率倍率：加密過的地圖靠點位變多，機率與一般區域相同；舊地圖沿用原本的倍率。 */
+        public double hotSpawnMultiplier() {
+            com.provinggrounds.config.PGConfig c = com.provinggrounds.config.PGConfig.SERVER;
+            return hotDoubled ? c.hotSpawnMultiplierDense.get() : c.hotSpawnMultiplier.get();
+        }
+
+        /** 熱點內現在的物資點數是加密前的幾倍（沒加密過＝1）。 */
+        public double hotPointRatio() {
+            if (!hotDoubled) return 1.0;
+            int all = 0, extra = 0;
+            for (HotZones.Zone z : hotZones()) for (BlockPos p : lootPoints) if (HotLoot.inside(z, p)) {
+                all++;
+                if (hotExtra.contains(p)) extra++;
+            }
+            return all == extra ? 1.0 : all / (double) (all - extra);
+        }
+
+        /** 扣掉加密點之後的原有物資點。 */
+        public List<BlockPos> basePoints() {
+            List<BlockPos> out = new ArrayList<>(lootPoints);
+            out.removeIf(hotExtra::contains);
+            return out;
+        }
+
+        public List<HotLoot.Spare> hotSpares() { return Collections.unmodifiableList(hotSpares); }
 
         /** 山吹城新版地形的佈局種子；0＝還沒用新版生成（舊的外部匯入地形或空位）。機關位置靠它重算。 */
         public long castleSeed;
@@ -251,6 +295,7 @@ public class MapRegistry extends SavedData {
             maps.put(id, m);
         } else {
             if (name != null && !name.isEmpty()) m.name = name;
+            if (m.centerX != cx || m.centerZ != cz) forgetHot(m); // 搬了中心，存下來的熱點位置就不對了
             m.centerX = cx; m.centerZ = cz; m.radius = radius;
         }
         setDirty();
@@ -278,25 +323,53 @@ public class MapRegistry extends SavedData {
             double d = p.distSqr(pos);
             if (d <= bestSq) { bestSq = d; best = p; }
         }
-        if (best != null) { map.lootPoints.remove(best); setDirty(); com.provinggrounds.admin.SpawnPointView.changed(); }
+        if (best != null) { map.lootPoints.remove(best); map.hotExtra.remove(best); setDirty(); com.provinggrounds.admin.SpawnPointView.changed(); }
         return best;
     }
 
     public int clearPoints(BRMap map) {
         int n = map.lootPoints.size();
         map.lootPoints.clear();
+        forgetHot(map);
+        setDirty();
         if (n > 0) { setDirty(); com.provinggrounds.admin.SpawnPointView.changed(); }
         return n;
+    }
+
+    /** 丟掉熱點加密紀錄，回到即時計算熱點的舊規則。 */
+    private static void forgetHot(BRMap map) {
+        map.hotDoubled = false;
+        map.hotExtra.clear();
+        map.hotSpares.clear();
+        map.hotSaved = List.of();
     }
 
     /** 刪除符合條件的物資點（供局部區域重製先清除舊區域點位用）。 */
     public int removePointsIn(BRMap map, java.util.function.Predicate<BlockPos> filter) {
         int before = map.lootPoints.size();
+        if (map.hotSpares.removeIf(s -> filter.test(s.pos()))) setDirty();
+        map.hotExtra.removeIf(filter);
         if (map.lootPoints.removeIf(filter)) {
             setDirty();
             com.provinggrounds.admin.SpawnPointView.changed();
         }
         return before - map.lootPoints.size();
+    }
+
+    /** 生成器登記一棟建築的備用點。 */
+    public void addSpares(BRMap map, List<HotLoot.Spare> spares) {
+        if (map.hotSpares.addAll(spares)) setDirty();
+    }
+
+    /** 寫入熱點加密結果：先拿掉上一次加密的點，再換成這次的。zones 由 {@link BRMap#basePoints} 算出。 */
+    public void setHotLoot(BRMap map, List<HotZones.Zone> zones, List<BlockPos> extra) {
+        map.lootPoints.removeAll(map.hotExtra);
+        map.hotExtra.clear();
+        for (BlockPos p : extra) if (map.lootPoints.add(p.immutable())) map.hotExtra.add(p.immutable());
+        map.hotSaved = List.copyOf(zones);
+        map.hotDoubled = true;
+        setDirty();
+        com.provinggrounds.admin.SpawnPointView.changed();
     }
 
     public void setCastleSeed(BRMap map, long seed) {
@@ -356,6 +429,22 @@ public class MapRegistry extends SavedData {
             }
             t.put("labels", lbls);
             if (m.castleSeed != 0) t.putLong("castle_seed", m.castleSeed);
+            if (m.hotDoubled) {
+                CompoundTag h = new CompoundTag();
+                h.putLongArray("extra", m.hotExtra.stream().mapToLong(BlockPos::asLong).toArray());
+                h.putLongArray("spare", m.hotSpares.stream().mapToLong(s -> s.pos().asLong()).toArray());
+                h.putIntArray("rank", m.hotSpares.stream().mapToInt(HotLoot.Spare::rank).toArray());
+                ListTag zs = new ListTag();
+                for (HotZones.Zone z : m.hotSaved) {
+                    CompoundTag zt = new CompoundTag();
+                    zt.putDouble("x", z.x());
+                    zt.putDouble("z", z.z());
+                    zt.putDouble("r", z.r());
+                    zs.add(zt);
+                }
+                h.put("zones", zs);
+                t.put("hot_v34", h);
+            }
             if (m.waitingPos != null) t.putLong("waiting", m.waitingPos.asLong());
             list.add(t);
         }
@@ -379,6 +468,20 @@ public class MapRegistry extends SavedData {
                 m.labels.add(new RegionLabel(lt.getString("n"), lt.getDouble("x"), lt.getDouble("z")));
             }
             m.castleSeed = t.getLong("castle_seed");
+            if (t.contains("hot_v34", Tag.TAG_COMPOUND)) { // 舊存檔沒有這段：維持舊規則
+                CompoundTag h = t.getCompound("hot_v34");
+                m.hotDoubled = true;
+                for (long l : h.getLongArray("extra")) if (m.lootPoints.contains(BlockPos.of(l))) m.hotExtra.add(BlockPos.of(l));
+                long[] sp = h.getLongArray("spare");
+                int[] rank = h.getIntArray("rank");
+                for (int j = 0; j < Math.min(sp.length, rank.length); j++) m.hotSpares.add(new HotLoot.Spare(BlockPos.of(sp[j]), rank[j]));
+                List<HotZones.Zone> zones = new ArrayList<>();
+                for (Tag z : h.getList("zones", Tag.TAG_COMPOUND)) {
+                    CompoundTag zt = (CompoundTag) z;
+                    zones.add(new HotZones.Zone(zt.getDouble("x"), zt.getDouble("z"), zt.getDouble("r")));
+                }
+                m.hotSaved = List.copyOf(zones);
+            }
             if (t.contains("waiting")) m.waitingPos = BlockPos.of(t.getLong("waiting"));
             r.maps.put(m.id, m);
         }

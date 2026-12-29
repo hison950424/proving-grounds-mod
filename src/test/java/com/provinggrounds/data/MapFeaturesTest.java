@@ -22,7 +22,7 @@ class MapFeaturesTest {
             6, 11, 121, 12, 61.0, 91,
             0.65, wasteland, 0.75,
             60, 30, 10,
-            hot, 72, 1.35, 3.0);
+            hot, 72, 1.35, 3.0, 1.0);
     }
 
     private static String all(List<MapFeatures.Item> items) {
@@ -106,6 +106,23 @@ class MapFeaturesTest {
         assertTrue(s.contains("偏低"), s);
         assertTrue(s.contains("共 3 處"), s);
         assertTrue(s.contains("提高到約 25%"), s);
+    }
+
+    /** 第 34 批：加密過的地圖說明點位倍數，出箱率與其他區域相同；焦土廢城仍乘稀缺倍率。 */
+    @Test
+    void denseHotspotsStateRatioAndSameChance() {
+        MapFeatures.Facts o = facts("萬象大陸", MapHazards.Kind.BALLOON, true, false, 3);
+        assertFalse(all(MapFeatures.describe(o)).contains("加密"));
+        String s = all(MapFeatures.describe(dense(false)));
+        assertTrue(s.contains("加密到約 2 倍，每個點約 65% 會出箱（與其他區域相同）"), s);
+        assertTrue(s.contains("提高到約 25%"), s);
+        s = all(MapFeatures.describe(dense(true)));
+        assertTrue(s.contains("加密到約 2 倍，每個點約 49% 會出箱（與其他區域相同）"), s);
+    }
+
+    private static MapFeatures.Facts dense(boolean wasteland) {
+        return new MapFeatures.Facts("焦土廢城", 450, 230, MapHazards.Kind.NONE, true, 2.0, 1.0, 180, 120, 240, 30, 8, 2, 1.5, 1, 200, 100, 300, 40, 6,
+            3, 8, 30, 60, 0.5, 31, 151, 32, 46, 3, true, 6, 11, 121, 12, 61.0, 91, 0.65, wasteland, 0.75, 60, 30, 10, 3, 72, 1.0, 3.0, 2.0);
     }
 
     @Test

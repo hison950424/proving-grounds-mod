@@ -120,6 +120,8 @@ public class PGConfig {
     public final ForgeConfigSpec.BooleanValue hotZonesEnabled;
     public final ForgeConfigSpec.BooleanValue hotZonesHandmade;
     public final ForgeConfigSpec.DoubleValue hotSpawnMultiplier;
+    public final ForgeConfigSpec.DoubleValue hotSpawnMultiplierDense;
+    public final ForgeConfigSpec.DoubleValue hotPointMultiplier;
     public final ForgeConfigSpec.DoubleValue hotHighWeightMultiplier;
     public final ForgeConfigSpec.DoubleValue wastelandSpawnMultiplier;
     public final ForgeConfigSpec.IntValue lootPointsPerTick;
@@ -412,8 +414,12 @@ public class PGConfig {
             .define("hot_zones_enabled_v1", true);
         hotZonesHandmade = builder.comment("手工匯入的地圖（經典、腐蝕之地等，名稱不是生成主題）是否也套用熱點；預設只有生成主題地圖")
             .define("hot_zones_handmade_maps_v1", false);
-        hotSpawnMultiplier = builder.comment("熱點內每個點位生成箱子的機率倍率（乘在 spawn_chance 上，最多 100%）")
+        hotSpawnMultiplier = builder.comment("還沒用第 34 批之後的版本重製過的舊地圖：熱點內每個點位生成箱子的機率倍率（乘在 spawn_chance 上，最多 100%）")
             .defineInRange("hot_spawn_multiplier_v1", 1.35, 1.0, 3.0);
+        hotPointMultiplier = builder.comment("重製地圖時，熱點內的物資點數量加密到原本的幾倍（改了要重製地圖才生效；空間不夠時會少一點）")
+            .defineInRange("hot_point_multiplier_v1", 2.0, 1.0, 3.0);
+        hotSpawnMultiplierDense = builder.comment("物資點已加密的地圖：熱點內每個點位生成箱子的機率倍率（1＝與一般區域相同）")
+            .defineInRange("hot_dense_spawn_multiplier_v1", 1.0, 0.1, 3.0);
         hotHighWeightMultiplier = builder.comment("熱點內高階箱的權重倍率（預設 3 倍：10/100 → 約 25%，不是必出）")
             .defineInRange("hot_high_weight_multiplier_v1", 3.0, 1.0, 20.0);
         wastelandSpawnMultiplier = builder.comment("焦土廢城整張圖的箱子生成機率倍率（物資稀少地圖，乘在 spawn_chance 上）")

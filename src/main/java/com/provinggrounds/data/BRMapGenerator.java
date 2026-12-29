@@ -107,6 +107,9 @@ public final class BRMapGenerator {
         int lootAdded;
         double extraLootRatio = -1.0;
         double extraLootOwed;
+        /** 熱點加密（第 34 批）：完整重製，或這張圖本來就加密過才做；舊地圖只做局部重製時維持舊規則。 */
+        boolean hotScheme;
+        HotLootStep hotStep;
         boolean altarsPlaced;
         int microIdx;
         int coverIdx;
@@ -451,6 +454,8 @@ public final class BRMapGenerator {
         // 地形與地表都要用這次佈局的種子
         Job job = new Job(server.overworld(), plan.preset, src, id, plan, isRegen, mask, clearAreas,
             oldPlan == null ? java.util.Set.of() : new java.util.HashSet<>(oldPlan.covers));
+        MapRegistry.BRMap target = reg.getMap(id);
+        job.hotScheme = !partial || target != null && target.hotDoubled;
         if (partial) {
             MapRegistry.BRMap oldMap = reg.getMap(id);
             if (oldMap != null) {
@@ -830,6 +835,7 @@ public final class BRMapGenerator {
         canvas.finalizeShapes();
         topUpLoot(job, b.bp().lootCount(), canvas);
         registerLoot(job, canvas);
+        registerSpares(job, canvas);
 
         if (job.majorIdx % 8 == 0) {
             say(job.src, String.format("[#%d %s] 大城區建築進度 %d / %d（物資點 %d）",
@@ -852,6 +858,7 @@ public final class BRMapGenerator {
             canvas.finalizeShapes();
             topUpLoot(job, sb.kind().lootCount, canvas);
             registerLoot(job, canvas);
+            registerSpares(job, canvas);
         }
         if (job.smallIdx >= job.plan.smallBuildings.size()) {
             if (!job.yardWallsDone) {
@@ -887,6 +894,7 @@ public final class BRMapGenerator {
                 WildStructures.buildMicroPoi(m.kind(), canvas, m.biome());
                 canvas.finalizeShapes();
                 registerLoot(job, canvas);
+                registerSpares(job, canvas);
             }
             if (job.microIdx < job.plan.microPois.size()) return false;
         } else {
@@ -943,6 +951,7 @@ public final class BRMapGenerator {
             MapRegistry.BRMap map = reg.getMap(job.mapId);
             if (map != null) reg.setCastleSeed(map, job.preset.seed());
         }
+        if (job.hotScheme && !tickHotLoot(job)) return false;
         BRLayoutStore.get(job.level.getServer()).put(job.mapId, job.plan);
         job.phase = Phase.RELIGHT;
         return false;
@@ -981,6 +990,96 @@ public final class BRMapGenerator {
                 job.lootAdded++;
             }
         }
+    }
+
+    /** 記下這棟的備用點：最多是原有點數的 2 倍，等熱點位置定下來再決定用哪些。 */
+    private static void registerSpares(Job job, BuildingCanvas canvas) {
+        if (!job.hotScheme) return;
+        MapRegistry reg = MapRegistry.get(job.level.getServer());
+        MapRegistry.BRMap map = reg.getMap(job.mapId);
+        if (map == null) return;
+        int base = canvas.lootPoints().size();
+        List<BlockPos> spots = canvas.spareLoot(base * 2, job.preset.seed());
+        reg.addSpares(map, HotLoot.ranked(spots, base));
+    }
+
+    /** 熱點加密的進度：先把候選格子一批一批確認過（要讀區塊），全部看完才挑。 */
+    private static final class HotLootStep {
+        List<BlockPos> base;
+        List<HotZones.Zone> zones;
+        final Deque<HotLoot.Spare> todo = new ArrayDeque<>();
+        final List<HotLoot.Spare> good = new ArrayList<>();
+        List<int[]> keepClear = List.of();
+    }
+
+    /** 全部蓋完之後：由原有物資點算出熱點，再把熱點內的物資點加密。做完回傳 true。 */
+    private static boolean tickHotLoot(Job job) {
+        MapRegistry reg = MapRegistry.get(job.level.getServer());
+        MapRegistry.BRMap map = reg.getMap(job.mapId);
+        if (map == null) return true;
+        progress(job, "加密熱點物資點", 0.86f);
+        HotLootStep st = job.hotStep;
+        if (st == null) {
+            job.hotStep = st = new HotLootStep();
+            st.base = map.basePoints();
+            int n = st.base.size();
+            double[] xs = new double[n], zs = new double[n];
+            for (int i = 0; i < n; i++) { xs[i] = st.base.get(i).getX() + 0.5; zs[i] = st.base.get(i).getZ() + 0.5; }
+            st.zones = HotZones.find(xs, zs, map.centerX, map.centerZ, map.radius);
+            for (HotLoot.Spare s : map.hotSpares()) for (HotZones.Zone z : st.zones) if (HotLoot.inside(z, s.pos())) { st.todo.add(s); break; }
+            if (job.preset.theme() == BRMapPresets.Theme.NEON) st.keepClear = neonOpenings(job);
+            return false;
+        }
+        long deadline = System.nanoTime() + COVER_BUDGET_MS * 1_000_000L;
+        while (!st.todo.isEmpty() && System.nanoTime() < deadline) {
+            HotLoot.Spare s = st.todo.poll();
+            if (map.contains(s.pos().getX() + 0.5, s.pos().getZ() + 0.5) && crateSpotOk(job.level, s.pos(), st.keepClear)) st.good.add(s);
+        }
+        if (!st.todo.isEmpty()) return false;
+        double mul = com.provinggrounds.config.PGConfig.SERVER.hotPointMultiplier.get();
+        List<BlockPos> extra = HotLoot.pick(st.base, st.good, st.zones, mul, p -> true);
+        reg.setHotLoot(map, st.zones, extra);
+        for (int i = 0; i < st.zones.size(); i++) {
+            HotZones.Zone z = st.zones.get(i);
+            long before = st.base.stream().filter(p -> HotLoot.inside(z, p)).count(), add = extra.stream().filter(p -> HotLoot.inside(z, p)).count();
+            ProvingGroundsMod.LOGGER.info("Hot zone {} on map {}: center ({}, {}) r={} points {} + {}", i + 1, job.mapId, (int) z.x(), (int) z.z(), (int) z.r(), before, add);
+            say(job.src, String.format("[#%d %s] 熱點 %d：物資點 %d → %d 個", job.mapId, job.preset.displayName(), i + 1, before, before + add), ChatFormatting.GRAY);
+        }
+        job.lootAdded += extra.size();
+        return true;
+    }
+
+    /** 天橋與城牆等後來才蓋的東西可能占到備用點：放的時候再看一次現在的世界。 */
+    private static boolean crateSpotOk(ServerLevel level, BlockPos p, List<int[]> keepClear) {
+        for (int[] b : keepClear) {
+            if (p.getX() >= b[0] && p.getX() <= b[3] && p.getY() >= b[1] && p.getY() <= b[4] && p.getZ() >= b[2] && p.getZ() <= b[5]) return false;
+        }
+        BlockState at = level.getBlockState(p);
+        return (at.isAir() || at.getBlock() instanceof com.provinggrounds.block.CrateBlock)
+            && !level.getBlockState(p.above()).blocksMotion() && level.getBlockState(p.below()).blocksMotion();
+    }
+
+    /** 霓虹深城：天橋開口與屋頂滑索吊臂口往樓內 3 格保持淨空（這些開口是大樓蓋好之後才打通的）。{ x0,y0,z0,x1,y1,z1 } */
+    private static List<int[]> neonOpenings(Job job) {
+        List<CyberSkybridges.Bridge> bridges = job.bridges != null ? job.bridges
+            : CyberSkybridges.plan(job.plan.buildings.stream().toList(), job.plan.centerX, job.plan.centerZ, job.preset.radius() - 14.0);
+        List<CyberZiplines.Line> lines = job.ziplines != null ? job.ziplines
+            : CyberZiplines.plan(job.plan.buildings.stream().toList(), bridges, job.plan.altars, job.plan.centerX, job.plan.centerZ,
+                job.preset.radius() - 14.0, (x, z) -> job.plan.surfaceY(x, z));
+        List<int[]> out = new ArrayList<>();
+        for (CyberSkybridges.Bridge br : bridges) for (CyberSkybridges.Gate g : br.gates()) {
+            out.add(g.alongX() ? opening(g.wallX(), br.deckY(), g.wallZ(), g.out(), 0) : opening(g.wallX(), br.deckY(), g.wallZ(), 0, g.out()));
+        }
+        for (CyberZiplines.Line l : lines) for (CyberZiplines.End e : List.of(l.a(), l.b())) {
+            if (e.roof()) out.add(opening(e.edgeX(), e.baseY(), e.edgeZ(), e.nx(), e.nz()));
+        }
+        return out;
+    }
+
+    /** 牆上開口（floorY＝地板方塊、nx/nz＝往外的方向）：往內 3 格、往外 3 格、左右各 2 格。 */
+    static int[] opening(int x, int floorY, int z, int nx, int nz) {
+        int sx = nx != 0 ? 3 : 2, sz = nz != 0 ? 3 : 2;
+        return new int[] { x - sx, floorY + 1, z - sz, x + sx, floorY + 3, z + sz };
     }
 
     private static boolean tickWaitRender(Job job) {

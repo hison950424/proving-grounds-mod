@@ -258,17 +258,22 @@ class WildStructuresWalkTest {
     /** 不跑建構子的假伺服器世界：y=64 以下是石頭地面，只存方塊。 */
     abstract static class FakeServer extends ServerLevel {
         Map<BlockPos, BlockState> blocks;
+        int ground;
 
         private FakeServer() {
             super(null, null, null, null, null, null, null, false, 0L, List.of(), false, null);
         }
 
-        static FakeServer create() {
+        static FakeServer create() { return create(64); }
+
+        /** ground＝地面方塊的 y。 */
+        static FakeServer create(int ground) {
             try {
                 Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
                 f.setAccessible(true);
                 FakeServer w = (FakeServer) ((sun.misc.Unsafe) f.get(null)).allocateInstance(Impl.class);
                 w.blocks = new HashMap<>();
+                w.ground = ground;
                 return w;
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
@@ -285,7 +290,7 @@ class WildStructuresWalkTest {
 
         @Override public BlockState getBlockState(BlockPos p) {
             BlockState st = blocks.get(p);
-            return st != null ? st : (p.getY() <= 64 ? Blocks.STONE : Blocks.AIR).defaultBlockState();
+            return st != null ? st : (p.getY() <= ground ? Blocks.STONE : Blocks.AIR).defaultBlockState();
         }
         @Override public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
         @Override public boolean isInWorldBounds(BlockPos p) { return true; }

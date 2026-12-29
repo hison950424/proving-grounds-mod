@@ -918,6 +918,31 @@ public final class BuildingCanvas {
      */
     public int addExtraLoot(int extra, long seed) {
         if (extra <= 0 || lootPoints.isEmpty()) return 0;
+        List<BlockPos> added = spread(lootPool(), extra, seed, null, lootPoints, 9.0);
+        lootPoints.addAll(added);
+        return added.size();
+    }
+
+    /**
+     * 熱點加密用的備用點（第 34 批，補完一般物資點之後呼叫）：挑選方式同 {@link #addExtraLoot}，但不登記成物資點，
+     * 而且把箱子當實心方塊檢查建築通則：不讓走道變窄、不切斷通路、不貼著門、按鈕、樓梯與梯子。
+     */
+    public List<BlockPos> spareLoot(int max, long seed) {
+        if (max <= 0 || lootPoints.isEmpty()) return List.of();
+        InteriorRules rules = new InteriorRules(this);
+        rules.crates(lootPoints);
+        List<BlockPos> pool = lootPool();
+        List<BlockPos> out = spread(pool, max, seed, rules, lootPoints, 9.0);
+        if (out.size() < max) { // 小房子隔 3 格放不下，剩下的改成至少隔 2 格（走道寬度照樣要合格）
+            List<BlockPos> taken = new ArrayList<>(lootPoints);
+            taken.addAll(out);
+            out.addAll(spread(pool, max - out.size(), seed, rules, taken, 4.0));
+        }
+        return out;
+    }
+
+    /** 貼著掩體、從外圍走得到、不擋門與樓梯的空位。 */
+    private List<BlockPos> lootPool() {
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
         for (BlockPos p : previous.keySet()) {
             minX = Math.min(minX, p.getX());
@@ -958,19 +983,25 @@ public final class BuildingCanvas {
         for (BlockPos p : seen) {
             if (previous.containsKey(p.below()) && isValidOpenSlot(p) && countAdjacentCover(p) >= 1 && !isDoorwayPassage(p)) pool.add(p);
         }
-        int added = 0;
-        while (added < extra) {
+        return pool;
+    }
+
+    /** 從空位裡挑最多 extra 個，彼此與既有物資點的距離平方至少 minSq、盡量分散；rules 不是 null 時還要通過建築通則。 */
+    private List<BlockPos> spread(List<BlockPos> pool, int extra, long seed, @Nullable InteriorRules rules, Collection<BlockPos> existing, double minSq) {
+        List<BlockPos> added = new ArrayList<>();
+        List<BlockPos> taken = new ArrayList<>(existing);
+        while (added.size() < extra) {
             BlockPos best = null;
             double bestScore = 0.0;
             for (BlockPos p : pool) {
                 double near = 144.0;
-                for (BlockPos q : lootPoints) {
+                for (BlockPos q : taken) {
                     double dy = (p.getY() - q.getY()) * 3.0; // 不同樓層視為離得遠
                     double dx = p.getX() - q.getX(), dz = p.getZ() - q.getZ();
                     near = Math.min(near, dx * dx + dz * dz + dy * dy);
-                    if (near < 9.0) break;
+                    if (near < minSq) break;
                 }
-                if (near < 9.0) continue;
+                if (near < minSq) continue;
                 long h = (p.asLong() ^ seed) * 0x9E3779B97F4A7C15L;
                 double score = near * (0.6 + 0.4 * ((h >>> 40) / (double) (1 << 24)));
                 if (score > bestScore) {
@@ -979,8 +1010,12 @@ public final class BuildingCanvas {
                 }
             }
             if (best == null) break;
-            lootPoints.add(best);
-            added++;
+            if (rules != null && !rules.addCrate(best)) {
+                pool.remove(best);
+                continue;
+            }
+            taken.add(best);
+            added.add(best);
         }
         return added;
     }

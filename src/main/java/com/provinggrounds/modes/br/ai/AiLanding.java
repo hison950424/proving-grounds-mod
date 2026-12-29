@@ -109,14 +109,19 @@ final class AiLanding {
             grid.computeIfAbsent(key, k -> new ArrayList<>()).add(p);
         }
         List<Area> out = new ArrayList<>();
+        boolean likes = likesHot(self);
         for (List<BlockPos> list : grid.values()) {
             BlockPos at = list.get(self.getRandom().nextInt(list.size()));
-            out.add(new Area(Vec3.atBottomCenterOf(at), worth(list.size(), likesHot(self) && hot(map, at.getX(), at.getZ()))));
+            int extra = 0;
+            if (map.hotDoubled) for (BlockPos p : list) if (map.hotExtra.contains(p)) extra++;
+            int loot = !likes ? list.size() - extra // 弱的不看熱點，也不知道那裡加密過
+                : worth(list.size(), !map.hotDoubled && hot(map, at.getX(), at.getZ())); // 加密過的地圖點數本來就多，不再加權
+            out.add(new Area(Vec3.atBottomCenterOf(at), loot));
         }
         return out;
     }
 
-    /** 物資熱點（大地圖上對所有人畫出來）的房區在排名時多算一半；箱子出現率與高階箱機率本來就比較高。 */
+    /** 物資熱點（大地圖上對所有人畫出來）的房區在排名時多算一半（只用在還沒加密的舊地圖，加密過的直接看點數）。 */
     static int worth(int points, boolean hot) { return hot ? points + (points + 1) / 2 : points; }
 
     /** 弱的 AI 不看大地圖上的熱點。 */

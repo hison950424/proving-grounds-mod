@@ -745,6 +745,41 @@ final class InteriorRules {
         return after <= before;
     }
 
+    // ── 物資箱（第 34 批熱點加密） ──────────────────────────────────────────
+
+    /** 物資箱的位置（世界座標已轉成局部座標）；檢查寬度時當成實心方塊。 */
+    private final List<int[]> crates = new ArrayList<>();
+
+    /** 登記建築原有的物資點。 */
+    void crates(Collection<BlockPos> points) {
+        for (BlockPos p : points) crate(c.toLocal(p));
+    }
+
+    private void crate(int[] l) {
+        if (!in(l[0], l[1], l[2])) return;
+        crates.add(l);
+        loot[at(l[0], l[1], l[2])] = true; // 之後的箱子不可以把通往這裡的路切斷
+    }
+
+    /** 這格能不能再放一個物資箱；可以就登記並回傳 true。 */
+    boolean addCrate(BlockPos p) {
+        int[] l = c.toLocal(p);
+        int x = l[0], y = l[1], z = l[2];
+        if (!in(x, y, z) || !in(x, y + 1, z) || !stand(x, y, z) || busy(x, y, z, false) || onFurniture(x, y, z)) return false;
+        if (splits(x, z, x, z, y, Set.of(at(x, y, z)))) return false;
+        List<int[]> near = new ArrayList<>();
+        for (int[] q : crates) if (q[1] == y && Math.abs(q[0] - x) <= 6 && Math.abs(q[2] - z) <= 6 && cls[at(q[0], y, q[2])] < PART) near.add(new int[] { q[0], q[2] });
+        List<Edit> others = place(near, y, 1);
+        int before = narrowIn(x, z, x, z, y) + narrowIn(x, z, x, z, y + 1); // 箱頂也站得上去，上面那層一起看
+        List<Edit> self = place(List.of(new int[] { x, z }), y, 1);
+        int after = narrowIn(x, z, x, z, y) + narrowIn(x, z, x, z, y + 1);
+        undo(self);
+        undo(others);
+        if (after > before) return false;
+        crate(l);
+        return true;
+    }
+
     // ── 檢查（單元測試用） ──────────────────────────────────────────────────
 
     List<Issue> issues() {

@@ -761,9 +761,12 @@ public class PGCommand {
             com.provinggrounds.data.HotZones.Zone z = hot.get(i);
             int inside = 0;
             for (BlockPos p : m.lootPoints) if (z.contains(p.getX() + 0.5, p.getZ() + 0.5)) inside++;
-            ok(src, String.format("熱點 %d：中心 (%.0f, %.0f) 半徑 %.0f 格，內有 %d 個點位（高階權重 ×%.1f、生成機率 ×%.2f）",
-                i + 1, z.x(), z.z(), z.r(), inside, c.hotHighWeightMultiplier.get(), c.hotSpawnMultiplier.get()), false);
+            int extra = 0;
+            for (BlockPos p : m.hotExtra) if (com.provinggrounds.data.HotLoot.inside(z, p)) extra++;
+            ok(src, String.format("熱點 %d：中心 (%.0f, %.0f) 半徑 %.0f 格，內有 %d 個點位（其中加密 %d 個；高階權重 ×%.1f、生成機率 ×%.2f）",
+                i + 1, z.x(), z.z(), z.r(), inside, extra, c.hotHighWeightMultiplier.get(), m.hotSpawnMultiplier()), false);
         }
+        if (!hot.isEmpty() && !m.hotDoubled) ok(src, "這張圖還沒用新版重製，熱點沿用舊規則（出箱率較高、物資點沒有加密）；完整重製後才會加密。", false);
         return m.lootPoints.size();
     }
 
