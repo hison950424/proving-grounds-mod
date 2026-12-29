@@ -211,13 +211,14 @@ public final class DiveLock {
     /** 這個實體現在是否被飛撲鎖住。客戶端只認得自己（本地玩家）。 */
     public static boolean locked(@Nullable Entity e) {
         if (!(e instanceof Player p)) return false;
+        if (Zipline.isRiding(p)) return true; // 掛在滑索上：雙手舉過頭，視為空手（第 26 批）
         if (!p.level().isClientSide()) return WallClimb.isPeeking(p) || ProneManager.isMidairDiving(p);
         return p.isLocalPlayer() && (WallClimb.isPeeking(p) || (ClientDiveData.diving() && airborne(p)));
     }
 
     /** 這個人現在能不能用這件東西：只有飛撲中的投擲物放行，窺探中一律不行。 */
     public static boolean allows(Entity e, ItemStack stack) {
-        return !WallClimb.isPeeking(e) && throwable(stack);
+        return !WallClimb.isPeeking(e) && !Zipline.isRiding(e) && throwable(stack);
     }
 
     /** 還在空中（接觸地面／入水／攀爬／上載具／滑翔都算結束）。 */

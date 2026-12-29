@@ -41,7 +41,8 @@ public final class ElevatorEvents {
     /** 大逃殺搭完後的冷卻時間（0 = 取消冷卻，只保留啟動使用時間）。 */
     public static final int BR_COOLDOWN_TICKS = 0;
 
-    private record PendingRide(ServerLevel level, BlockPos from, BlockPos target, boolean up, long triggerTick) {}
+    /** from＝觸發時腳下的那一格；platform＝整座相連平台（出發層）；dy＝要上下幾格。 */
+    private record PendingRide(ServerLevel level, BlockPos from, java.util.Set<BlockPos> platform, int dy, boolean up, long triggerTick) {}
 
     private static final Map<UUID, Long> COOLDOWN_UNTIL = new HashMap<>();
     private static final Map<UUID, PendingRide> PENDING = new HashMap<>();
@@ -66,7 +67,7 @@ public final class ElevatorEvents {
 
         ServerLevel level = p.serverLevel();
         if (p.isDeadOrDying() || !isMatchActive()
-            || level != ride.level() || !isWithinElevatorColumn(p, ride.from())) {
+            || level != ride.level() || !isWithinPlatform(p, ride.platform())) {
             PENDING.remove(p.getUUID());
             p.displayClientMessage(Component.literal("已離開電梯，取消搭乘").withStyle(ChatFormatting.GRAY), true);
             return;
@@ -76,12 +77,12 @@ public final class ElevatorEvents {
         long left = ride.triggerTick() - now;
         if (left <= 0) {
             PENDING.remove(p.getUUID());
-            if (!hasRoom(level, ride.target())) {
+            if (!platformHasRoom(level, ride.platform(), ride.dy())) {
                 p.displayClientMessage(Component.literal(ride.up() ? "上方的電梯被擋住了" : "下方的電梯被擋住了")
                     .withStyle(ChatFormatting.RED), true);
                 return;
             }
-            completeTeleport(p, level, ride.from(), ride.target(), BR_COOLDOWN_TICKS, true);
+            completeTeleport(p, level, ride.from(), ride.from().above(ride.dy()), BR_COOLDOWN_TICKS, true);
             return;
         }
 
@@ -89,7 +90,7 @@ public final class ElevatorEvents {
             p.displayClientMessage(Component.literal(String.format("電梯啟動中（%.1f 秒，請勿離開方塊）", left / 20.0))
                 .withStyle(ChatFormatting.AQUA), true);
             spawnWarningParticles(level, ride.from(), 3);
-            spawnWarningParticles(level, ride.target(), 4);
+            spawnWarningParticles(level, ride.from().above(ride.dy()), 4);
         }
     }
 
@@ -140,24 +141,30 @@ public final class ElevatorEvents {
             return;
         }
 
-        BlockPos target = null;
+        java.util.Set<BlockPos> platform = platformOf(level, from);
+        if (platform == null) return;
+        int dy = 0;
         boolean blocked = false;
         int step = up ? 1 : -1;
         for (int i = 1; i <= MAX_RANGE; i++) {
             BlockPos pos = from.offset(0, step * i, 0);
             if (level.isOutsideBuildHeight(pos)) break;
             if (!level.getBlockState(pos).is(PGBlocks.ELEVATOR.get())) continue;
-            if (hasRoom(level, pos)) { target = pos; break; }
-            blocked = true; // 這台被擋住：繼續找更遠的
+            // 每一層的平台必須與出發層完全一樣（同樣的水平位置與相連數量）；不一樣的當作不是同一座電梯，繼續找
+            java.util.Set<BlockPos> other = platformOf(level, pos);
+            if (other == null || !sameShape(platform, other, step * i)) continue;
+            if (platformHasRoom(level, platform, step * i)) { dy = step * i; break; }
+            blocked = true; // 這層被擋住：繼續找更遠的
         }
-        if (target == null) {
+        if (dy == 0) {
             if (blocked) p.displayClientMessage(Component.literal(up ? "上方的電梯被擋住了" : "下方的電梯被擋住了"), true);
             return;
         }
+        BlockPos target = from.above(dy);
 
         if (useMatchRule(p)) {
             NEED_RELEASE.add(p.getUUID());
-            PENDING.put(p.getUUID(), new PendingRide(level, from, target, up, now + BR_DELAY_TICKS));
+            PENDING.put(p.getUUID(), new PendingRide(level, from, platform, dy, up, now + BR_DELAY_TICKS));
             level.playSound(null, from.getX() + 0.5, from.getY() + 0.5, from.getZ() + 0.5,
                 SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 1.1f, 0.9f);
             level.playSound(null, target.getX() + 0.5, target.getY() + 0.5, target.getZ() + 0.5,
@@ -177,7 +184,7 @@ public final class ElevatorEvents {
         if (cdTicks > 0) COOLDOWN_UNTIL.put(p.getUUID(), now + cdTicks);
         else COOLDOWN_UNTIL.remove(p.getUUID());
         NEED_RELEASE.add(p.getUUID());
-        double ox = p.getX() - from.getX(), oz = p.getZ() - from.getZ(); // 保留在方塊上的水平位置
+        double ox = p.getX() - target.getX(), oz = p.getZ() - target.getZ(); // 保留在平台上的水平位置（相連平台上上下層同位置）
         if (loudWarning) {
             level.playSound(null, from.getX() + 0.5, from.getY() + 0.5, from.getZ() + 0.5,
                 SoundEvents.PISTON_CONTRACT, SoundSource.BLOCKS, 1.2f, 0.9f);
@@ -222,6 +229,47 @@ public final class ElevatorEvents {
         if (dx > 0.72 || dz > 0.72) return false;
         double relY = p.getY() - (from.getY() + 1.0);
         return relY >= -0.15 && relY <= 1.65;
+    }
+
+    /** 相連平台的格數上限（超過就當作不是電梯）。 */
+    private static final int MAX_PLATFORM = 64;
+
+    /** 同一層上四向相連的電梯方塊（含起點）；超過上限回傳 null。 */
+    static java.util.Set<BlockPos> platformOf(ServerLevel level, BlockPos start) {
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<>();
+        seen.add(start);
+        q.add(start);
+        while (!q.isEmpty()) {
+            BlockPos c = q.poll();
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                BlockPos n = c.relative(d);
+                if (seen.contains(n) || !level.getBlockState(n).is(PGBlocks.ELEVATOR.get())) continue;
+                if (seen.size() >= MAX_PLATFORM) return null;
+                seen.add(n);
+                q.add(n);
+            }
+        }
+        return seen;
+    }
+
+    /** 兩層平台形狀完全相同（把 a 整體上移 dy 後格子一一相同）。 */
+    static boolean sameShape(java.util.Set<BlockPos> a, java.util.Set<BlockPos> b, int dy) {
+        if (a.size() != b.size()) return false;
+        for (BlockPos c : a) if (!b.contains(c.above(dy))) return false;
+        return true;
+    }
+
+    /** 目標層整座平台上方 2 格都沒東西擋。 */
+    private static boolean platformHasRoom(ServerLevel level, java.util.Set<BlockPos> platform, int dy) {
+        for (BlockPos c : platform) if (!hasRoom(level, c.above(dy))) return false;
+        return true;
+    }
+
+    /** 讀條期間：玩家仍在整座平台範圍內（任一格上方，允許原地跳躍）就持續倒數，走到另一格不取消。 */
+    private static boolean isWithinPlatform(ServerPlayer p, java.util.Set<BlockPos> platform) {
+        for (BlockPos c : platform) if (isWithinElevatorColumn(p, c)) return true;
+        return false;
     }
 
     /** 電梯方塊上方 2 格沒有會擋住人的方塊。 */

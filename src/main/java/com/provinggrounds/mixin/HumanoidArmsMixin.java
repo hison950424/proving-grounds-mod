@@ -35,7 +35,7 @@ public abstract class HumanoidArmsMixin {
                                            float netHeadYaw, float headPitch, CallbackInfo ci) {
         if (!(entity instanceof Player p)) return;
         HumanoidModel<?> m = (HumanoidModel<?>) (Object) this;
-        boolean chuteOpen = ChuteSyncPacket.isOpen(p.getId()) && !p.onGround() && !p.isInWater();
+        boolean chuteOpen = (ChuteSyncPacket.isOpen(p.getId()) && !p.onGround() && !p.isInWater()) || com.provinggrounds.core.Zipline.visualRiding(p); // 滑索：同樣雙手舉過頭（第 26 批）
 
         // 陸地趴下／站起過渡與爬行，或翻爬前方台階／牆面：直接使用與 Hitbox 相同的算式，徹底消除與 Hitbox 偏差
         float pt = net.minecraft.client.Minecraft.getInstance().getFrameTime();

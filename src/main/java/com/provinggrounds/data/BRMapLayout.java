@@ -653,7 +653,8 @@ public final class BRMapLayout {
         int want = plan.preset.districts().stream().mapToInt(d -> d.buildingIds().size()).sum();
         if (plan.buildings.size() != want || plan.altars.size() != plan.preset.altarCount()) return false;
         // 兩個城區的平台高度不同，範圍不能碰在一起
-        for (int i = 0; i < plan.districts.size(); i++) {
+        // （霓虹深城整張圖同一高度、街區本來就相連，不檢查）
+        for (int i = 0; i < plan.districts.size() && plan.preset.theme() != Theme.NEON; i++) {
             DistrictBox a = plan.districts.get(i);
             for (int j = i + 1; j < plan.districts.size(); j++) {
                 DistrictBox b = plan.districts.get(j);
@@ -1384,7 +1385,9 @@ public final class BRMapLayout {
             }
         }
         if (pointHitsAnyBuilding(x, z, 9, terrain.buildings, terrain.smallBuildings)) return false;
+        // 霓虹深城的街區連成一片高樓，祭壇放在樓與樓之間的街上（只避開建築本體）；其他地圖祭壇不進城區
         for (DistrictBox d : terrain.districts) {
+            if (preset.theme() == Theme.NEON) break;
             if (x >= d.minX() - 6 && x <= d.maxX() + 6 && z >= d.minZ() - 6 && z <= d.maxZ() + 6) return false;
         }
         for (CompoundBox c : terrain.compounds) {

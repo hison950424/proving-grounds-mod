@@ -1,0 +1,61 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "body": "minecraft:block/polished_blackstone_bricks",
+    "light": "minecraft:block/sea_lantern",
+    "particle": "minecraft:block/polished_blackstone_bricks"
+  },
+  "elements": [
+    {
+      "from": [3, 3, 3], "to": [13, 13, 13],
+      "faces": {
+        "down":  { "uv": [0, 0, 16, 16], "texture": "#body" },
+        "up":    { "uv": [0, 0, 16, 16], "texture": "#body" },
+        "north": { "uv": [0, 0, 16, 16], "texture": "#body" },
+        "south": { "uv": [0, 0, 16, 16], "texture": "#body" },
+        "west":  { "uv": [0, 0, 16, 16], "texture": "#body" },
+        "east":  { "uv": [0, 0, 16, 16], "texture": "#body" }
+      }
+    },
+    {
+      "from": [5, 0, 5], "to": [11, 3, 11],
+      "faces": {
+        "down":  { "uv": [5, 5, 11, 11], "texture": "#body" },
+        "north": { "uv": [5, 13, 11, 16], "texture": "#body" },
+        "south": { "uv": [5, 13, 11, 16], "texture": "#body" },
+        "west":  { "uv": [5, 13, 11, 16], "texture": "#body" },
+        "east":  { "uv": [5, 13, 11, 16], "texture": "#body" }
+      }
+    },
+    {
+      "from": [6, 13, 6], "to": [10, 14, 10],
+      "faces": {
+        "up":    { "uv": [6, 6, 10, 10], "texture": "#light" },
+        "north": { "uv": [6, 2, 10, 3], "texture": "#light" },
+        "south": { "uv": [6, 2, 10, 3], "texture": "#light" },
+        "west":  { "uv": [6, 2, 10, 3], "texture": "#light" },
+        "east":  { "uv": [6, 2, 10, 3], "texture": "#light" }
+      }
+    },
+    {
+      "from": [2, 6, 6], "to": [3, 10, 10],
+      "faces": {
+        "west":  { "uv": [6, 6, 10, 10], "texture": "#light" },
+        "up":    { "uv": [2, 6, 3, 10], "texture": "#light" },
+        "down":  { "uv": [2, 6, 3, 10], "texture": "#light" },
+        "north": { "uv": [6, 6, 7, 10], "texture": "#light" },
+        "south": { "uv": [6, 6, 7, 10], "texture": "#light" }
+      }
+    },
+    {
+      "from": [13, 6, 6], "to": [14, 10, 10],
+      "faces": {
+        "east":  { "uv": [6, 6, 10, 10], "texture": "#light" },
+        "up":    { "uv": [2, 6, 3, 10], "texture": "#light" },
+        "down":  { "uv": [2, 6, 3, 10], "texture": "#light" },
+        "north": { "uv": [6, 6, 7, 10], "texture": "#light" },
+        "south": { "uv": [6, 6, 7, 10], "texture": "#light" }
+      }
+    }
+  ]
+}

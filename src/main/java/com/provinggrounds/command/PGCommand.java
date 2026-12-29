@@ -365,7 +365,7 @@ public class PGCommand {
                 }))
                 .then(Commands.argument("id", IntegerArgumentType.integer(1))
                     .executes(ctx -> mapRender(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "id")))))
-            // 程序化生成 7 張區域密集主題地圖（300 / 400 / 500 / 600 / 700 / 霓虹深城 300 / 焦土廢城 400 格）
+            // 程序化生成 7 張區域密集主題地圖（300 / 400 / 500 / 600 / 700 / 霓虹深城 200 / 焦土廢城 400 格）
             .then(Commands.literal("generate").requires(OP)
                 .then(Commands.literal("list").executes(ctx -> mapGenerateList(ctx.getSource())))
                 .then(Commands.literal("all").executes(ctx -> mapGenerateAll(ctx.getSource())))
@@ -488,7 +488,7 @@ public class PGCommand {
     private static int mapGenerateRegenOne(CommandSourceStack src, int mapId, String token) {
         var preset = com.provinggrounds.data.BRMapPresets.byKeyOrSize(token);
         if (preset == null) {
-            fail(src, "找不到地圖預設「" + token + "」。可用：harbor(300)、desert(400)、arctic(500)、imperial(600)、continent(700)、neon(300)、wasteland(400)");
+            fail(src, "找不到地圖預設「" + token + "」。可用：harbor(300)、desert(400)、arctic(500)、imperial(600)、continent(700)、neon(200)、wasteland(400)");
             return 0;
         }
         String err = com.provinggrounds.data.BRMapGenerator.startRegenOne(src.getServer(), mapId, preset, src);
@@ -499,7 +499,7 @@ public class PGCommand {
     private static int mapGenerateOne(CommandSourceStack src, String token) {
         var preset = com.provinggrounds.data.BRMapPresets.byKeyOrSize(token);
         if (preset == null) {
-            fail(src, "找不到地圖預設「" + token + "」。可用：harbor(300)、desert(400)、arctic(500)、imperial(600)、continent(700)、neon(300)、wasteland(400)");
+            fail(src, "找不到地圖預設「" + token + "」。可用：harbor(300)、desert(400)、arctic(500)、imperial(600)、continent(700)、neon(200)、wasteland(400)");
             return 0;
         }
         String err = com.provinggrounds.data.BRMapGenerator.startSingle(src.getServer(), preset, src);

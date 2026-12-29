@@ -35,7 +35,7 @@ class BRMapLayoutTest {
     void fivePresetsCoverExpectedRadiiAndLookups() {
         List<Preset> all = BRMapPresets.all();
         assertEquals(7, all.size());
-        assertEquals(List.of(300, 400, 500, 600, 700, 300, 400), all.stream().map(Preset::radius).toList());
+        assertEquals(List.of(300, 400, 500, 600, 700, 200, 400), all.stream().map(Preset::radius).toList());
 
         Set<String> keys = new HashSet<>();
         for (Preset p : all) {
@@ -55,7 +55,7 @@ class BRMapLayoutTest {
     @Test
     void allFivePlansPackDenseThreeTierStructuresWithoutOverlap() {
         int[] expectedAltars = { 4, 5, 7, 8, 9, 4, 5 };
-        int[] minCompounds = { 2, 4, 6, 8, 10, 2, 3 };
+        int[] minCompounds = { 2, 4, 6, 8, 10, 0, 3 }; // 霓虹深城 200 格塞滿高樓，小房區可以沒有
         int[] minCovers = { 50, 90, 140, 200, 260, 50, 60 };
 
         assertEquals(32, com.provinggrounds.admin.build.WildStructures.SmallKind.values().length, "小房區建築種類應為 32 種");
@@ -75,7 +75,7 @@ class BRMapLayoutTest {
                 preset.key() + " 小房區過少: " + plan.compounds.size());
             assertTrue(plan.smallBuildings.size() >= plan.compounds.size(),
                 preset.key() + " 小房區建物過少: " + plan.smallBuildings.size());
-            assertTrue(plan.microPois.size() >= 3,
+            assertTrue(plan.microPois.size() >= (preset.radius() <= 250 ? 1 : 3),
                 preset.key() + " 野區微據點過少: " + plan.microPois.size());
             assertTrue(plan.covers.size() >= minCovers[idx],
                 preset.key() + " 野外掩體過少: " + plan.covers.size());

@@ -119,6 +119,14 @@ public final class PGBlocks {
     public static final RegistryObject<BlockEntityType<com.provinggrounds.block.HealPackSpawnerBlockEntity>> HEAL_PACK_SPAWNER_BE =
         BLOCK_ENTITIES.register("heal_pack_spawner", () -> BlockEntityType.Builder.of(com.provinggrounds.block.HealPackSpawnerBlockEntity::new, HEAL_PACK_SPAWNER.get()).build(null));
 
+    /** 滑索馬達座（第 26 批，霓虹深城）：成對出現，方塊實體記著另一端；沒有物品，只由地圖生成器放置（core/Zipline）。 */
+    public static final RegistryObject<Block> ZIPLINE_ANCHOR = BLOCKS.register("zipline_anchor",
+        () -> new com.provinggrounds.block.ZiplineAnchorBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL)
+            .strength(1.5f, 6f).sound(SoundType.METAL).noOcclusion().noLootTable()));
+    @SuppressWarnings("ConstantConditions")
+    public static final RegistryObject<BlockEntityType<com.provinggrounds.block.ZiplineAnchorBlockEntity>> ZIPLINE_ANCHOR_BE =
+        BLOCK_ENTITIES.register("zipline_anchor", () -> BlockEntityType.Builder.of(com.provinggrounds.block.ZiplineAnchorBlockEntity::new, ZIPLINE_ANCHOR.get()).build(null));
+
     /** 戰術拋繩梯：垂掛的繩梯方塊（只能用投擲物展開）、投擲物品、飛行中的實體。 */
     public static final RegistryObject<com.provinggrounds.block.RopeLadderBlock> ROPE_LADDER_BLOCK = BLOCKS.register("rope_ladder",
         () -> new com.provinggrounds.block.RopeLadderBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD)

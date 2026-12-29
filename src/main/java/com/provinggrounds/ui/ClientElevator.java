@@ -41,10 +41,40 @@ public final class ClientElevator {
         sneakWas = sneak;
         if (p == null || mc.screen != null || p.isSpectator() || p.isPassenger()
             || com.provinggrounds.special.ActionLock.piloting(p)) return;
-        if (!jumpPressed && !sneakPressed) return;
+        // 上樓（跳）改在 onInput 處理：要完全停住才觸發，而且不能讓玩家真的跳一下
+        if (jumpPressed && com.provinggrounds.special.client.ClientPrank.keysInverted(p) && onElevator(p)) {
+            PGNetwork.sendToServer(new ElevatorPacket(true)); // 鍵盤進水：上下相反時維持舊行為
+            return;
+        }
+        if (!sneakPressed) return;
         if (!onElevator(p)) return;
-        if (jumpPressed) PGNetwork.sendToServer(new ElevatorPacket(true));
-        else PGNetwork.sendToServer(new ElevatorPacket(false));
+        PGNetwork.sendToServer(new ElevatorPacket(false));
+    }
+
+    private static boolean jumpPrev;
+
+    /**
+     * 站在電梯方塊上「完全停住」（沒按移動鍵、水平速度幾乎為 0）按下跳躍：送上樓封包並吃掉這次跳躍（玩家不會跳起）；
+     * 移動中按跳照常跳、不觸發。停住站在電梯上時按住跳也不會跳（避免傳送前先彈起一下）。
+     */
+    @SubscribeEvent
+    public static void onInput(net.minecraftforge.client.event.MovementInputUpdateEvent event) {
+        var in = event.getInput();
+        if (!(event.getEntity() instanceof LocalPlayer p) || p != Minecraft.getInstance().player) return;
+        boolean jumpKey = in.jumping;
+        boolean pressed = jumpKey && !jumpPrev;
+        jumpPrev = jumpKey;
+        if (!jumpKey) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null || p.isSpectator() || p.isPassenger() || !p.onGround() || com.provinggrounds.ui.ClientZipline.riding()
+            || com.provinggrounds.special.ActionLock.piloting(p)
+            || com.provinggrounds.special.client.ClientPrank.keysInverted(p)) return;
+        if (in.forwardImpulse != 0f || in.leftImpulse != 0f) return;
+        var v = p.getDeltaMovement();
+        if (v.x * v.x + v.z * v.z > 0.0004) return; // 水平速度 > 0.02 格／tick 算移動中
+        if (!onElevator(p)) return;
+        in.jumping = false;
+        if (pressed) PGNetwork.sendToServer(new ElevatorPacket(true));
     }
 
     /** 腳下（起跳那一下可能已經離地一點點）是電梯方塊。 */

@@ -41,6 +41,7 @@
   "block.provinggrounds.parkour_end": "跑酷終點方塊",
   "block.provinggrounds.heal_pack_spawner": "Heal Pack Spawner",
   "block.provinggrounds.parkour_stop": "跑酷終止方塊",
+  "block.provinggrounds.zipline_anchor": "Zipline Motor Mount",
   "block.provinggrounds.elevator": "電梯方塊",
   "block.provinggrounds.crate_low": "物資箱（低階）",
   "block.provinggrounds.crate_mid": "物資箱（中階）",

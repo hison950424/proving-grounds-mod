@@ -22,7 +22,8 @@ import static com.provinggrounds.admin.build.BuildingStyle.CYBER;
  *     各層十字廳永遠淨空、不放任何家具，天橋就接在這四個「門位」（見 {@link Geo}）；
  *   - 兩座樓梯在對角的兩個象限（雙跑折返、每層 5 階，兩條梯段中間有玻璃欄杆，通到屋頂）；
  *   - 另外兩個象限是房間，依樓層類型擺掩體與物資點。
- *   不使用木頭儲物箱、電梯與門（全部開放門洞），AI 與玩家都走得過。
+ *   不使用木頭儲物箱與門（全部開放門洞），AI 與玩家都走得過。
+ *   電梯（第 26 批）：每棟兩口井（前通道 (2,2)、後通道 (-2,D-3)），每層與屋頂各一塊與地板齊平的電梯方塊。
  */
 final class CyberBuildings {
 
@@ -195,6 +196,13 @@ final class CyberBuildings {
         }
 
         roof(c, g, cw, s);
+
+        // 電梯（第 26 批，本模組只有霓虹深城新放電梯）：兩口井，每層（含屋頂）各一塊電梯方塊，與地板齊平、頭上留 2 格空，
+        // 貼著十字廳的前通道與後通道邊角，不擋路也不占物資位置；站上去跳＝往上、蹲＝往下（ElevatorEvents）。
+        int[] floorYs = new int[F + 1];
+        for (int k = 0; k <= F; k++) floorYs[k] = y(k);
+        c.elevator(2, 2, floorYs);
+        c.elevator(-2, D - 3, floorYs);
 
         // 物資點：依序分配（一樓與頂層、中間各層平均），每層至少抽到一個
         placeLoot(c, lootCandidates, s.loot, F, hash(s.variant, 5, 5));

@@ -40,7 +40,7 @@ class MapRegistryRetireTest {
             map(1, "經典", 0, 0, 400), map(2, "腐蝕之地", -5306, 308, 300), map(4, "山吹城", 5002, 4, 300),
             map(8, "極光要塞", 4992, -5008, 500), map(9, "緋櫻古城", 4992, 4992, 600)));
         assertEquals("霓虹深城", r.getMap(3).name);
-        assertEquals(300, r.getMap(3).radius);
+        assertEquals(200, r.getMap(3).radius);
         assertEquals(-86, r.getMap(3).centerX);
         assertEquals(5037, r.getMap(3).centerZ);
         assertTrue(r.getMap(3).lootPoints.isEmpty());
@@ -60,7 +60,7 @@ class MapRegistryRetireTest {
             map(1, "經典", 0, 0, 400), map(3, "櫻峰之城", -86, 5037, 450),
             map(4, "山吹城", 5002, 4, 300), map(5, "普羅米修斯禁區", -4, -5001, 300)));
         assertEquals("霓虹深城", r.getMap(3).name);
-        assertEquals(300, r.getMap(3).radius);
+        assertEquals(200, r.getMap(3).radius);
         assertEquals(-86, r.getMap(3).centerX);
         assertTrue(r.getMap(3).lootPoints.isEmpty());
         assertEquals("焦土廢城", r.getMap(5).name);

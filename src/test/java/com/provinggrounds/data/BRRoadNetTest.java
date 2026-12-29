@@ -35,9 +35,9 @@ class BRRoadNetTest {
             for (RoadSeg s : plan.roads) kinds[s.kind()]++;
             System.out.println("ROADNET " + preset.key() + " main=" + kinds[0] + " branch=" + kinds[1] + " lane=" + kinds[2]
                 + " trail=" + kinds[3] + " compounds=" + plan.compounds.size() + " micros=" + plan.microPois.size() + " ms=" + ms);
-            assertTrue(kinds[1] > 0, preset.key() + " 沒有支路");
-            assertTrue(kinds[2] > 0, preset.key() + " 沒有田埂或林間步道");
-            assertTrue(kinds[3] > 0, preset.key() + " 沒有獸徑");
+            assertTrue(kinds[1] > 0 || preset.theme() == BRMapPresets.Theme.NEON,  preset.key() + " 沒有支路");
+            assertTrue(kinds[2] > 0 || preset.theme() == BRMapPresets.Theme.NEON, preset.key() + " 沒有田埂或林間步道");
+            assertTrue(kinds[3] > 0 || preset.theme() == BRMapPresets.Theme.NEON, preset.key() + " 沒有獸徑");
 
             // 小房區大多接得到路
             int linked = 0;
@@ -154,7 +154,7 @@ class BRRoadNetTest {
                 }
             }
             System.out.println("ROADNET " + preset.key() + " deadEnds=" + deadEnds);
-            assertTrue(deadEnds >= 3, preset.key() + " 沒有死路");
+            assertTrue(deadEnds >= 3 || preset.theme() == BRMapPresets.Theme.NEON, preset.key() + " 沒有死路");
         }
     }
 

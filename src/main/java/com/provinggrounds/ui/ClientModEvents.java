@@ -61,6 +61,7 @@ public final class ClientModEvents {
     public static void onRegisterRenderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.STATS_BOARD_BE.get(), StatsBoardRenderer::new);
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.HEAL_PACK_SPAWNER_BE.get(), HealPackSpawnerRenderer::new);
+        event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.ZIPLINE_ANCHOR_BE.get(), ZiplineRenderer::new); // 滑索纜線（第 26 批）
         // 特殊物品的實體（計畫書 4）
         event.registerEntityRenderer(net.minecraft.world.entity.EntityType.ITEM, FlatItemRenderer::new); // 掉落物平躺（計劃書 38）
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.MINE.get(), com.provinggrounds.special.client.MineRenderer::new);

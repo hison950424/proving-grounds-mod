@@ -25,5 +25,6 @@ public final class ClientRespawnReset {
         ClientEquipAnim.reset();
         ClientGrenadeHand.reset();
         ClientGrenadeRelease.reset();
+        ClientZipline.reset();
     }
 }

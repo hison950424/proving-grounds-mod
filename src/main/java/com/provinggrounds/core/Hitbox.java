@@ -128,7 +128,7 @@ public final class Hitbox {
                 !stowed && !p.getOffhandItem().isEmpty(),
                 mainUse,
                 offUse,
-                ChuteSyncPacket.isOpen(p.getId()) && !p.onGround() && !p.isInWater(),
+                (ChuteSyncPacket.isOpen(p.getId()) && !p.onGround() && !p.isInWater()) || com.provinggrounds.core.Zipline.visualRiding(p),
                 WallClimb.progress(p, pt),
                 WallClimb.kind(p),
                 isTacticalDiving(p),

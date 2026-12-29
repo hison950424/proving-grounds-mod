@@ -72,7 +72,7 @@ public final class BRMapPresets {
     ) {
         /** 祭壇彼此至少要隔幾格（300 格地圖 180，700 格地圖 280）。 */
         public int minAltarGap() {
-            return 105 + radius / 4;
+            return radius <= 250 ? (int) (radius * 0.6) : 105 + radius / 4; // 小圖（霓虹深城 200 格）放寬
         }
 
         /** 同一主題換一個亂數種子：骨架、方位、大小分級、地形起伏全部重抽；同種子結果固定。 */
@@ -303,9 +303,9 @@ public final class BRMapPresets {
             ), 0, 9, 9
         ),
 
-        // 6. 300 格：霓虹深城（8 大高樓街區・32 棟可進入的高樓・4 座祭壇；沒有水、沒有林地）
+        // 6. 200 格（第 26 批由 300 縮小）：霓虹深城（8 大高樓街區・32 棟可進入的高樓・4 座祭壇；沒有水、沒有林地）
         new Preset(
-            "neon", "霓虹深城", 300, Theme.NEON, 600301L, 62,
+            "neon", "霓虹深城", 200, Theme.NEON, 600301L, 62,
             List.of(
                 new DistrictDef("中樞金融區", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
                     "cy_nexus_m", "cy_spire_c", "cy_vault_a", "cy_clinic_g"

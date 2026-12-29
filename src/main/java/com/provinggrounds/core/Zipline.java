@@ -1,0 +1,340 @@
+package com.provinggrounds.core;
+
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.block.ZiplineAnchorBlockEntity;
+import com.provinggrounds.network.PGNetwork;
+import com.provinggrounds.network.ZiplineStatePacket;
+import com.provinggrounds.network.ZiplineSyncPacket;
+import com.provinggrounds.registry.PGBlocks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+
+/**
+ * 檔案: Zipline.java（第 26 批）
+ * 目的: 滑索（霓虹深城）的共用規則與伺服器邏輯。
+ *   - 滑索＝兩個馬達座方塊（ZiplineAnchorBlock）之間的直線；馬達座載入時登記在這裡（每個 Level 物件各一份，伺服器與客戶端分開）。
+ *   - 上索：玩家跳起後在空中「再按一次跳」，手（腳上 2.2 格）離線不到 {@link #GRAB} 格就掛上去（客戶端先檢查才送 ZiplineJumpPacket，伺服器再驗一次）。
+ *   - 騎乘：電動、等速 {@link #SPEED} 格／tick，方向依上索時的視線（看向哪一端就往哪一端，上下都行）；
+ *     人掛在線下 {@link #HANG} 格、雙手舉過頭（姿勢同步給所有人），雙手視為空手（DiveLock.locked 為真，所有物品與武器都不能用）；
+ *     S 鍵＝反向、跳或蹲＝放手（ZiplineInputPacket）；到端點自動放手。
+ *   - 位置由客戶端算（ui/ClientZipline，與伺服器同一條公式），伺服器只做驗證：每 tick 檢查實際位置離應有位置不超過 {@link #DESYNC} 格，
+ *     並在騎乘中設 noPhysics、清除墜落距離與飛行踢出計時（否則原版會把人拉回去或判定飛行）。
+ */
+@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+public final class Zipline {
+
+    /** 每 tick 前進的格數（12 格／秒）。 */
+    public static final double SPEED = 0.6;
+    /** 腳在線下幾格（手舉過頭抓得到線）。 */
+    public static final double HANG = 2.3;
+    /** 上索：手（腳上 2.2 格）離線的最大距離。 */
+    public static final double GRAB = 1.8;
+    public static final double HAND = 2.2;
+    /** 上索後至少過幾 tick 才能放手／反向（避免同一下按鍵立刻放掉）。 */
+    public static final int MIN_RIDE_TICKS = 6;
+    /** 放手後幾 tick 內不能再上索。 */
+    public static final int REGRAB_COOLDOWN = 12;
+    /** 實際位置離應有位置超過這麼遠就當作不同步，放手。 */
+    private static final double DESYNC = 12.0;
+
+    private Zipline() {}
+
+    // ── 馬達座登記（每個 Level 物件各一份） ──────────────────────────────
+
+    private static final Map<Level, Set<BlockPos>> ANCHORS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    public static void register(Level level, BlockPos pos) {
+        ANCHORS.computeIfAbsent(level, l -> Collections.synchronizedSet(new HashSet<>())).add(pos.immutable());
+    }
+
+    public static void unregister(Level level, BlockPos pos) {
+        Set<BlockPos> s = ANCHORS.get(level);
+        if (s != null) s.remove(pos);
+    }
+
+    /** 一條線（a 是座標較小的那端，只由 a 回報，避免兩端各回報一次）。 */
+    public record Line(BlockPos a, BlockPos b) {
+        public Vec3 pa() { return Vec3.atCenterOf(a); }
+
+        public Vec3 pb() { return Vec3.atCenterOf(b); }
+
+        public double length() { return pa().distanceTo(pb()); }
+
+        /** 離 a 端 t 格處的線上一點。 */
+        public Vec3 at(double t) {
+            Vec3 d = pb().subtract(pa());
+            double len = d.length();
+            return len < 1.0e-6 ? pa() : pa().add(d.scale(t / len));
+        }
+
+        public Vec3 dir() {
+            Vec3 d = pb().subtract(pa());
+            return d.lengthSqr() < 1.0e-9 ? Vec3.ZERO : d.normalize();
+        }
+
+        public boolean sameAs(Line o) { return a.equals(o.a) && b.equals(o.b); }
+    }
+
+    /** 這個 Level 裡中心離 center 不遠、兩端都有效的所有滑索。 */
+    public static List<Line> linesNear(Level level, Vec3 center, double range) {
+        Set<BlockPos> set = ANCHORS.get(level);
+        if (set == null) return List.of();
+        List<BlockPos> copy;
+        synchronized (set) { copy = new ArrayList<>(set); }
+        List<Line> out = new ArrayList<>();
+        for (BlockPos pos : copy) {
+            if (Vec3.atCenterOf(pos).distanceToSqr(center) > (range + 160.0) * (range + 160.0)) continue;
+            Line l = lineOf(level, pos);
+            if (l == null || !l.a().equals(pos)) continue; // 只由座標較小的那端回報
+            // 離線段夠近才算
+            if (distToSegment(center, l.pa(), l.pb()) <= range) out.add(l);
+        }
+        return out;
+    }
+
+    /** 以這個馬達座為起點的線（另一端不存在、沒載入、不是馬達座就是 null；回傳的 a 一定是座標較小的那端）。 */
+    @Nullable
+    public static Line lineOf(Level level, BlockPos pos) {
+        if (!level.isLoaded(pos)) return null;
+        if (!(level.getBlockEntity(pos) instanceof ZiplineAnchorBlockEntity be)) return null;
+        BlockPos other = be.partner();
+        if (other == null || other.equals(pos) || !level.isLoaded(other)) return null;
+        if (!level.getBlockState(other).is(PGBlocks.ZIPLINE_ANCHOR.get())) return null;
+        return pos.asLong() <= other.asLong() ? new Line(pos, other) : new Line(other, pos);
+    }
+
+    static double distToSegment(Vec3 p, Vec3 a, Vec3 b) {
+        Vec3 ab = b.subtract(a);
+        double l2 = ab.lengthSqr();
+        if (l2 < 1.0e-9) return p.distanceTo(a);
+        double t = Math.max(0.0, Math.min(1.0, p.subtract(a).dot(ab) / l2));
+        return p.distanceTo(a.add(ab.scale(t)));
+    }
+
+    /** 離 a 端幾格（線上最近點）。 */
+    static double projection(Vec3 p, Line l) {
+        Vec3 ab = l.pb().subtract(l.pa());
+        double len = ab.length();
+        if (len < 1.0e-6) return 0.0;
+        return Math.max(0.0, Math.min(len, p.subtract(l.pa()).dot(ab) / len));
+    }
+
+    /** 玩家手的位置離哪條線最近且夠近（伺服器與客戶端共用）；沒有就 null。 */
+    @Nullable
+    public static Line grabbable(Level level, Vec3 feet) {
+        Vec3 hand = feet.add(0.0, HAND, 0.0);
+        Line best = null;
+        double bestD = GRAB;
+        for (Line l : linesNear(level, hand, GRAB)) {
+            double d = distToSegment(hand, l.pa(), l.pb());
+            if (d <= bestD) {
+                bestD = d;
+                best = l;
+            }
+        }
+        return best;
+    }
+
+    /** 腳的位置：線上 t 格處往下掛 HANG。 */
+    public static Vec3 feetAt(Line l, double t) {
+        return l.at(t).subtract(0.0, HANG, 0.0);
+    }
+
+    // ── 伺服器：騎乘狀態 ─────────────────────────────────────────────────
+
+    private static final class Ride {
+        final Line line;
+        final double len;
+        double t;
+        int dir;
+        int age;
+        /** 為了不被原版當成飛行踢出，騎乘期間暫時給 mayfly（只改伺服器端，不通知客戶端；結束時還原）。 */
+        boolean grantedFly;
+
+        Ride(Line line, double t, int dir) {
+            this.line = line;
+            this.len = line.length();
+            this.t = t;
+            this.dir = dir;
+        }
+    }
+
+    private static final Map<UUID, Ride> RIDES = new HashMap<>();
+    private static final Map<UUID, Integer> COOLDOWN_UNTIL = new HashMap<>();
+    private static Set<Integer> lastSynced = Set.of();
+
+    /** 這個人現在是不是掛在滑索上（只在伺服器端問；客戶端問 ClientZipline）。 */
+    public static boolean isRiding(@Nullable net.minecraft.world.entity.Entity e) {
+        if (e == null) return false;
+        if (e.level().isClientSide()) return visualRiding(e);
+        return e instanceof ServerPlayer sp && RIDES.containsKey(sp.getUUID());
+    }
+
+    /** 客戶端：自己正在騎乘（由 ui/ClientZipline 設定）。 */
+    public static volatile boolean clientRiding;
+
+    /** 客戶端：這個人看起來掛在滑索上（自己看本機狀態，別人看伺服器同步的清單）。 */
+    public static boolean visualRiding(net.minecraft.world.entity.Entity e) {
+        if (e instanceof net.minecraft.world.entity.player.Player p && p.isLocalPlayer() && clientRiding) return true;
+        return ZiplineSyncPacket.isRiding(e.getId());
+    }
+
+    /** 客戶端按了空中跳：能上索就上。 */
+    public static void tryAttach(ServerPlayer p) {
+        if (RIDES.containsKey(p.getUUID()) || !p.isAlive() || p.isSpectator() || p.isPassenger() || p.isSleeping()
+            || p.onGround() || p.isInWater() || p.onClimbable() || p.isFallFlying() || p.getAbilities().flying) return;
+        Integer until = COOLDOWN_UNTIL.get(p.getUUID());
+        if (until != null && p.serverLevel().getServer().getTickCount() < until) return;
+        if (DiveLock.locked(p) || com.provinggrounds.special.ActionLock.piloting(p)
+            || com.provinggrounds.modes.br.BRDowned.isDowned(p)) return;
+        Line l = grabbable(p.level(), p.position());
+        if (l == null) return;
+        double t = Math.max(1.0, Math.min(l.length() - 1.0, projection(p.position().add(0.0, HAND, 0.0), l)));
+        if (l.length() < 2.0) return;
+        int dir = p.getLookAngle().dot(l.dir()) >= 0.0 ? 1 : -1;
+        Ride ride = new Ride(l, t, dir);
+        if (!p.getAbilities().mayfly) {
+            p.getAbilities().mayfly = true;
+            ride.grantedFly = true;
+        }
+        RIDES.put(p.getUUID(), ride);
+        p.fallDistance = 0.0f;
+        PGNetwork.sendTo(p, new ZiplineStatePacket(true, l.pa(), l.pb(), t, dir, Vec3.ZERO));
+        p.level().playSound(null, p.getX(), p.getY() + 2.0, p.getZ(), SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 0.9f, 1.4f);
+    }
+
+    /** 客戶端的輸入：0＝放手、1＝反向。 */
+    public static void onInput(ServerPlayer p, int action) {
+        Ride r = RIDES.get(p.getUUID());
+        if (r == null || r.age < MIN_RIDE_TICKS) return;
+        if (action == 0) end(p, false);
+        else if (action == 1) r.dir = -r.dir;
+    }
+
+    /** 結束騎乘；arrived＝到了端點（放手時沒有衝量）。 */
+    private static void end(ServerPlayer p, boolean arrived) {
+        Ride r = RIDES.remove(p.getUUID());
+        if (r == null) return;
+        Vec3 vel = arrived ? Vec3.ZERO : r.line.dir().scale(r.dir * SPEED * 0.6);
+        p.fallDistance = 0.0f;
+        p.noPhysics = false;
+        restoreFly(p, r);
+        COOLDOWN_UNTIL.put(p.getUUID(), p.serverLevel().getServer().getTickCount() + REGRAB_COOLDOWN);
+        PGNetwork.sendTo(p, new ZiplineStatePacket(false, Vec3.ZERO, Vec3.ZERO, 0, 0, vel));
+        p.level().playSound(null, p.getX(), p.getY() + 2.0, p.getZ(), SoundEvents.CHAIN_BREAK, SoundSource.PLAYERS, 0.9f, 1.2f);
+    }
+
+    private static void restoreFly(ServerPlayer p, Ride r) {
+        if (r.grantedFly) {
+            p.getAbilities().mayfly = p.isCreative() || p.isSpectator();
+            r.grantedFly = false;
+        }
+    }
+
+    /** 結束但不通知（登出、換維度、死亡）。 */
+    private static void forget(net.minecraft.world.entity.player.Player pl) {
+        Ride r = RIDES.remove(pl.getUUID());
+        COOLDOWN_UNTIL.remove(pl.getUUID());
+        if (r != null && pl instanceof ServerPlayer sp) {
+            sp.noPhysics = false;
+            restoreFly(sp, r);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
+        Ride r = RIDES.get(p.getUUID());
+        if (r == null) return;
+        if (!p.isAlive() || p.isSpectator() || p.isPassenger() || p.isSleeping() || p.isInWater()
+            || p.level() != null && !p.level().isLoaded(BlockPos.containing(r.line.pa()))
+            || lineOf(p.level(), r.line.a()) == null || !lineOf(p.level(), r.line.a()).sameAs(r.line)) {
+            end(p, false);
+            return;
+        }
+        r.age++;
+        r.t += r.dir * SPEED;
+        boolean arrived = false;
+        if (r.t <= 0.0) { r.t = 0.0; arrived = true; }
+        if (r.t >= r.len) { r.t = r.len; arrived = true; }
+        // 驗證：實際位置不能離應有位置太遠（不同步就放手，不把人拉回去）
+        double drift = p.position().distanceTo(feetAt(r.line, r.t));
+        if (r.age > 20 && drift > DESYNC) { end(p, false); return; }
+        p.noPhysics = true;
+        p.fallDistance = 0.0f;
+        if (r.age % 5 == 0) {
+            p.level().playSound(null, p.getX(), p.getY() + 2.0, p.getZ(), SoundEvents.MINECART_RIDING, SoundSource.PLAYERS, 0.5f, 1.3f);
+        }
+        if (arrived) end(p, true);
+    }
+
+    /** 掛在滑索上的人（實體編號）有變化就同步給所有人（舉手姿勢）。 */
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Set<Integer> now = new HashSet<>();
+        if (!RIDES.isEmpty() && event.getServer() != null) {
+            for (UUID id : RIDES.keySet()) {
+                ServerPlayer sp = event.getServer().getPlayerList().getPlayer(id);
+                if (sp != null) now.add(sp.getId());
+            }
+        }
+        if (!now.equals(lastSynced)) {
+            lastSynced = now;
+            PGNetwork.sendToAll(new ZiplineSyncPacket(now.stream().mapToInt(Integer::intValue).toArray()));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) forget(p);
+    }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        forget(event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onChangeDim(PlayerEvent.PlayerChangedDimensionEvent event) {
+        forget(event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        forget(event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onGameMode(PlayerEvent.PlayerChangeGameModeEvent event) {
+        forget(event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        RIDES.clear();
+        COOLDOWN_UNTIL.clear();
+        lastSynced = Set.of();
+    }
+}

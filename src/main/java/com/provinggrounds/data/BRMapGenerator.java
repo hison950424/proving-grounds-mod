@@ -113,6 +113,9 @@ public final class BRMapGenerator {
         /** 霓虹深城的天橋：大建築都蓋好、野區佈置完之後才一條一條接上。 */
         java.util.List<CyberSkybridges.Bridge> bridges;
         int bridgeIdx;
+        /** 霓虹深城的滑索：天橋之後一條一條蓋（兩端各一個馬達座，方塊實體互相記著位置）。 */
+        java.util.List<CyberZiplines.Line> ziplines;
+        int zipIdx;
         boolean relightStarted;
         boolean renderStarted;
         Phase phase = Phase.TERRAIN;
@@ -875,6 +878,23 @@ public final class BRMapGenerator {
                 CyberSkybridges.Bridge br = job.bridges.get(job.bridgeIdx++);
                 CyberSkybridges.build((x, y, z, b) -> job.level.setBlock(new BlockPos(x, y, z), b.defaultBlockState(),
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE), List.of(br), job.plan.buildings);
+                return false;
+            }
+        }
+        if (job.preset.theme() == BRMapPresets.Theme.NEON && job.hasLayer(LAYER_MAJOR)) {
+            if (job.ziplines == null) {
+                job.ziplines = CyberZiplines.plan(job.plan.buildings.stream().toList(), job.bridges == null ? List.of() : job.bridges,
+                    job.plan.altars, job.plan.centerX, job.plan.centerZ, job.preset.radius() - 14.0, (x, z) -> job.plan.surfaceY(x, z));
+            }
+            if (job.zipIdx == 0 && !job.ziplines.isEmpty()) ProvingGroundsMod.LOGGER.info("Neon ziplines planned: {} (bridges {})", job.ziplines.size(), job.bridges == null ? 0 : job.bridges.size());
+            if (job.zipIdx < job.ziplines.size()) {
+                progress(job, String.format("建造滑索 %d / %d", job.zipIdx, job.ziplines.size()), 0.86f);
+                CyberZiplines.Line zl = job.ziplines.get(job.zipIdx++);
+                CyberZiplines.build((x, y, z, b) -> job.level.setBlock(new BlockPos(x, y, z), b.defaultBlockState(),
+                    Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE), List.of(zl), com.provinggrounds.registry.PGBlocks.ZIPLINE_ANCHOR.get());
+                BlockPos pa = zl.a().pos(), pb = zl.b().pos();
+                if (job.level.getBlockEntity(pa) instanceof com.provinggrounds.block.ZiplineAnchorBlockEntity ea) ea.setPartner(pb);
+                if (job.level.getBlockEntity(pb) instanceof com.provinggrounds.block.ZiplineAnchorBlockEntity eb) eb.setPartner(pa);
                 return false;
             }
         }

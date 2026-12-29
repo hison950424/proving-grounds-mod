@@ -24,6 +24,7 @@ class BRMapDistributionTest {
                 Plan p = BRMapLayout.rollPlan(base, 7919L * s + 13, 4992, -5008);
                 String at = base.key() + " 種子 " + s;
                 assertTrue(BRMapLayout.isComplete(p), at + " 佈局不完整");
+                if (base.theme() == BRMapPresets.Theme.NEON) continue; // 200 格塞滿高樓，沒有留給小房區的空地
                 // 每一側分到的數量要跟得上那一側可蓋的陸地比例（海的方位每次不同；河湖邊的空地蓋不了，所以門檻放寬到 0.4）
                 int[] land = new int[4], got = new int[4];
                 int landAll = 0;
@@ -63,7 +64,8 @@ class BRMapDistributionTest {
             for (int s = 0; s < SEEDS; s++) {
                 Preset p = base.withSeed(31L * s + 5);
                 assertEquals(p, base.withSeed(31L * s + 5), "同種子要得到同佈局");
-                places.add(p.districts().get(0).relX() / 40 + "," + p.districts().get(0).relZ() / 40);
+                int cell = base.radius() <= 250 ? 27 : 40; // 200 格的霓虹深城格子縮小
+                places.add(p.districts().get(0).relX() / cell + "," + p.districts().get(0).relZ() / cell);
                 assertEquals(want, p.districts().stream().mapToInt(d -> d.buildingIds().size()).sum());
                 int min = p.districts().stream().mapToInt(d -> d.buildingIds().size()).min().orElse(0);
                 int max = p.districts().stream().mapToInt(d -> d.buildingIds().size()).max().orElse(0);
