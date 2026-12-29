@@ -117,6 +117,11 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue lootWeightLow;
     public final ForgeConfigSpec.IntValue lootWeightMid;
     public final ForgeConfigSpec.IntValue lootWeightHigh;
+    public final ForgeConfigSpec.BooleanValue hotZonesEnabled;
+    public final ForgeConfigSpec.BooleanValue hotZonesHandmade;
+    public final ForgeConfigSpec.DoubleValue hotSpawnMultiplier;
+    public final ForgeConfigSpec.DoubleValue hotHighWeightMultiplier;
+    public final ForgeConfigSpec.DoubleValue wastelandSpawnMultiplier;
     public final ForgeConfigSpec.IntValue lootPointsPerTick;
 
     // BR 空投
@@ -386,12 +391,22 @@ public class PGConfig {
         builder.push("loot");
         lootSpawnChance = builder.comment("每個點位生成箱子的機率（0.65 = 65% 的生成點會有箱子）")
             .defineInRange("spawn_chance", 0.65, 0.0, 1.0);
-        lootWeightLow = builder.comment("生成時抽中木箱（低階）的權重（占位）")
+        lootWeightLow = builder.comment("生成時抽中低階箱的權重（占位）")
             .defineInRange("weight_low", 60, 0, 1000);
-        lootWeightMid = builder.comment("生成時抽中鐵箱（中階）的權重（占位）")
+        lootWeightMid = builder.comment("生成時抽中中階箱的權重（占位）")
             .defineInRange("weight_mid", 30, 0, 1000);
-        lootWeightHigh = builder.comment("生成時抽中金箱（高階）的權重（占位）")
+        lootWeightHigh = builder.comment("生成時抽中高階箱的權重（占位）")
             .defineInRange("weight_high", 10, 0, 1000);
+        hotZonesEnabled = builder.comment("熱點大區域（第 21 批）：每張生成地圖由點位最密的地方選 2～3 個熱點，熱點內箱子較多、高階箱機率較高，大地圖上畫出範圍")
+            .define("hot_zones_enabled_v1", true);
+        hotZonesHandmade = builder.comment("手工匯入的地圖（經典、腐蝕之地、山吹城等，名稱不是生成主題）是否也套用熱點；預設只有生成主題地圖")
+            .define("hot_zones_handmade_maps_v1", false);
+        hotSpawnMultiplier = builder.comment("熱點內每個點位生成箱子的機率倍率（乘在 spawn_chance 上，最多 100%）")
+            .defineInRange("hot_spawn_multiplier_v1", 1.35, 1.0, 3.0);
+        hotHighWeightMultiplier = builder.comment("熱點內高階箱的權重倍率（預設 3 倍：10/100 → 約 25%，不是必出）")
+            .defineInRange("hot_high_weight_multiplier_v1", 3.0, 1.0, 20.0);
+        wastelandSpawnMultiplier = builder.comment("焦土廢城整張圖的箱子生成機率倍率（物資稀少地圖，乘在 spawn_chance 上）")
+            .defineInRange("wasteland_spawn_multiplier_v1", 0.75, 0.1, 1.0);
         lootPointsPerTick = builder.comment("清理/刷新時每 tick 處理的點位數（避免卡頓）")
             .defineInRange("points_per_tick", 50, 1, 1000);
         builder.pop();

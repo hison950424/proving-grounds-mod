@@ -18,7 +18,8 @@ import java.util.function.Supplier;
  * 目的: 伺服器 → 客戶端。同步某張大逃殺地圖的「大區域名稱」與「重生祭壇位置」，
  *       讓大地圖與大廳預覽地圖都能顯示（祭壇不像遊戲中標記會過期）。
  */
-public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, List<BlockPos> altars) {
+public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, List<BlockPos> altars,
+                              List<com.provinggrounds.data.HotZones.Zone> hot) {
 
     public static MapLabelsPacket of(MinecraftServer server, MapRegistry.BRMap map) {
         List<BlockPos> altars = new ArrayList<>();
@@ -26,7 +27,7 @@ public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, L
             if (altars.size() >= 512) break;
             if (map.contains(a.getX() + 0.5, a.getZ() + 0.5)) altars.add(a.immutable());
         }
-        return new MapLabelsPacket(map.id, List.copyOf(map.labels), List.copyOf(altars));
+        return new MapLabelsPacket(map.id, List.copyOf(map.labels), List.copyOf(altars), List.copyOf(map.hotZones()));
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -39,6 +40,8 @@ public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, L
         }
         buf.writeVarInt(altars.size());
         for (BlockPos a : altars) buf.writeBlockPos(a);
+        buf.writeVarInt(hot.size());
+        for (com.provinggrounds.data.HotZones.Zone z : hot) { buf.writeDouble(z.x()); buf.writeDouble(z.z()); buf.writeDouble(z.r()); }
     }
 
     public static MapLabelsPacket decode(FriendlyByteBuf buf) {
@@ -51,13 +54,17 @@ public record MapLabelsPacket(int mapId, List<MapRegistry.RegionLabel> labels, L
         int an = Math.min(buf.readVarInt(), 512);
         List<BlockPos> altars = new ArrayList<>(an);
         for (int i = 0; i < an; i++) altars.add(buf.readBlockPos());
-        return new MapLabelsPacket(mapId, List.copyOf(list), List.copyOf(altars));
+        int hn = Math.min(buf.readVarInt(), 8);
+        List<com.provinggrounds.data.HotZones.Zone> hot = new ArrayList<>(hn);
+        for (int i = 0; i < hn; i++) hot.add(new com.provinggrounds.data.HotZones.Zone(buf.readDouble(), buf.readDouble(), buf.readDouble()));
+        return new MapLabelsPacket(mapId, List.copyOf(list), List.copyOf(altars), List.copyOf(hot));
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             ClientMapData.setLabels(mapId, labels);
             ClientMapData.setAltars(mapId, altars);
+            ClientMapData.setHot(mapId, hot);
         });
         ctx.get().setPacketHandled(true);
     }

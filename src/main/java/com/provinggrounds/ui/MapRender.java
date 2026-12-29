@@ -294,6 +294,36 @@ public final class MapRender {
         });
     }
 
+    /** 物資熱點大區域（第 21 批）：半透明橘色圓盤＋虛線外框＋「熱點」字樣，畫在祭壇與人物下層。 */
+    public static void drawHotZones(GuiGraphics g, Font font, View v, java.util.List<com.provinggrounds.data.HotZones.Zone> zones) {
+        if (zones.isEmpty()) return;
+        g.drawManaged(() -> {
+            for (com.provinggrounds.data.HotZones.Zone z : zones) {
+                double pr = z.r() / v.blocksPerPixel();
+                double scx = v.px(z.x()), scz = v.pz(z.z());
+                if (scx + pr < v.x() || scx - pr > v.x() + v.w() || scz + pr < v.y() || scz - pr > v.y() + v.h()) continue;
+                int top = (int) Math.max(v.y(), Math.floor(scz - pr)), bot = (int) Math.min(v.y() + v.h(), Math.ceil(scz + pr));
+                for (int row = top; row < bot; row++) {
+                    double dz = row + 0.5 - scz;
+                    double half = Math.sqrt(Math.max(0, pr * pr - dz * dz));
+                    int x0 = (int) Math.max(v.x(), Math.floor(scx - half)), x1 = (int) Math.min(v.x() + v.w(), Math.ceil(scx + half));
+                    if (x1 > x0) g.fill(x0, row, x1, row + 1, 0x2EFF8A1F);
+                }
+            }
+        });
+        for (com.provinggrounds.data.HotZones.Zone z : zones) drawCircle(g, v, z.x(), z.z(), z.r(), 0xFFFF8A1F, 1.5f, true);
+        g.drawManaged(() -> {
+            for (com.provinggrounds.data.HotZones.Zone z : zones) {
+                int sx = (int) v.px(z.x()), sz = (int) v.pz(z.z());
+                if (sx < v.x() || sx > v.x() + v.w() || sz < v.y() || sz > v.y() + v.h()) continue;
+                String text = "熱點";
+                int tx = sx - font.width(text) / 2, ty = sz + 8;
+                for (int[] d : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) g.drawString(font, text, tx + d[0], ty + d[1], 0xFF000000, false);
+                g.drawString(font, text, tx, ty, 0xFFFFB347, false);
+            }
+        });
+    }
+
     /** 大區域名稱：粗體、黑色描邊，畫在區域中心。 */
     public static void drawRegionLabels(GuiGraphics g, Font font, View v, java.util.List<com.provinggrounds.data.MapRegistry.RegionLabel> labels) {
         if (labels.isEmpty()) return;

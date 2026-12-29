@@ -412,6 +412,7 @@ public class BigMapScreen extends Screen {
             g.fill(v.x(), v.y(), v.x() + v.w(), v.y() + v.h(), 0xFF1A1F28);
         }
         BRStatePacket s = ClientBRState.get();
+        if (curId >= 0) MapRender.drawHotZones(g, font, v, ClientMapData.hot(curId)); // 物資熱點（第 21 批）：最底層
         Entity cam = Minecraft.getInstance().getCameraEntity();
         if (activeBR) {
             if (s.nextRadius() >= 0) MapRender.drawCircle(g, v, s.nextCx(), s.nextCz(), s.nextRadius(), MapRender.NEXT_ZONE, 2 * 0.65f, true); // 下一圈 = 白圈粗度的 65%（計畫書 6 A11）

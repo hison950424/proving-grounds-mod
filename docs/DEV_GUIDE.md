@@ -61,3 +61,4 @@
 ## 5. 測試
 - 單元測試在 `src/test`（`gradlew check` 會跑）；地圖建築另有走訪測試（`WildStructuresWalkTest`、`StairFlightTest`）。
 - 遊戲內實測清單寫進 `docs/HANDOFF.md` 的「待測」，細項見 `docs/TESTING.md`。
+- **物資箱外觀與熱點大區域（第 21 批）**：細節在 CLAUDE.md §3「物資箱外觀與熱點大區域」。慣例：①箱子外觀不分階級，要新增箱子外觀只改 `crate_orange_*` 貼圖（跑 `py tools/make_crate_textures.py`，同時會重畫空投紅白與預覽圖），不要再讓階級在外觀上可辨；②熱點是由點位算出的衍生資料，不要存檔、不要手動寫入 `BRMap`，要改選取規則改 `HotZones.find` 並跑 `HotZonesTest`；③新增「按點位位置調整生成」的規則一律放 `LootSpawner.processPoint`／`spawnChance`，期望箱數 `expectedCrates` 要同步；④改 `MapLabelsPacket` 這類封包欄位要升 `PGNetwork.VERSION`，並用暫時世界跑 runServer、`/pg loot count <地圖>` 檢查熱點結果。

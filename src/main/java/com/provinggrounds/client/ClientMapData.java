@@ -93,6 +93,17 @@ public final class ClientMapData {
         return LABELS.getOrDefault(mapId, List.of());
     }
 
+    private static final java.util.Map<Integer, List<com.provinggrounds.data.HotZones.Zone>> HOT = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static void setHot(int mapId, List<com.provinggrounds.data.HotZones.Zone> hot) {
+        HOT.put(mapId, List.copyOf(hot));
+    }
+
+    /** 物資熱點大區域（第 21 批，伺服器同步）。 */
+    public static List<com.provinggrounds.data.HotZones.Zone> hot(int mapId) {
+        return HOT.getOrDefault(mapId, List.of());
+    }
+
     private static final java.util.Map<Integer, List<net.minecraft.core.BlockPos>> ALTARS = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static void setAltars(int mapId, List<net.minecraft.core.BlockPos> altars) {
@@ -110,5 +121,6 @@ public final class ClientMapData {
         markers = List.of();
         markersAt = 0;
         LABELS.clear();
+        HOT.clear();
     }
 }

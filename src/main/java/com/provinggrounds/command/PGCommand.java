@@ -745,6 +745,15 @@ public class PGCommand {
         ok(src, String.format("地圖 #%d %s：點位 %d 個，本局預期 %.0f 箱（生成機率 %.0f%%，木/鐵/金 權重 %d/%d/%d）",
             m.id, m.name, m.lootPoints.size(), LootSpawner.expectedCrates(m), c.lootSpawnChance.get() * 100,
             c.lootWeightLow.get(), c.lootWeightMid.get(), c.lootWeightHigh.get()), false);
+        java.util.List<com.provinggrounds.data.HotZones.Zone> hot = m.hotZones();
+        if (hot.isEmpty()) ok(src, "沒有物資熱點（點位太少、或是手工匯入的地圖／設定關閉）", false);
+        else for (int i = 0; i < hot.size(); i++) {
+            com.provinggrounds.data.HotZones.Zone z = hot.get(i);
+            int inside = 0;
+            for (BlockPos p : m.lootPoints) if (z.contains(p.getX() + 0.5, p.getZ() + 0.5)) inside++;
+            ok(src, String.format("熱點 %d：中心 (%.0f, %.0f) 半徑 %.0f 格，內有 %d 個點位（高階權重 ×%.1f、生成機率 ×%.2f）",
+                i + 1, z.x(), z.z(), z.r(), inside, c.hotHighWeightMultiplier.get(), c.hotSpawnMultiplier.get()), false);
+        }
         return m.lootPoints.size();
     }
 

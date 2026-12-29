@@ -32,6 +32,34 @@ public class MapRegistry extends SavedData {
         /** 開局等待區（計畫書 10）；null＝自動在地圖中心上空搭屏障平台。 */
         @Nullable public BlockPos waitingPos;
 
+        private int hotKey = Integer.MIN_VALUE;
+        private List<HotZones.Zone> hotCache = List.of();
+
+        /**
+         * 熱點大區域（第 21 批）：由點位決定性算出，不存檔，點位變了自動重算。
+         * 總開關關閉、或手工匯入的地圖（名稱不是生成主題且設定沒開）回傳空清單。
+         */
+        public List<HotZones.Zone> hotZones() {
+            com.provinggrounds.config.PGConfig c = com.provinggrounds.config.PGConfig.SERVER;
+            if (!c.hotZonesEnabled.get()) return List.of();
+            if (BRMapPresets.byDisplayName(name) == null && !c.hotZonesHandmade.get()) return List.of();
+            int key = lootPoints.hashCode() * 31 + (int) Math.round(radius);
+            if (key != hotKey) {
+                int n = lootPoints.size(), i = 0;
+                double[] xs = new double[n], zs = new double[n];
+                for (BlockPos p : lootPoints) { xs[i] = p.getX() + 0.5; zs[i] = p.getZ() + 0.5; i++; }
+                hotCache = List.copyOf(HotZones.find(xs, zs, centerX, centerZ, radius));
+                hotKey = key;
+            }
+            return hotCache;
+        }
+
+        /** 這張圖是不是焦土廢城（物資稀少，整體生成機率再乘一個倍率）。 */
+        public boolean isWasteland() {
+            BRMapPresets.Preset p = BRMapPresets.byDisplayName(name);
+            return p != null && p.theme() == BRMapPresets.Theme.WASTELAND;
+        }
+
         BRMap(int id, String name, double cx, double cz, double radius) {
             this.id = id; this.name = name; this.centerX = cx; this.centerZ = cz; this.radius = radius;
         }

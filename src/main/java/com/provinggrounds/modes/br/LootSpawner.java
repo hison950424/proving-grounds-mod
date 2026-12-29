@@ -48,6 +48,9 @@ public class LootSpawner {
     private boolean swept = false;
 
     private int spawnedLow, spawnedMid, spawnedHigh, removedItems;
+    private int spawnedInHot, hotPoints;
+    /** 熱點大區域（第 21 批）；開局時算一次。 */
+    private final List<com.provinggrounds.data.HotZones.Zone> hotZones;
 
     public LootSpawner(ServerLevel level, MapRegistry.BRMap map, Mode mode) {
         this.level = level;
@@ -58,6 +61,20 @@ public class LootSpawner {
         sorted.sort(Comparator.comparingLong((BlockPos p) -> ChunkPos.asLong(p.getX() >> 4, p.getZ() >> 4)));
         this.queue = new ArrayDeque<>(sorted);
         this.random = level.getRandom();
+        this.hotZones = mode == Mode.SPAWN ? map.hotZones() : List.of();
+    }
+
+    private boolean inHot(BlockPos pos) {
+        for (com.provinggrounds.data.HotZones.Zone z : hotZones) if (z.contains(pos.getX() + 0.5, pos.getZ() + 0.5)) return true;
+        return false;
+    }
+
+    /** 這個點位生成箱子的機率：基本機率 ×（焦土廢城倍率）×（熱點倍率），最多 1。 */
+    static double spawnChance(double base, boolean wasteland, double wastelandMul, boolean hot, double hotMul) {
+        double c = base;
+        if (wasteland) c *= wastelandMul;
+        if (hot) c *= hotMul;
+        return Math.min(1.0, Math.max(0.0, c));
     }
 
     public boolean isDone() { return swept; }
@@ -74,8 +91,8 @@ public class LootSpawner {
         if (queue.isEmpty()) {
             sweepItems();
             swept = true;
-            ProvingGroundsMod.LOGGER.info("Loot {} done on map {}: low={} mid={} high={} itemsRemoved={}",
-                mode, map.id, spawnedLow, spawnedMid, spawnedHigh, removedItems);
+            ProvingGroundsMod.LOGGER.info("Loot {} done on map {}: low={} mid={} high={} itemsRemoved={} hotZones={} hotPoints={} hotCrates={}",
+                mode, map.id, spawnedLow, spawnedMid, spawnedHigh, removedItems, hotZones.size(), hotPoints, spawnedInHot);
         }
         return swept;
     }
@@ -89,8 +106,12 @@ public class LootSpawner {
         // 載入點位所在區塊（只會載入當前地圖範圍內的點位）
         level.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
         clearAt(pos);
-        if (mode == Mode.SPAWN && random.nextDouble() < PGConfig.SERVER.lootSpawnChance.get()) {
-            spawnAt(pos);
+        if (mode == Mode.SPAWN) {
+            PGConfig c = PGConfig.SERVER;
+            boolean hot = inHot(pos);
+            if (hot) hotPoints++;
+            double chance = spawnChance(c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(), hot, c.hotSpawnMultiplier.get());
+            if (random.nextDouble() < chance && spawnAt(pos, hot) && hot) spawnedInHot++;
         }
     }
 
@@ -101,12 +122,13 @@ public class LootSpawner {
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
     }
 
-    private void spawnAt(BlockPos pos) {
-        if (!level.getBlockState(pos).canBeReplaced()) return; // 點位被其他方塊佔住就跳過
+    private boolean spawnAt(BlockPos pos, boolean hot) {
+        if (!level.getBlockState(pos).canBeReplaced()) return false; // 點位被其他方塊佔住就跳過
         PGConfig c = PGConfig.SERVER;
-        int wLow = c.lootWeightLow.get(), wMid = c.lootWeightMid.get(), wHigh = c.lootWeightHigh.get();
+        int wLow = c.lootWeightLow.get(), wMid = c.lootWeightMid.get();
+        int wHigh = hot ? (int) Math.round(c.lootWeightHigh.get() * c.hotHighWeightMultiplier.get()) : c.lootWeightHigh.get();
         int total = wLow + wMid + wHigh;
-        if (total <= 0) return;
+        if (total <= 0) return false;
         int roll = random.nextInt(total);
         Block block;
         ResourceLocation table;
@@ -117,6 +139,7 @@ public class LootSpawner {
         if (level.getBlockEntity(pos) instanceof CrateBlockEntity crate) {
             crate.setLootTable(table, random.nextLong());
         }
+        return true;
     }
 
     /** 掃描地圖範圍（中心 ± 半徑，整個高度）的掉落物並移除。只處理已載入的實體。 */
@@ -132,6 +155,12 @@ public class LootSpawner {
 
     /** 預期本局箱數 = 點位數 × 生成機率。 */
     public static double expectedCrates(MapRegistry.BRMap map) {
-        return map.lootPoints.size() * PGConfig.SERVER.lootSpawnChance.get();
+        PGConfig c = PGConfig.SERVER;
+        int hot = 0;
+        java.util.List<com.provinggrounds.data.HotZones.Zone> zs = map.hotZones();
+        if (!zs.isEmpty()) for (BlockPos p : map.lootPoints) for (com.provinggrounds.data.HotZones.Zone z : zs) if (z.contains(p.getX() + 0.5, p.getZ() + 0.5)) { hot++; break; }
+        int cold = map.lootPoints.size() - hot;
+        return cold * spawnChance(c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(), false, 1.0)
+            + hot * spawnChance(c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(), true, c.hotSpawnMultiplier.get());
     }
 }
