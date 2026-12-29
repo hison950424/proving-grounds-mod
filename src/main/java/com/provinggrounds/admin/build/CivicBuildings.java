@@ -278,6 +278,9 @@ final class CivicBuildings {
         c.doorwaySide(2, 1, 2, 1);
         c.windowX(-1, 2, 1, 1, 2, Blocks.GLASS_PANE);
 
+        c.counter(-6, 2, -5, 2, 1, Blocks.DEEPSLATE_BRICKS);
+        c.counter(5, 2, 6, 2, 1, Blocks.DEEPSLATE_BRICKS);
+
         // 各樓層停放彩色實體車輛掩體
         c.parkedCar(-11, 1, 8, Blocks.RED_CONCRETE, true);
         c.parkedCar(-11, 1, 20, Blocks.BLUE_CONCRETE, true);

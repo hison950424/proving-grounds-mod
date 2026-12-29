@@ -20,8 +20,9 @@ import static com.provinggrounds.admin.build.BuildingStyle.CYBER;
  *   - 每層高 5（地板 1＋淨高 4），第 k 層地板在 ly = 5k，最上面一層 floors 是屋頂地板；
  *   - 十字廳：寬 5 的主通道貫穿前後與左右（x∈[-2,2]、z∈[zm-2,zm+2]），一樓四面外牆各開一道門，
  *     各層十字廳永遠淨空、不放任何家具，天橋就接在這四個「門位」（見 {@link Geo}）；
- *   - 兩座樓梯在對角的兩個象限（雙跑折返、每層 5 階，兩條梯段中間有玻璃欄杆，通到屋頂）；
- *   - 另外兩個象限是房間，依樓層類型擺掩體與物資點。
+ *   - 以電梯為主、樓梯為輔（第 33 批，使用者定案）：只有一座 1 格寬的樓梯，貼著一個象限的外牆（雙跑折返、每層 5 階、通到屋頂）；
+ *     AI 不會搭電梯，這座樓梯不可以再拿掉；
+ *   - 四個象限都是房間，依樓層類型擺掩體與物資點。
  *   不使用木頭儲物箱與門（全部開放門洞），AI 與玩家都走得過。
  *   電梯：每棟兩部封閉式升降梯（第 32 批），各在一個房間象限靠十字廳的角落（見 shaft()），門開向主通道，不佔通道寬度。
  */
@@ -90,7 +91,7 @@ final class CyberBuildings {
     }
 
     private static final Spec[] SPECS = {
-        new Spec("nexus", "聚合中心大廈", "13 層企業總部：挑高大廳、辦公層與伺服器層交錯、天台停機坪；十字廳通道、對角雙樓梯，四面各有天橋門位", 27, 27,
+        new Spec("nexus", "聚合中心大廈", "13 層企業總部：挑高大廳、辦公層與伺服器層交錯、天台停機坪；十字廳通道、雙電梯與一座窄樓梯，四面各有天橋門位", 27, 27,
             repeat(Kind.LOBBY, 13, Kind.OFFICE, Kind.OFFICE, Kind.SERVER), Roof.HELIPAD, 22, 0),
         new Spec("spire", "企業尖塔", "16 層細長高塔：辦公與商務層、屋頂通訊天線；最高的視野據點", 25, 25,
             repeat(Kind.LOBBY, 16, Kind.OFFICE, Kind.SHOPS, Kind.OFFICE), Roof.ANTENNA, 20, 1),
@@ -159,35 +160,35 @@ final class CyberBuildings {
         c.box(3, 3, -1, 3, 3, -1, cw.neonA);
         for (int x = -2; x <= 2; x++) c.set(x, 4, 0, cw.neonB);
 
-        // 對角兩個象限放樓梯（variant 決定哪一組對角）
-        boolean diag = (s.variant & 1) == 0;
-        int[][] banks = diag
-            ? new int[][] { { 1, 0 }, { -1, 1 } }   // 右前、左後
-            : new int[][] { { -1, 0 }, { 1, 1 } };  // 左前、右後
-        List<int[]> rooms = new ArrayList<>();
-        for (int[] q : new int[][] { { 1, 0 }, { -1, 0 }, { 1, 1 }, { -1, 1 } }) {
-            boolean bank = false;
-            for (int[] b : banks) bank |= b[0] == q[0] && b[1] == q[1];
-            if (!bank) rooms.add(q);
-        }
+        // 一座樓梯（variant 決定在哪個象限）；兩部電梯在另一條對角線的兩個象限
+        int m = (s.variant & 1) == 0 ? 1 : -1;
+        int[] bank = (s.variant & 2) == 0 ? new int[] { m, 0 } : new int[] { -m, 1 };
+        int[] plain = { -bank[0], 1 - bank[1] };
+        int[][] rooms = { { m, 1 }, { -m, 0 } };
 
-        // 房間內裝：每層兩個象限，收集物資點候選
+        // 房間內裝：每層四個象限，收集物資點候選
         List<int[]> lootCandidates = new ArrayList<>();
         for (int k = 0; k < F; k++) {
             for (int[] q : rooms) {
                 int[] r = quadrant(g, q[0], q[1]);
                 furnish(c, s.kinds[k], y(k) + 1, r, shaft(g, q[0], q[1]), cw, hash(s.variant, k, q[0] * 2 + q[1]), lootCandidates, k);
             }
-            // 有樓梯的象限：樓梯旁剩下的窄條放綠植或矮牆，當掩體
-            for (int[] b : banks) {
-                int[] r = quadrant(g, b[0], b[1]);
-                int sx0 = b[0] > 0 ? r[0] : r[0] + 7, sx1 = b[0] > 0 ? r[1] - 7 : r[1];
-                if (sx1 - sx0 >= 0) strip(c, y(k) + 1, sx0, sx1, r[2], r[3], cw, hash(s.variant, k, 91 + b[0]), lootCandidates, k);
+            for (int[] q : new int[][] { bank, plain }) {
+                int[] r = quadrant(g, q[0], q[1]);
+                if (q == bank) r[q[0] > 0 ? 1 : 0] -= q[0] * 5; // 樓梯 3 格寬、欄杆 1 格、旁邊走道
+                furnish(c, s.kinds[k], y(k) + 1, r, null, cw, hash(s.variant, k, q[0] * 2 + q[1]), lootCandidates, k);
             }
         }
 
-        // 樓梯（雙跑折返、每層 5 階）：要在樓板鋪完之後蓋
-        for (int[] b : banks) bank(c, g, cw, b[0], b[1]);
+        // 樓梯：要在樓板鋪完之後蓋
+        bank(c, g, cw, bank[0], bank[1]);
+        // 四個門位往內 2 格保持淨空（天橋接在這裡）
+        for (int k = 0; k < F; k++) {
+            c.keepClear(-2, y(k) + 1, 1, 2, y(k) + 2, 2);
+            c.keepClear(-2, y(k) + 1, D - 3, 2, y(k) + 2, D - 2);
+            c.keepClear(-hw + 1, y(k) + 1, zm - 2, -hw + 2, y(k) + 2, zm + 2);
+            c.keepClear(hw - 2, y(k) + 1, zm - 2, hw - 1, y(k) + 2, zm + 2);
+        }
 
         // 室內燈光：頂排嵌燈，避開樓梯
         for (int k = 0; k < F; k++) {
@@ -277,28 +278,19 @@ final class CyberBuildings {
 
     private static void furnish(BuildingCanvas c, Kind kind, int y, int[] r, int[] lift, Colorway cw, long h,
                                 List<int[]> loot, int floor) {
-        // 以 4 格為間距的格點，每格放一個 2x2 的擺設，中間留 2 寬的通道
+        // 以 4 格為間距的格點，從牆邊開始每格放一個 2x2 的擺設，中間與另一側都留 2 寬以上的通道
         int pieces = 0;
-        for (int px = r[0] + 1; px + 1 <= r[1]; px += 4) {
-            for (int pz = r[2] + 1; pz + 1 <= r[3]; pz += 4) {
-                if (px + 1 >= lift[0] - 2 && px <= lift[1] + 2 && pz + 1 >= lift[2] - 2 && pz <= lift[3] + 2) continue; // 電梯井外留 1 格走道
+        for (int px = r[0]; px + 1 <= r[1]; px += 4) {
+            for (int pz = r[2]; pz + 1 <= r[3]; pz += 4) {
+                if (r[1] - px == 2 || r[3] - pz == 2) continue; // 離對面的牆只剩 1 格
+                if (lift != null && px + 1 >= lift[0] - 2 && px <= lift[1] + 2 && pz + 1 >= lift[2] - 2 && pz <= lift[3] + 2) continue; // 電梯井外留 1 格走道
                 if (roll(h, px * 31 + pz, 0.22)) continue;
                 piece(c, kind, y, px, pz, cw, hash(h, px, pz));
                 pieces++;
-                int[] at = roll(h, px * 17 + pz, 0.5) ? new int[] { px - 1, y, pz, floor } : new int[] { px, y, pz + 2, floor };
-                if (at[0] < lift[0] - 1 || at[0] > lift[1] + 1 || at[2] < lift[2] - 1 || at[2] > lift[3] + 1) loot.add(at);
+                int[] at = roll(h, px * 17 + pz, 0.5) ? new int[] { px + 2, y, pz, floor } : new int[] { px, y, pz + 2, floor };
+                if (lift == null || at[0] < lift[0] - 1 || at[0] > lift[1] + 1 || at[2] < lift[2] - 1 || at[2] > lift[3] + 1) loot.add(at);
             }
         }
-    }
-
-    /** 樓梯旁邊的窄條：幾個矮牆或花圃。 */
-    private static void strip(BuildingCanvas c, int y, int x0, int x1, int z0, int z1, Colorway cw, long h,
-                              List<int[]> loot, int floor) {
-        if (x1 - x0 < 1) return;
-        int zMid = (z0 + z1) / 2;
-        if (roll(h, 1, 0.7)) c.tallCover(x0, zMid - 2, x1, zMid - 2, y, cw.cover, cw.coverTop);
-        if (roll(h, 2, 0.6)) c.counter(x0, zMid + 2, x1, zMid + 2, y, cw.trim);
-        loot.add(new int[] { x0, y, zMid - 3, floor });
     }
 
     private static void piece(BuildingCanvas c, Kind kind, int y, int px, int pz, Colorway cw, long h) {
@@ -351,25 +343,25 @@ final class CyberBuildings {
 
     // ── 樓梯 ───────────────────────────────────────────────────────────────
 
-    /** 一組雙跑折返樓梯（所有樓層疊在同一處）。sx：+1 右側象限、-1 左側；back：0 前半、1 後半。 */
+
+    /** 一座 1 格寬的雙跑折返樓梯，貼著側面外牆（所有樓層疊在同一處）。sx：+1 右側象限、-1 左側；back：0 前半、1 後半。 */
     private static void bank(BuildingCanvas c, Geo g, Colorway cw, int sx, int back) {
         int hw = g.hw(), D = g.depth(), F = g.floors();
-        int xa = sx > 0 ? hw - 6 : -(hw - 2); // 第一條梯道的最左欄，兩條梯道各寬 2，中間隔 1 欄
+        int outer = sx * (hw - 1), inner = sx * (hw - 3); // 兩條梯道中間隔 1 欄
         int zS = back == 0 ? 3 : D - 8;        // 梯段起點列（前象限最前面一排是 z=1，後象限最後一排是 z=D-2）
         Block stair = Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS;
         Block landing = Blocks.POLISHED_BLACKSTONE_BRICKS;
         Block under = Blocks.BLACKSTONE;
         for (int k = 0; k < F; k++) {
-            if (k % 2 == 0) c.staircaseZ(xa, xa + 1, y(k), y(k + 1), zS, 1, stair, landing, under);
-            else c.staircaseZ(xa + 3, xa + 4, y(k), y(k + 1), zS + 4, -1, stair, landing, under);
+            if (k % 2 == 0) c.staircaseZ(outer, outer, y(k), y(k + 1), zS, 1, stair, landing, under);
+            else c.staircaseZ(inner, inner, y(k), y(k + 1), zS + 4, -1, stair, landing, under);
         }
-        // 樓梯井護欄：兩條梯道中間與兩側，每一層地板高度各一排（只擋樓梯段那五列，進出口列保持開放）
+        c.allowNarrow(Math.min(outer, sx * (hw - 4)), 1, zS - 2, Math.max(outer, sx * (hw - 4)), y(F) + 2, zS + 6);
+        // 樓梯井護欄：梯道中間與靠房間那側，每一層地板高度各一排（只擋樓梯段那五列，進出口列保持開放）
         for (int k = 1; k <= F; k++) {
-            int yy = y(k) + 1;
             for (int z = zS; z <= zS + 4; z++) {
-                c.set(xa + 2, yy, z, cw.pane);
-                c.set(xa - 1, yy, z, cw.pane);
-                c.set(xa + 5, yy, z, cw.pane);
+                c.set(sx * (hw - 2), y(k) + 1, z, cw.pane);
+                c.set(sx * (hw - 4), y(k) + 1, z, cw.pane);
             }
         }
     }

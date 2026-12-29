@@ -159,15 +159,15 @@ final class MaritimeBuildings {
         c.bunkerCoverL(0, 1, 8, 3, 2, Blocks.STONE_BRICKS, Blocks.STONE_BRICK_SLAB);
         c.bunkerCoverL(0, 1, 34, -3, -2, Blocks.STONE_BRICKS, Blocks.STONE_BRICK_SLAB);
 
-        // 2 樓環形高空鋼橋天橋 (y=8, 外圈 x=-17..17, z=4..38, 內切洞 x=-13..13, z=8..34)
-        c.box(-17, 8, 4, -14, 8, 38, Blocks.DEEPSLATE_TILES);
-        c.box(14, 8, 4, 17, 8, 38, Blocks.DEEPSLATE_TILES);
-        c.box(-14, 8, 4, 14, 8, 7, Blocks.DEEPSLATE_TILES);
-        c.box(-14, 8, 35, 14, 8, 38, Blocks.DEEPSLATE_TILES);
-        c.windowZ(-14, 9, 7, 35, 9, Blocks.IRON_BARS);
-        c.windowZ(14, 9, 7, 35, 9, Blocks.IRON_BARS);
-        c.windowX(-14, 9, 7, 14, 9, Blocks.IRON_BARS);
-        c.windowX(-14, 9, 35, 14, 9, Blocks.IRON_BARS);
+        // 2 樓環形高空鋼橋天橋 (y=8；穹頂往內縮，走得到的地方是 x=±14～±15、z=6～7 與 35～36，欄杆在 x=±13、z=8 與 34)
+        c.box(-17, 8, 4, -13, 8, 38, Blocks.DEEPSLATE_TILES);
+        c.box(13, 8, 4, 17, 8, 38, Blocks.DEEPSLATE_TILES);
+        c.box(-14, 8, 4, 14, 8, 8, Blocks.DEEPSLATE_TILES);
+        c.box(-14, 8, 34, 14, 8, 38, Blocks.DEEPSLATE_TILES);
+        c.windowZ(-13, 9, 8, 34, 9, Blocks.IRON_BARS);
+        c.windowZ(13, 9, 8, 34, 9, Blocks.IRON_BARS);
+        c.windowX(-13, 9, 8, 13, 9, Blocks.IRON_BARS);
+        c.windowX(-13, 9, 34, 13, 9, Blocks.IRON_BARS);
         // 雙研究帳篷站點
         c.counter(-16, 22, -16, 25, 9, Blocks.QUARTZ_BLOCK); // 貼外側，環橋才走得過去
         c.counter(16, 22, 16, 25, 9, Blocks.QUARTZ_BLOCK);
@@ -305,7 +305,8 @@ final class MaritimeBuildings {
         c.clear(1, 1, 25, 4, 3, 28);
         c.doorway(2, 1, 24, 2);
         c.doorway(2, 1, 29, 2);
-        for (int pz : new int[] { 5, 15, 25 }) c.pillar(6, 1, 2, pz, Blocks.POLISHED_DEEPSLATE);
+        c.box(6, 1, 9, 6, 1, 21, Blocks.AIR); // 燈塔前不設欄杆，碼頭與塔門直接相通
+        for (int pz : new int[] { 5, 25 }) c.pillar(6, 1, 2, pz, Blocks.POLISHED_DEEPSLATE);
 
         // 東南 25 格高紅白大燈塔 (x=8..18, z=10..20, y=0..26)
         c.box(8, 0, 10, 18, 0, 20, Blocks.DEEPSLATE_BRICKS);

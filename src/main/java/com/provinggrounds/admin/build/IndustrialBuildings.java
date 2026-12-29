@@ -84,7 +84,7 @@ final class IndustrialBuildings {
 
         // 中央重型鋼架料架（鐵欄柱＋平滑石半磚層板）
         steelRack(c, -3, 9, 3, 15);
-        steelRack(c, -3, 17, 3, 23);
+        steelRack(c, -3, 18, 3, 24);
 
         // 右後調度玻璃辦公室
         c.box(10, 1, 25, 17, 4, 27, Blocks.WHITE_CONCRETE);
@@ -98,19 +98,19 @@ final class IndustrialBuildings {
         c.box(-17, 6, 4, -14, 6, 27, Blocks.DEEPSLATE_TILES);
         c.box(14, 6, 4, 17, 6, 27, Blocks.DEEPSLATE_TILES);
         c.box(-14, 6, 24, 14, 6, 27, Blocks.DEEPSLATE_TILES);
-        c.box(-14, 6, 13, 14, 6, 16, Blocks.DEEPSLATE_TILES);
+        c.box(-14, 6, 12, 14, 6, 17, Blocks.DEEPSLATE_TILES);
         // 天橋護欄（鐵欄杆自動相連）
-        c.windowZ(-14, 7, 4, 13, 7, Blocks.IRON_BARS);
-        c.windowZ(-14, 7, 16, 24, 7, Blocks.IRON_BARS);
-        c.windowZ(14, 7, 4, 13, 7, Blocks.IRON_BARS);
-        c.windowZ(14, 7, 16, 24, 7, Blocks.IRON_BARS);
-        c.windowX(-14, 7, 13, 14, 7, Blocks.IRON_BARS);
-        c.windowX(-14, 7, 16, 14, 7, Blocks.IRON_BARS);
+        c.windowZ(-14, 7, 4, 12, 7, Blocks.IRON_BARS);
+        c.windowZ(-14, 7, 17, 24, 7, Blocks.IRON_BARS);
+        c.windowZ(14, 7, 4, 12, 7, Blocks.IRON_BARS);
+        c.windowZ(14, 7, 17, 24, 7, Blocks.IRON_BARS);
+        c.windowX(-14, 7, 12, 14, 7, Blocks.IRON_BARS);
+        c.windowX(-14, 7, 17, 14, 7, Blocks.IRON_BARS);
         c.windowX(-14, 7, 24, 14, 7, Blocks.IRON_BARS);
         // 中央懸吊控制室掩體
-        c.tallCover(-3, 14, 3, 14, 7, Blocks.GRAY_CONCRETE, Blocks.SMOOTH_STONE_SLAB);
-        c.serverRack(-4, 7, 15, 3, Blocks.IRON_BLOCK, Blocks.SEA_LANTERN);
-        c.serverRack(4, 7, 15, 3, Blocks.IRON_BLOCK, Blocks.SEA_LANTERN);
+        c.tallCover(-3, 13, 3, 13, 7, Blocks.GRAY_CONCRETE, Blocks.SMOOTH_STONE_SLAB);
+        c.serverRack(-4, 7, 13, 3, Blocks.IRON_BLOCK, Blocks.SEA_LANTERN);
+        c.serverRack(4, 7, 13, 3, Blocks.IRON_BLOCK, Blocks.SEA_LANTERN);
 
         // 對稱雙側寬 2 格樓梯 (1F -> 2F天橋, 在鋪完天橋後呼叫)
         c.staircaseZ(-17, -16, 0, 6, 6, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
@@ -304,14 +304,14 @@ final class IndustrialBuildings {
         // 2 樓懸空玻璃總控中心 (y=6)
         c.box(-13, 6, 6, 13, 6, 10, Blocks.DEEPSLATE_TILES);
         c.box(-13, 6, 21, 13, 6, 25, Blocks.DEEPSLATE_TILES);
-        c.box(-13, 6, 10, -10, 6, 21, Blocks.DEEPSLATE_TILES);
-        c.box(10, 6, 10, 13, 6, 21, Blocks.DEEPSLATE_TILES);
-        c.windowX(-10, 7, 10, 10, 7, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
-        c.windowX(-10, 7, 21, 10, 7, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
-        c.windowZ(-10, 7, 10, 21, 7, Blocks.IRON_BARS);
-        c.windowZ(10, 7, 10, 21, 7, Blocks.IRON_BARS);
+        c.box(-13, 6, 10, -9, 6, 21, Blocks.DEEPSLATE_TILES);
+        c.box(9, 6, 10, 13, 6, 21, Blocks.DEEPSLATE_TILES);
+        c.windowX(-9, 7, 10, 9, 7, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
+        c.windowX(-9, 7, 21, 9, 7, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
+        c.windowZ(-9, 7, 10, 21, 7, Blocks.IRON_BARS);
+        c.windowZ(9, 7, 10, 21, 7, Blocks.IRON_BARS);
         // 總控台與機櫃
-        c.counter(-6, 7, 6, 7, 7, Blocks.BLACK_CONCRETE);
+        c.counter(-6, 6, 6, 7, 7, Blocks.BLACK_CONCRETE);
         c.deskUnit(-4, 7, 8, Blocks.SMOOTH_STONE, Blocks.POLISHED_ANDESITE_STAIRS, Direction.SOUTH);
         c.deskUnit(4, 7, 8, Blocks.SMOOTH_STONE, Blocks.POLISHED_ANDESITE_STAIRS, Direction.SOUTH);
         for (int x : new int[] { -8, -4, 0, 4, 8 }) {

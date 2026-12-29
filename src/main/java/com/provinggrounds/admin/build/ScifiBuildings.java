@@ -78,12 +78,12 @@ final class ScifiBuildings {
         }
 
         // 中央貫穿 1～3 樓基因培養圓柱挑空井 (x=-6..6, z=10..20)＋屋頂天窗
-        c.box(-6, 6, 10, 6, 17, 20, Blocks.AIR);
-        c.box(-7, 7, 9, 7, 7, 21, Blocks.CYAN_STAINED_GLASS_PANE);
-        c.box(-6, 7, 10, 6, 7, 20, Blocks.AIR);
-        c.box(-7, 13, 9, 7, 13, 21, Blocks.CYAN_STAINED_GLASS_PANE);
-        c.box(-6, 13, 10, 6, 13, 20, Blocks.AIR);
-        c.box(-6, 18, 10, 6, 18, 20, Blocks.CYAN_STAINED_GLASS);
+        c.box(-5, 6, 10, 5, 17, 20, Blocks.AIR);
+        c.box(-6, 7, 9, 6, 7, 21, Blocks.CYAN_STAINED_GLASS_PANE);
+        c.box(-5, 7, 10, 5, 7, 20, Blocks.AIR);
+        c.box(-6, 13, 9, 6, 13, 21, Blocks.CYAN_STAINED_GLASS_PANE);
+        c.box(-5, 13, 10, 5, 13, 20, Blocks.AIR);
+        c.box(-5, 18, 10, 5, 18, 20, Blocks.CYAN_STAINED_GLASS);
         // 中央核心培養柱 (x=-1..1, z=14..16, y=1..17)
         c.box(-2, 1, 13, 2, 1, 17, Blocks.DEEPSLATE_TILES);
         c.box(-1, 2, 14, 1, 17, 16, Blocks.CYAN_STAINED_GLASS);
@@ -227,18 +227,18 @@ final class ScifiBuildings {
         // === 2 樓雙側整修廊道＋橫跨機庫的高空天橋 (y=6, 保持在運輸艇 y=5 之上不碰撞!) ===
         c.box(-17, 6, 3, -13, 6, 28, Blocks.DEEPSLATE_BRICKS);
         c.box(13, 6, 3, 17, 6, 28, Blocks.DEEPSLATE_BRICKS);
-        c.box(-13, 6, 4, 13, 6, 6, Blocks.DEEPSLATE_TILES);
-        c.box(-13, 6, 25, 13, 6, 27, Blocks.DEEPSLATE_TILES);
+        c.box(-13, 6, 4, 13, 6, 7, Blocks.DEEPSLATE_TILES);
+        c.box(-13, 6, 24, 13, 6, 27, Blocks.DEEPSLATE_TILES);
         // 雙層高空走廊護欄（鐵欄杆＋青色玻璃片自動相連）
-        c.windowZ(-13, 7, 6, 25, 7, Blocks.IRON_BARS);
-        c.windowZ(13, 7, 6, 25, 7, Blocks.IRON_BARS);
+        c.windowZ(-13, 7, 7, 24, 7, Blocks.IRON_BARS);
+        c.windowZ(13, 7, 7, 24, 7, Blocks.IRON_BARS);
         c.windowX(-13, 7, 4, 13, 7, Blocks.CYAN_STAINED_GLASS_PANE);
-        c.windowX(-13, 7, 6, 13, 7, Blocks.CYAN_STAINED_GLASS_PANE);
-        c.windowX(-13, 7, 25, 13, 7, Blocks.CYAN_STAINED_GLASS_PANE);
+        c.windowX(-13, 7, 7, 13, 7, Blocks.CYAN_STAINED_GLASS_PANE);
+        c.windowX(-13, 7, 24, 13, 7, Blocks.CYAN_STAINED_GLASS_PANE);
         c.windowX(-13, 7, 27, 13, 7, Blocks.CYAN_STAINED_GLASS_PANE);
         // 兩翼管制檯
-        c.counter(-16, 14, -15, 17, 7, Blocks.BLACK_CONCRETE);
-        c.counter(15, 14, 16, 17, 7, Blocks.BLACK_CONCRETE);
+        c.counter(-17, 14, -16, 17, 7, Blocks.BLACK_CONCRETE);
+        c.counter(16, 14, 17, 17, 7, Blocks.BLACK_CONCRETE);
 
         // 雙寬樓梯連接 1F -> 2F 整修廊道
         c.staircaseZ(-17, -16, 0, 6, 17, 1, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.POLISHED_BLACKSTONE_BRICKS);

@@ -713,10 +713,10 @@ public final class WildStructures {
     private static void buildContainerYard(BuildingCanvas c, RegionBiome biome) {
         c.floor(-5, 0, -5, 5, 5, Blocks.POLISHED_ANDESITE);
         c.clear(-5, 1, -5, 5, 6, 5);
-        c.box(-4, 1, -3, -2, 3, 2, Blocks.BLUE_CONCRETE);
-        c.clear(-3, 1, -3, -3, 2, 2);
-        c.box(2, 1, -2, 4, 3, 3, Blocks.ORANGE_CONCRETE);
-        c.clear(3, 1, -2, 3, 2, 3);
+        c.box(-5, 1, -3, -2, 3, 2, Blocks.BLUE_CONCRETE);
+        c.clear(-4, 1, -3, -3, 2, 2);
+        c.box(2, 1, -2, 5, 3, 3, Blocks.ORANGE_CONCRETE);
+        c.clear(3, 1, -2, 4, 2, 3);
         c.ladder(1, 1, 3, 0, Direction.WEST);
         c.bunkerCoverL(0, 1, 4, 2, -1, Blocks.DEEPSLATE_BRICKS, Blocks.SMOOTH_STONE_SLAB);
 

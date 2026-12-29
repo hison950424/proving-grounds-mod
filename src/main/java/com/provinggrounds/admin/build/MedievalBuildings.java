@@ -89,8 +89,8 @@ final class MedievalBuildings {
         }
         c.box(-6, 1, 28, 6, 2, 33, Blocks.SMOOTH_QUARTZ);
         c.counter(-2, 30, 2, 31, 3, Blocks.GOLD_BLOCK);
-        c.box(-16, 1, 29, -11, 3, 29, Blocks.BOOKSHELF);
-        c.box(11, 1, 29, 16, 3, 29, Blocks.BOOKSHELF);
+        c.box(-13, 1, 29, -11, 3, 29, Blocks.BOOKSHELF);
+        c.box(11, 1, 29, 13, 3, 29, Blocks.BOOKSHELF);
 
         // 2 樓：兩側環廊＋管風琴音樂高台 (y=7, x=-17..-10 & 10..17, z=9..34)
         c.box(-17, 7, 9, -10, 7, 34, Blocks.SPRUCE_PLANKS);
@@ -109,15 +109,15 @@ final class MedievalBuildings {
         c.cornerStairs(-16, 1, 12, 18, 6, -1, 1, 3, 4, Blocks.STONE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.STONE_BRICKS);
         c.cornerStairs(-16, 1, 18, 25, 6, -1, 1, 3, 4, Blocks.STONE_BRICK_STAIRS, Blocks.DEEPSLATE_BRICKS, Blocks.STONE_BRICKS);
         // 教堂後側也有樓梯接 2F 環廊 (0->7)
-        c.staircaseZ(-16, -15, 0, 7, 25, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
-        c.staircaseZ(15, 16, 0, 7, 25, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
+        c.staircaseZ(-17, -16, 0, 7, 25, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
+        c.staircaseZ(16, 17, 0, 7, 25, 1, Blocks.DARK_OAK_STAIRS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
 
         c.ceilingLights(-15, 15, 14, 10, 33, 6, 7, Blocks.OCHRE_FROGLIGHT);
 
         // 46 個物資箱點位（貼近長椅／石柱／書架／牆壁）
         c.loot(-13, 1, 5);  c.loot(13, 1, 5);
         c.loot(-7, 1, 13);  c.loot(7, 1, 13);  c.loot(-17, 1, 14); c.loot(17, 1, 14);
-        c.loot(-17, 1, 20); c.loot(17, 1, 20); c.loot(-17, 1, 26); c.loot(17, 1, 26);
+        c.loot(-17, 1, 20); c.loot(17, 1, 20); c.loot(-14, 1, 26); c.loot(14, 1, 26);
         c.loot(-14, 1, 30); c.loot(14, 1, 30); c.loot(-5, 1, 19);  c.loot(5, 1, 19);
         c.loot(0, 1, 27);   c.loot(-3, 3, 30); c.loot(3, 3, 30);   c.loot(-4, 1, 7);
         c.loot(-11, 8, 14); c.loot(11, 8, 14); c.loot(-11, 8, 22); c.loot(11, 8, 22);
@@ -372,7 +372,7 @@ final class MedievalBuildings {
         c.loot(6, 1, 28);   c.loot(0, 1, 28);   c.loot(-16, 1, 28); c.loot(16, 1, 28);
         c.loot(16, 7, 23);  c.loot(12, 7, 27);  c.loot(16, 13, 23); c.loot(12, 13, 27);
         c.loot(12, 19, 22); c.loot(17, 19, 22); c.loot(12, 19, 29); c.loot(17, 19, 29);
-        c.loot(-17, 1, 3);  c.loot(17, 1, 3);   c.loot(-7, 1, 19);  c.loot(7, 1, 19);
+        c.loot(-9, 1, 4);  c.loot(9, 1, 4);   c.loot(-7, 1, 19);  c.loot(7, 1, 19);
         c.loot(-14, 7, 16); c.loot(14, 7, 16);  c.loot(-17, 1, 23); c.loot(7, 1, 23);
         c.loot(-9, 1, 29);  c.loot(9, 1, 29);
     }

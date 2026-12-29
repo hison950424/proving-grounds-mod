@@ -38,6 +38,8 @@ public final class BuildingCanvas {
     private final List<BlockPos> stairEntryAir = new ArrayList<>();
     private final List<Flight> flights = new ArrayList<>();
     private final List<Well> wells = new ArrayList<>();
+    private final Set<BlockPos> narrowAllowed = new HashSet<>();
+    private boolean interiorRules = true;
     private BlockState foundationBlock = Blocks.STONE_BRICKS.defaultBlockState();
 
     public BuildingCanvas(ServerLevel level, BlockPos origin, Direction facing) {
@@ -88,6 +90,14 @@ public final class BuildingCanvas {
         return s.blocksMotion();
     }
 
+    /** 這個範圍允許只有 1 格寬（窄樓梯間）。 */
+    public void allowNarrow(int x0, int y0, int z0, int x1, int y1, int z1) {
+        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) narrowAllowed.add(toWorld(x, y, z));
+    }
+
+    /** 不套用建築通則（野外掩體：貼著斜坡、本身就是掩體）。 */
+    void skipInteriorRules() { interiorRules = false; }
+
     public BuildingCanvas foundation(Block block) {
         this.foundationBlock = block.defaultBlockState();
         return this;
@@ -102,6 +112,18 @@ public final class BuildingCanvas {
         );
     }
 
+    /** 世界座標轉局部座標 {lx, ly, lz}。 */
+    int[] toLocal(BlockPos p) {
+        int dx = p.getX() - origin.getX(), dz = p.getZ() - origin.getZ();
+        return new int[] { dx * right.getStepX() + dz * right.getStepZ(), p.getY() - origin.getY(), dx * facing.getStepX() + dz * facing.getStepZ() };
+    }
+
+    /** 這個範圍要保持淨空（通則補掩體與物資點都避開），例如天橋接口。 */
+    public void keepClear(int x0, int y0, int z0, int x1, int y1, int z1) {
+        for (int x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (int y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
+            for (int z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) protectedStairs.add(toWorld(x, y, z));
+    }
+
     /** 放置單一方塊（自動依面向旋轉方向屬性，並保存原始方塊供復原）。 */
     public void set(int lx, int ly, int lz, BlockState state) {
         // 防呆：玻璃片與鐵柵欄（皆繼承 IronBarsBlock）不可放置於地底（ly <= 0）
@@ -109,7 +131,8 @@ public final class BuildingCanvas {
         BlockPos pos = toWorld(lx, ly, lz);
         if (!level.isInWorldBounds(pos)) return;
         previous.putIfAbsent(pos, level.getBlockState(pos));
-        BlockState rotated = state.rotate(rotation);
+        Block plain = InteriorRules.replacement(state.getBlock());
+        BlockState rotated = plain != state.getBlock() ? plain.defaultBlockState() : state.rotate(rotation);
         level.setBlock(pos, rotated, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
     }
 
@@ -996,6 +1019,7 @@ public final class BuildingCanvas {
     /** 更新周邊形狀連接（兩輪 updateFromNeighbourShapes 確保玻璃片、石牆、鐵欄杆、柵欄、樓梯轉角正確相連），並校正物資點緊貼掩體。 */
     public void finalizeShapes() {
         buildWells();
+        if (interiorRules) new InteriorRules(this).apply();
         for (BlockPos pos : previous.keySet()) {
             BlockState cur = level.getBlockState(pos);
             if (!cur.isAir()) {
@@ -1031,6 +1055,9 @@ public final class BuildingCanvas {
     }
 
     public Map<BlockPos, BlockState> previousBlocks() { return previous; }
+    Set<BlockPos> keepOpen() { return protectedStairs; }
+    Set<BlockPos> narrowAllowed() { return narrowAllowed; }
+    List<BlockPos> rawLoot() { return rawLootPoints; }
     List<Flight> flights() { return flights; }
     List<Well> wells() { return wells; }
     public Set<BlockPos> lootPoints() { return lootPoints; }

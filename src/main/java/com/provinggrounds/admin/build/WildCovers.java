@@ -122,6 +122,7 @@ public final class WildCovers {
 
     /** variant 為 0～1 的固定亂數，讓同一種掩體的高矮、顏色有變化。 */
     public static void build(CoverKind kind, BuildingCanvas c, RegionBiome biome, double variant, ToIntFunction<BlockPos> surfaceY) {
+        c.skipInteriorRules();
         Site s = new Site(c, surfaceY);
         WildPalette p = WildPalette.of(biome);
         int v = (int) (variant * 4) % 4;

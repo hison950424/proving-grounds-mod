@@ -128,9 +128,9 @@ final class ModernBuildings {
         c.box(8, 1, 15, 9, 3, 15, Blocks.BOOKSHELF);
 
         // === 2 樓：挑空中庭玻璃護欄＋雷達機房＋作戰簡報廳 ===
-        c.box(-3, 6, 10, 3, 6, 17, Blocks.AIR);
-        c.box(-4, 7, 10, 4, 7, 17, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
-        c.box(-3, 7, 11, 3, 7, 16, Blocks.AIR);
+        c.box(-2, 6, 10, 2, 6, 17, Blocks.AIR);
+        c.box(-3, 7, 10, 3, 7, 17, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
+        c.box(-2, 7, 11, 2, 7, 16, Blocks.AIR);
         // 西側雷達伺服器機房
         c.box(-6, 7, 5, -6, 11, 18, Blocks.GRAY_CONCRETE);
         c.doorwaySide(-6, 7, 12, 3);
@@ -164,7 +164,7 @@ final class ModernBuildings {
         c.staircaseZ(-10, -9, 6, 12, 23, -1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.SMOOTH_STONE, Blocks.DEEPSLATE_BRICKS);
         c.staircaseX(24, 25, 12, 18, -11, 1, Blocks.DEEPSLATE_BRICK_STAIRS, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_BRICKS);
         // 樓梯間玻璃護欄防止墜落
-        c.windowZ(-11, 7, 18, 24, 7, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
+        c.windowZ(-11, 7, 18, 23, 7, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
         c.windowZ(-11, 13, 17, 23, 13, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
         c.windowZ(-11, 19, 18, 24, 19, Blocks.IRON_BARS);
         c.elevator(11, 22, 12, 23, Direction.WEST, Blocks.GRAY_CONCRETE, Blocks.SEA_LANTERN, 0, 6, 12, 18);
@@ -207,7 +207,7 @@ final class ModernBuildings {
         c.loot(-5, 7, 18);   c.loot(5, 7, 18);
         c.loot(-9, 13, 6);   c.loot(0, 13, 4);   c.loot(-3, 13, 4);  c.loot(9, 13, 7);
         c.loot(-8, 13, 14);  c.loot(8, 13, 14);  c.loot(-4, 13, 17); c.loot(-7, 13, 17); c.loot(7, 13, 17);
-        c.loot(-10, 19, 5);  c.loot(10, 19, 5);  c.loot(10, 19, 25); c.loot(-6, 19, 21); c.loot(0, 19, 25);
+        c.loot(-10, 19, 5);  c.loot(10, 19, 5);  c.loot(10, 19, 8); c.loot(-6, 19, 21); c.loot(0, 19, 25);
     }
 
     private static void shoppingMall(BuildingCanvas c) {
@@ -302,8 +302,8 @@ final class ModernBuildings {
         c.doorwaySide(7, 13, 14, 3);
         // 西／東兩間階梯座席放映廳
         for (int row = 0; row < 3; row++) {
-            c.box(-15, 13 + row, 21 + row * 2, -9, 13 + row, 22 + row * 2, Blocks.RED_WOOL);
-            c.box(9, 13 + row, 21 + row * 2, 15, 13 + row, 22 + row * 2, Blocks.BLUE_WOOL);
+            c.box(-15, 13, 21 + row * 2, -8, 13 + row, 22 + row * 2, Blocks.RED_WOOL);
+            c.box(8, 13, 21 + row * 2, 15, 13 + row, 22 + row * 2, Blocks.BLUE_WOOL);
         }
 
         // === 對稱雙側寬 2 格樓梯 + 電梯井 ===
@@ -498,10 +498,10 @@ final class ModernBuildings {
             c.windowZ(20, fy, 14, 20, fy + 1, Blocks.IRON_BARS);
         }
 
-        // 中央挑空監視大廳 (x=-6..6, z=14..23)＋3 層圓形監視塔底座
-        c.box(-5, 6, 14, 5, 11, 23, Blocks.AIR);
-        c.box(-6, 7, 13, 6, 7, 24, Blocks.IRON_BARS);
-        c.box(-5, 7, 14, 5, 7, 23, Blocks.AIR);
+        // 中央挑空監視大廳 (x=-4..4, z=14..23)＋3 層圓形監視塔底座
+        c.box(-4, 6, 14, 4, 11, 23, Blocks.AIR);
+        c.box(-5, 7, 13, 5, 7, 24, Blocks.IRON_BARS);
+        c.box(-4, 7, 14, 4, 7, 23, Blocks.AIR);
         c.walls(-2, 1, 17, 2, 11, 21, Blocks.DEEPSLATE_BRICKS);
         c.doorway(-1, 1, 17, 2);
         c.windowX(-1, 8, 17, 1, 10, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE);
@@ -700,9 +700,9 @@ final class ModernBuildings {
         for (int z : new int[] { 9, 14, 19 }) {
             c.tallCover(-14, z, -9, z, 1, Blocks.DEEPSLATE_BRICKS, Blocks.SMOOTH_STONE_SLAB);
         }
-        c.box(-15, 1, 21, -9, 3, 21, Blocks.ORANGE_CONCRETE);
-        c.box(7, 1, 5, 7, 5, 22, Blocks.GRAY_CONCRETE);
-        c.doorwaySide(7, 1, 12, 3);
+        c.box(-13, 1, 21, -9, 3, 21, Blocks.ORANGE_CONCRETE);
+        c.box(6, 1, 5, 6, 5, 22, Blocks.GRAY_CONCRETE); // 牢房前的走道 2 格寬
+        c.doorwaySide(6, 1, 12, 3);
         for (int zBase : new int[] { 6, 11, 16 }) {
             c.box(9, 1, zBase + 3, 16, 5, zBase + 3, Blocks.STONE_BRICKS);
             c.box(9, 1, zBase, 9, 5, zBase + 3, Blocks.IRON_BARS);
