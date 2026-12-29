@@ -681,6 +681,7 @@ final class AiBrain {
 
     private boolean doHazard() {
         zoneMove = true; // 走出毒火：不過濾
+        if (status.tickLift()) return true;
         return status.tickHazard(target) || status.tickShelter(target);
     }
 
@@ -2118,6 +2119,15 @@ final class AiBrain {
             jump = false;
         } else {
             move = nav.guardLedge(move, now);
+        }
+        com.provinggrounds.lift.Lift lift = com.provinggrounds.lift.Lifts.standingOn(self);
+        if (lift != null && lift.moving()) { // 站在移動中的電梯上：不走出平台，停靠後再照常行動
+            holdStill();
+            jump = false;
+            if (move.lengthSqr() > 1.0e-4) {
+                Vec3 at = self.position().add(move.normalize().scale(0.5));
+                if (!lift.overColumn(Mth.floor(at.x), Mth.floor(at.z))) move = Vec3.ZERO;
+            }
         }
         float rate = TURN_RATE;
         if (nav.forceYaw == null && !hasLook && move.lengthSqr() > 0.01) {

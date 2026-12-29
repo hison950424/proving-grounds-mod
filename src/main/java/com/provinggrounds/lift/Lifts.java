@@ -1,0 +1,842 @@
+package com.provinggrounds.lift;
+
+import com.provinggrounds.ProvingGroundsMod;
+import com.provinggrounds.block.ElevatorBlock;
+import com.provinggrounds.block.ElevatorBlockEntity;
+import com.provinggrounds.block.ElevatorButtonBlockEntity;
+import com.provinggrounds.config.PGConfig;
+import com.provinggrounds.core.WallClimb;
+import com.provinggrounds.modes.br.ai.AiPlayer;
+import com.provinggrounds.special.SpecialRegistry;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import javax.annotation.Nullable;
+import java.lang.reflect.Field;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+
+/**
+ * 檔案: Lifts.java（第 28 批）
+ * 目的: 電梯總管。
+ *   - 底座（ElevatorBlock）與呼叫按鈕（ElevatorButtonBlock）的方塊實體載入時登記到這裡，四向相連的底座組成一部電梯，
+ *     水平 2 格內的按鈕各決定一層（停靠高度＝按鈕 y − 1）。
+ *   - 平台不是實體也不是方塊：碰撞由 {@link #slab} 提供（BlockCollisionMixin 與 ElevatorBlock 呼叫）。
+ *   - 真人的移動由自己的客戶端計算，所以伺服器端的平台對真人沒有碰撞（只有 AI、生物、掉落物有），
+ *     真人站在平台上由客戶端的 {@link #carry} 帶著走；伺服器只負責不誤判飛行與摔落。
+ *   - 井道（底座頂到最高停靠層上方 2 格）有任何障礙物就不運行；下方有人就停在他頭上，不往下壓。
+ */
+@Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID)
+public final class Lifts {
+
+    /** 相連平台的格數上限（超過就不組成電梯）。 */
+    private static final int MAX_CELLS = 64;
+    /** 下方一直有人，等多久就放棄這次呼叫。 */
+    private static final int STUCK_TICKS = 100;
+    private static final int IDLE_HOME_TICKS = 40;
+
+    /** 一個世界裡的電梯。columns 整份換新，不在原地改。 */
+    static final class World {
+        final Set<BlockPos> bases = new LinkedHashSet<>(), buttons = new LinkedHashSet<>();
+        final Map<BlockPos, Lift> lifts = new HashMap<>();
+        final Map<BlockPos, Lift> byButton = new HashMap<>();
+        volatile Map<Long, Lift[]> columns = Map.of();
+        boolean dirty, incomplete;
+
+        void index() {
+            Map<Long, List<Lift>> m = new HashMap<>();
+            for (Lift l : lifts.values()) for (long c : l.columns) m.computeIfAbsent(c, k -> new ArrayList<>()).add(l);
+            Map<Long, Lift[]> out = new HashMap<>();
+            m.forEach((k, v) -> out.put(k, v.toArray(new Lift[0])));
+            columns = out;
+        }
+    }
+
+    private static final Map<ResourceKey<Level>, World> SERVER = new ConcurrentHashMap<>();
+    private static World client = new World();
+    @Nullable private static Level clientLevel;
+
+    private Lifts() {}
+
+    @Nullable
+    private static World world(Level level) {
+        if (level.isClientSide) return level == clientLevel ? client : null;
+        return SERVER.get(level.dimension());
+    }
+
+    // ── 查詢 ────────────────────────────────────────────────────────────────
+
+    private static final Lift[] NONE = new Lift[0];
+
+    private static Lift[] at(@Nullable BlockGetter g, int x, int z) {
+        if (!(g instanceof Level level)) return NONE;
+        World w = world(level);
+        if (w == null) return NONE;
+        Map<Long, Lift[]> m = w.columns;
+        if (m.isEmpty()) return NONE;
+        Lift[] l = m.get(Lift.column(x, z));
+        return l == null ? NONE : l;
+    }
+
+    public static Collection<Lift> all(Level level) {
+        World w = world(level);
+        return w == null ? List.of() : w.lifts.values();
+    }
+
+    @Nullable
+    public static Lift byMaster(Level level, BlockPos master) {
+        World w = world(level);
+        return w == null ? null : w.lifts.get(master);
+    }
+
+    /** 這一格裡平台板佔的形狀；沒有平台回傳空形狀。 */
+    public static VoxelShape slab(@Nullable BlockGetter g, BlockPos pos) {
+        for (Lift l : at(g, pos.getX(), pos.getZ())) {
+            double lo = Math.max(0, l.y - LiftMath.SLAB - pos.getY()), hi = Math.min(1, l.y - pos.getY());
+            if (hi - lo > 1.0e-5) return Shapes.box(0, lo, 0, 1, hi, 1);
+        }
+        return Shapes.empty();
+    }
+
+    /** 平台對這個實體有沒有碰撞：伺服器端的真人沒有（移動由他自己的客戶端算）。 */
+    public static boolean solidFor(@Nullable Entity e) {
+        return e != null && !(e instanceof ServerPlayer && !(e instanceof AiPlayer));
+    }
+
+    /** 給攀爬用：平台表面所在的那一格才算牆緣（跨兩格時下面那格不算）。 */
+    public static VoxelShape ledge(Level level, BlockPos pos) {
+        Lift l = ledgeLift(level, pos);
+        return l == null ? Shapes.empty() : slab(level, pos);
+    }
+
+    @Nullable
+    public static Lift ledgeLift(Level level, BlockPos pos) {
+        for (Lift l : at(level, pos.getX(), pos.getZ())) if (topCell(l) == pos.getY() && topCell(l) > l.baseY) return l;
+        return null;
+    }
+
+    private static int topCell(Lift l) { return Mth.ceil(l.y - 1.0e-4) - 1; }
+
+    /** 對方看到的平台高度跟這裡差一點（網路延遲）：把牆格換成平台現在所在的那格。 */
+    public static BlockPos remapLedge(Level level, BlockPos pos) {
+        Lift best = null;
+        for (Lift l : at(level, pos.getX(), pos.getZ())) {
+            if (Math.abs(topCell(l) - pos.getY()) > 4 || topCell(l) <= l.baseY) continue;
+            if (best == null || Math.abs(l.y - pos.getY()) < Math.abs(best.y - pos.getY())) best = l;
+        }
+        return best == null || !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
+            ? pos : new BlockPos(pos.getX(), topCell(best), pos.getZ());
+    }
+
+    /** 這一格在某部電梯的井道裡（底座上方到最高停靠層上方 2 格）。 */
+    public static boolean inShaft(Level level, BlockPos pos) {
+        for (Lift l : at(level, pos.getX(), pos.getZ())) if (pos.getY() > l.baseY && pos.getY() <= l.topStop() + 1) return true;
+        return false;
+    }
+
+    /** 站在（或剛跳離）平台上的電梯；沒有回傳 null。 */
+    @Nullable
+    public static Lift standingOn(Entity e) {
+        BlockPos p = e.blockPosition();
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            for (Lift l : at(e.level(), p.getX() + dx, p.getZ() + dz)) {
+                double rel = e.getY() - l.y;
+                if (rel >= -LiftMath.SLAB && rel <= 1.6 && l.overlaps(e)) return l;
+            }
+        }
+        return null;
+    }
+
+    /** 平台正在往下、而且就在這個實體的頭上。 */
+    public static boolean descendingOnto(Entity e) {
+        BlockPos p = e.blockPosition();
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            for (Lift l : at(e.level(), p.getX() + dx, p.getZ() + dz)) {
+                if ((l.status == Lift.Status.BELOW || l.heading() < 0) && beneath(l, e)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** 井道裡會擋住電梯的方塊：有碰撞，或不能直接被取代（火把、按鈕等）。 */
+    public static boolean obstacle(Level level, BlockPos pos) {
+        BlockState st = level.getBlockState(pos);
+        return !st.isAir() && (!st.canBeReplaced() || !st.getCollisionShape(level, pos).isEmpty());
+    }
+
+    /** 整個井道的障礙物（limit 個就停）。 */
+    public static List<BlockPos> obstacles(Lift l, int limit) {
+        List<BlockPos> out = new ArrayList<>();
+        for (BlockPos c : l.cells) {
+            for (int y = l.baseY + 1; y <= l.topStop() + 1; y++) {
+                BlockPos p = new BlockPos(c.getX(), y, c.getZ());
+                if (!obstacle(l.level, p)) continue;
+                out.add(p);
+                if (out.size() >= limit) return out;
+            }
+        }
+        return out;
+    }
+
+    /** 這顆按鈕（或打算放按鈕的位置）屬於哪部電梯：水平 1～2 格、不低於底座，最近的優先。 */
+    @Nullable
+    public static Lift forButton(Level level, BlockPos button) {
+        Lift best = null;
+        int bestD = Integer.MAX_VALUE;
+        int stop = LiftMath.stopOfButton(button.getY());
+        for (Lift l : all(level)) {
+            int rise = stop - (l.baseY + 1);
+            if (rise < 0 || rise > LiftMath.MAX_RISE) continue;
+            int near = Integer.MAX_VALUE;
+            for (BlockPos c : l.cells) {
+                int dx = Math.abs(c.getX() - button.getX()), dz = Math.abs(c.getZ() - button.getZ());
+                if (dx == 0 && dz == 0) { near = Integer.MAX_VALUE; break; } // 在井道裡：是障礙物，不是按鈕
+                if (Math.max(dx, dz) <= LiftMath.BUTTON_REACH) near = Math.min(near, dx * dx + dz * dz);
+            }
+            if (near == Integer.MAX_VALUE) continue;
+            if (near < bestD || near == bestD && l.baseY > best.baseY) {
+                best = l;
+                bestD = near;
+            }
+        }
+        return best;
+    }
+
+    // ── 登記與組成（伺服器）──────────────────────────────────────────────────
+
+    public static void addBase(Level level, BlockPos pos) {
+        if (level.isClientSide) return;
+        World w = SERVER.computeIfAbsent(level.dimension(), k -> new World());
+        if (w.bases.add(pos.immutable())) w.dirty = true;
+    }
+
+    public static void removeBase(Level level, BlockPos pos) {
+        World w = world(level);
+        if (w == null) return;
+        if (level.isClientSide) clientUpdate(level, pos, null);
+        else if (w.bases.remove(pos)) w.dirty = true;
+    }
+
+    public static void addButton(Level level, BlockPos pos) {
+        if (level.isClientSide) return;
+        World w = SERVER.computeIfAbsent(level.dimension(), k -> new World());
+        if (w.buttons.add(pos.immutable())) w.dirty = true;
+    }
+
+    public static void removeButton(Level level, BlockPos pos) {
+        World w = level.isClientSide ? null : world(level);
+        if (w != null && w.buttons.remove(pos)) w.dirty = true;
+    }
+
+    private static void rebuild(ServerLevel level, World w) {
+        w.dirty = false;
+        w.incomplete = false;
+        Map<BlockPos, Lift> oldByCell = new HashMap<>();
+        for (Lift l : w.lifts.values()) for (BlockPos c : l.cells) oldByCell.put(c, l);
+        Set<Lift> kept = new HashSet<>();
+        Map<BlockPos, Lift> next = new HashMap<>();
+        Set<BlockPos> seen = new HashSet<>();
+        Set<Lift> changed = new HashSet<>();
+        for (BlockPos start : w.bases) {
+            if (!seen.add(start)) continue;
+            List<BlockPos> cells = new ArrayList<>();
+            ArrayDeque<BlockPos> q = new ArrayDeque<>();
+            q.add(start);
+            boolean whole = true;
+            while (!q.isEmpty()) {
+                BlockPos c = q.poll();
+                cells.add(c);
+                for (Direction d : Direction.Plane.HORIZONTAL) {
+                    BlockPos n = c.relative(d);
+                    if (!level.hasChunk(n.getX() >> 4, n.getZ() >> 4)) whole = false; // 旁邊的區塊還沒載入：先不組成
+                    else if (w.bases.contains(n) && seen.add(n)) q.add(n);
+                }
+            }
+            if (!whole) { w.incomplete = true; continue; }
+            if (cells.size() > MAX_CELLS) continue;
+            cells.sort(java.util.Comparator.comparingInt((BlockPos c) -> c.getX()).thenComparingInt(c -> c.getZ()));
+            BlockPos master = cells.get(0);
+            Lift l = oldByCell.get(master);
+            if (l == null || kept.contains(l)) {
+                l = null;
+                for (BlockPos c : cells) {
+                    Lift o = oldByCell.get(c);
+                    if (o != null && !kept.contains(o)) { l = o; break; }
+                }
+            }
+            if (l == null) {
+                l = new Lift(level, master);
+                if (level.getBlockEntity(master) instanceof ElevatorBlockEntity be) {
+                    if (!Double.isNaN(be.savedY) && be.savedY >= l.restY() && be.savedY <= l.restY() + LiftMath.MAX_RISE) l.y = l.prevY = l.goal = be.savedY;
+                    l.epoch = be.savedEpoch;
+                }
+                changed.add(l);
+            }
+            kept.add(l);
+            if (!l.master.equals(master) || !cells.equals(l.cells)) {
+                if (!l.master.equals(master)) resend(level, l.master); // 舊主格不再代表這部電梯
+                l.master = master;
+                l.setCells(cells);
+                changed.add(l);
+            }
+            next.put(master, l);
+        }
+        for (Lift l : w.lifts.values()) {
+            if (kept.contains(l)) continue;
+            l.removed = true;
+            resend(level, l.master);
+        }
+        w.lifts.clear();
+        w.lifts.putAll(next);
+        w.index();
+        // 按鈕 → 樓層
+        w.byButton.clear();
+        Map<Lift, List<Integer>> stops = new HashMap<>();
+        for (BlockPos b : w.buttons) {
+            Lift l = forButton(level, b);
+            if (level.getBlockEntity(b) instanceof ElevatorButtonBlockEntity be) be.setLift(l == null ? null : l.master);
+            if (l == null) continue;
+            w.byButton.put(b, l);
+            stops.computeIfAbsent(l, k -> new ArrayList<>()).add(LiftMath.stopOfButton(b.getY()));
+        }
+        for (Lift l : next.values()) {
+            int[] s = LiftMath.sorted(stops.getOrDefault(l, List.of()));
+            if (!java.util.Arrays.equals(s, l.stops)) {
+                l.stops = s;
+                l.queue.retain(s);
+                changed.add(l);
+            }
+            l.ready = 0;
+            l.idle = 0;
+        }
+        for (Lift l : changed) {
+            choosePanel(l);
+            sync(l);
+        }
+    }
+
+    private static void resend(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos)) return;
+        BlockState st = level.getBlockState(pos);
+        if (st.getBlock() instanceof ElevatorBlock) level.sendBlockUpdated(pos, st, st, 2);
+    }
+
+    /** 面板靠在最多樓層有牆的那一側（才不會擋住進出）。 */
+    private static void choosePanel(Lift l) {
+        int best = -1;
+        for (BlockPos c : l.cells) {
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos n = c.relative(d);
+                if (l.overColumn(n.getX(), n.getZ())) continue;
+                int walls = 0;
+                for (int s : l.stops) {
+                    BlockPos eye = new BlockPos(n.getX(), s + 1, n.getZ());
+                    if (l.level.isLoaded(eye) && l.level.getBlockState(eye).isCollisionShapeFullBlock(l.level, eye)) walls++;
+                }
+                if (walls > best) {
+                    best = walls;
+                    l.panelCell = c;
+                    l.panelSide = d;
+                }
+            }
+        }
+    }
+
+    // ── 伺服器推進 ──────────────────────────────────────────────────────────
+
+    @SubscribeEvent
+    public static void onLevelTick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
+        World w = SERVER.get(level.dimension());
+        if (w == null) return;
+        if (w.incomplete && level.getGameTime() % 20 == 0) w.dirty = true;
+        if (w.dirty) rebuild(level, w);
+        for (Lift l : w.lifts.values()) tick(level, l);
+    }
+
+    @SubscribeEvent
+    public static void onStopped(ServerStoppedEvent event) {
+        SERVER.clear();
+        area = null;
+        matchEpoch = 0;
+    }
+
+    private static void tick(ServerLevel level, Lift l) {
+        l.prevY = l.y;
+        if (l.ready < 5) {
+            if (!surroundingsLoaded(level, l)) { l.ready = 0; return; }
+            l.ready++;
+            if (l.ready < 5) return;
+        }
+        randomize(l);
+        if (l.dwell > 0) l.dwell--;
+        if (level.getGameTime() % 10 == 0) keepSteady(level, l);
+        if (l.v == 0 && l.queue.isEmpty() && l.atStop()) {
+            l.riders.clear();
+            l.idle = 0;
+            l.stuck = 0;
+            WallClimb.onLiftMoved(l, level, 0);
+            if (l.status != Lift.Status.OK || l.goal != l.y) {
+                l.status = Lift.Status.OK;
+                l.goal = l.y;
+                sync(l);
+            }
+            return;
+        }
+        l.maxSpeed = PGConfig.SERVER.elevatorSpeed.get() / 20.0;
+        boolean riding = updateRiders(level, l);
+        Lift.Status status = Lift.Status.OK;
+        Integer want = l.dwell > 0 && l.v == 0 ? null : l.queue.next(l.y, l.v, riding);
+        double goal = l.y;
+        if (want != null) {
+            goal = want;
+            l.idle = 0;
+        } else if (l.queue.isEmpty()) { // 沒人叫，卻停在兩層中間：回最近的樓層
+            if (l.v != 0 || l.goal != l.y || ++l.idle > IDLE_HOME_TICKS) goal = home(l);
+        }
+        // 井道障礙：每 10 tick 全查，另外每 tick 查平台即將碰到的那一格
+        if (--l.sinceCheck <= 0 || l.v == 0 && goal != l.y && !l.blocked) {
+            l.sinceCheck = 10;
+            l.blocked = !obstacles(l, 1).isEmpty();
+        }
+        boolean hard = false;
+        if (l.blocked) {
+            status = Lift.Status.BLOCKED;
+            goal = l.y + Math.signum(l.v) * Math.max(0, LiftMath.brakeDistance(l.v));
+            if (Math.abs(l.v) <= 2 * LiftMath.ACCEL) { goal = l.y; hard = true; }
+        }
+        // 下方有人：停在他頭上，不往下壓
+        double floor = goal < l.y || l.v < 0 ? lowest(level, l) : Double.NEGATIVE_INFINITY;
+        boolean waiting = false;
+        if (floor > goal) {
+            waiting = !l.blocked;
+            goal = Math.min(l.y, floor);
+            if (waiting) status = Lift.Status.BELOW;
+        }
+        double old = l.y;
+        LiftMath.Motion m = hard ? new LiftMath.Motion(l.y, 0) : LiftMath.step(l.y, l.v, goal, l.maxSpeed);
+        double ny = m.y(), nv = m.v();
+        if (ny < old && ny < floor) {
+            ny = Math.min(old, floor);
+            nv = 0;
+        }
+        if (ny != old && nextCellBlocked(l, old, ny)) {
+            ny = old;
+            nv = 0;
+            goal = old;
+            l.blocked = true;
+            status = Lift.Status.BLOCKED;
+        }
+        boolean started = l.v == 0 && nv != 0;
+        l.y = ny;
+        l.v = nv;
+        if (ny != old) moved(level, l, old);
+        WallClimb.onLiftMoved(l, level, ny - old);
+        if (started) sound(l, SoundEvents.PISTON_EXTEND, 0.6f, 0.8f);
+        else if (nv != 0 && level.getGameTime() % 16 == 0) sound(l, SoundEvents.MINECART_RIDING, 0.12f, 0.7f);
+        if (waiting && nv == 0) {
+            if (++l.stuck > STUCK_TICKS) { // 一直有人不走：放棄這一層，改做下一個
+                l.stuck = 0;
+                if (want != null) l.queue.served(want);
+                l.idle = 0;
+            }
+        } else if (!waiting) l.stuck = 0;
+        if (want != null && l.y == want && l.v == 0) {
+            l.queue.served(want);
+            l.dwell = (int) Math.round(PGConfig.SERVER.elevatorStopSeconds.get() * 20);
+            sound(l, SoundEvents.NOTE_BLOCK_BELL.value(), 0.7f, 1.3f);
+            save(level, l);
+        }
+        if (status != Lift.Status.OK && status != l.status) tellRiders(level, l, status);
+        boolean dirty = status != l.status || Math.abs(goal - l.sentGoal) > 0.02 || goal == l.y && l.sentGoal != goal
+            || !java.util.Arrays.equals(l.pending, l.queue.pending());
+        l.status = status;
+        l.goal = goal;
+        if (dirty) sync(l);
+    }
+
+    /** 站在平台上或掛在平台邊的真人：四周可能都是空氣，定期重設防飛行計時（停著的時候也要）。 */
+    private static void keepSteady(ServerLevel level, Lift l) {
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, l.bounds(l.y - 3, l.y + 3).inflate(1, 0, 1))) {
+            if (p instanceof AiPlayer) continue;
+            boolean standing = l.overlaps(p) && Math.abs(p.getY() - l.y) < 1.6 && p.onGround();
+            if (standing || WallClimb.onLift(p, l)) steady(p);
+        }
+    }
+
+    private static boolean surroundingsLoaded(ServerLevel level, Lift l) {
+        AABB b = l.bounds(l.baseY, l.baseY + 1).inflate(LiftMath.BUTTON_REACH, 0, LiftMath.BUTTON_REACH);
+        for (int cx = Mth.floor(b.minX) >> 4; cx <= Mth.floor(b.maxX) >> 4; cx++)
+            for (int cz = Mth.floor(b.minZ) >> 4; cz <= Mth.floor(b.maxZ) >> 4; cz++)
+                if (!level.hasChunk(cx, cz)) return false;
+        return true;
+    }
+
+    private static double home(Lift l) {
+        if (l.stops.length == 0) return l.restY();
+        double best = Double.NaN;
+        for (int s : l.stops) {
+            if (l.status == Lift.Status.BELOW && s < l.y) continue; // 下面有人：先往上找
+            if (Double.isNaN(best) || Math.abs(s - l.y) < Math.abs(best - l.y)) best = s;
+        }
+        return Double.isNaN(best) ? l.stops[LiftMath.nearest(l.stops, l.y)] : best;
+    }
+
+    private static boolean nextCellBlocked(Lift l, double old, double now) {
+        int from = now > old ? Mth.floor(old + 1.8) : Mth.floor(now - LiftMath.SLAB);
+        int to = now > old ? Mth.floor(now + 1.8) : Mth.floor(old - LiftMath.SLAB);
+        for (int y = Math.max(from, l.baseY + 1); y <= Math.min(to, l.topStop() + 1); y++)
+            for (BlockPos c : l.cells) if (obstacle(l.level, new BlockPos(c.getX(), y, c.getZ()))) return true;
+        return false;
+    }
+
+    /** 下方的人會讓平台最低停在哪個高度。 */
+    private static double lowest(ServerLevel level, Lift l) {
+        double out = Double.NEGATIVE_INFINITY;
+        AABB zone = l.bounds(l.baseY + 0.5, l.y);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, zone)) {
+            if (!e.isAlive() || e.isSpectator() || e.noPhysics || l.riders.contains(e.getId()) || WallClimb.onLift(e, l) || !beneath(l, e)) continue;
+            out = Math.max(out, e.getBoundingBox().maxY + LiftMath.SLAB + LiftMath.CRUSH_GAP);
+        }
+        return out;
+    }
+
+    private static boolean beneath(Lift l, Entity e) {
+        return e.getY() < l.y - 0.6 && l.overlaps(e);
+    }
+
+    /**
+     * 更新平台上的乘客。真人的位置是他的客戶端送來的，比伺服器的平台慢一點，速度越快差越多，所以放寬到移動方向的後方。
+     * @return 有沒有玩家在車上
+     */
+    private static boolean updateRiders(ServerLevel level, Lift l) {
+        double lag = Math.abs(l.v) * 5;
+        double lo = l.y - 0.6 - (l.v > 0 ? lag : 0), hi = l.y + 0.6 + (l.v < 0 ? lag : 0);
+        Set<Integer> now = new HashSet<>();
+        boolean player = false;
+        for (Entity e : level.getEntities((Entity) null, l.bounds(l.y - 3.5, l.y + 3.5), Lifts::carriable)) {
+            if (!l.overlaps(e)) continue;
+            boolean was = l.riders.contains(e.getId());
+            boolean on = e.onGround() && e.getY() >= lo && e.getY() <= hi;
+            if (!on && !(was && Math.abs(e.getY() - l.y) <= 3)) continue;
+            now.add(e.getId());
+            if (e instanceof Player) player = true;
+        }
+        l.riders.clear();
+        l.riders.addAll(now);
+        return player;
+    }
+
+    /** 會跟著平台走的東西。 */
+    public static boolean carriable(Entity e) {
+        if (!e.isAlive() || e.isSpectator() || e.noPhysics || e.isPassenger()) return false;
+        if (e instanceof net.minecraft.world.entity.Display || e instanceof net.minecraft.world.entity.Marker
+            || e instanceof net.minecraft.world.entity.decoration.HangingEntity || e instanceof net.minecraft.world.entity.AreaEffectCloud
+            || e instanceof com.provinggrounds.item.SmokeCloudEntity || e instanceof com.provinggrounds.item.FireFieldEntity) return false;
+        if (e instanceof LivingEntity le && le.isFallFlying()) return false;
+        if (e instanceof Player p && p.getAbilities().flying) return false;
+        return !com.provinggrounds.core.Zipline.isRiding(e);
+    }
+
+    private static void moved(ServerLevel level, Lift l, double old) {
+        double lo = Math.min(old, l.y) - LiftMath.SLAB - 0.05, hi = Math.max(old, l.y) + 3;
+        for (Entity e : level.getEntities((Entity) null, l.bounds(lo, hi), Lifts::carriable)) {
+            if (!l.overlaps(e)) continue;
+            if (e instanceof ServerPlayer p && !(p instanceof AiPlayer)) {
+                if (l.riders.contains(p.getId())) steady(p);
+                continue;
+            }
+            if (e instanceof ServerPlayer p && WallClimb.isClimbing(p)) {
+                if (!pushedOff(l, p, old)) continue;
+                WallClimb.cancelServer(p);
+            }
+            carry(l, e, old, l.riders.contains(e.getId()));
+        }
+        for (int id : l.riders) if (level.getEntity(id) instanceof ServerPlayer p && !(p instanceof AiPlayer)) steady(p);
+    }
+
+    /** 掛在別的牆上的人，被從下面升上來的平台頂到腳。 */
+    public static boolean pushedOff(Lift l, Entity e, double old) {
+        return l.y > old && !WallClimb.onLift(e, l) && e.getY() >= old - LiftMath.SLAB && e.getY() < l.y && l.overlaps(e);
+    }
+
+    @Nullable private static Field floatTicks;
+    private static boolean floatLooked;
+
+    /** 真人站在平台上：伺服器看他腳下是空氣，不可當成飛行踢出，也不累積摔落。 */
+    public static void steady(ServerPlayer p) {
+        p.fallDistance = 0;
+        if (!floatLooked) {
+            floatLooked = true;
+            try {
+                floatTicks = net.minecraftforge.fml.util.ObfuscationReflectionHelper.findField(net.minecraft.server.network.ServerGamePacketListenerImpl.class, "f_9737_");
+            } catch (RuntimeException e) {
+                ProvingGroundsMod.LOGGER.error("找不到防飛行計時欄位，電梯乘客可能被誤判飛行", e);
+            }
+        }
+        if (floatTicks == null || p.connection == null) return;
+        try {
+            floatTicks.setInt(p.connection, 0);
+        } catch (IllegalAccessException e) {
+            floatTicks = null;
+        }
+    }
+
+    /**
+     * 平台從 old 移到 l.y 之後，把一個實體帶過去（客戶端的自己、掉落物；伺服器端的 AI、生物、掉落物）。
+     * @param riding 之前就在平台上（跳起來的人也跟著平台動）
+     * @return 有沒有帶著走
+     */
+    public static boolean carry(Lift l, Entity e, double old, boolean riding) {
+        double dy = l.y - old, rel = e.getY() - old;
+        boolean contact = rel >= -LiftMath.SLAB - 0.02 && (rel <= 0.06 && (e.onGround() || e.getDeltaMovement().y <= 0.05) || dy > 0 && e.getY() < l.y);
+        double to;
+        if (contact) to = l.y;
+        else if (riding && rel > 0 && rel <= 3) to = e.getY() + dy;
+        else return false;
+        double x = e.getX(), z = e.getZ();
+        AABB box = e.getBoundingBox().move(0, to - e.getY(), 0).deflate(1.0E-4);
+        if (!blocksFree(e, box)) {
+            if (dy < 0) return false; // 腳下還有別的地板撐著：留在原地
+            Vec3 in = inside(l, e);   // 站在邊緣、上面是樓板：往平台裡挪一點
+            AABB moved = box.move(in.x - x, 0, in.z - z);
+            if (!blocksFree(e, moved)) return false; // 還是放不下：讓他掉下去
+            x = in.x;
+            z = in.z;
+        }
+        e.setPos(x, to, z);
+        if (contact) {
+            Vec3 m = e.getDeltaMovement();
+            if (m.y < 0) e.setDeltaMovement(m.x, 0, m.z);
+            e.setOnGround(true);
+        }
+        e.fallDistance = 0;
+        if (e instanceof Player p) WallClimb.shiftHeights(p, dy);
+        return true;
+    }
+
+    private static Vec3 inside(Lift l, Entity e) {
+        double half = Math.min(0.5, e.getBbWidth() / 2 + 0.001);
+        Vec3 best = e.position();
+        double bestD = Double.MAX_VALUE;
+        for (BlockPos c : l.cells) {
+            double x = Mth.clamp(e.getX(), c.getX() + half, c.getX() + 1 - half), z = Mth.clamp(e.getZ(), c.getZ() + half, c.getZ() + 1 - half);
+            double d = (x - e.getX()) * (x - e.getX()) + (z - e.getZ()) * (z - e.getZ());
+            if (d < bestD) {
+                bestD = d;
+                best = new Vec3(x, e.getY(), z);
+            }
+        }
+        return best;
+    }
+
+    /** 只看真正的方塊（不算電梯平台）有沒有撞到。 */
+    public static boolean blocksFree(Entity e, AABB box) {
+        Level level = e.level();
+        CollisionContext ctx = CollisionContext.of(e);
+        VoxelShape body = Shapes.create(box);
+        for (BlockPos p : BlockPos.betweenClosed(Mth.floor(box.minX), Mth.floor(box.minY) - 1, Mth.floor(box.minZ),
+            Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ))) {
+            BlockState st = level.getBlockState(p);
+            if (st.isAir() || st.canBeReplaced()) continue;
+            VoxelShape sh = st.getCollisionShape(level, p, ctx);
+            if (sh.isEmpty()) continue;
+            if (Shapes.joinIsNotEmpty(sh.move(p.getX(), p.getY(), p.getZ()), body, net.minecraft.world.phys.shapes.BooleanOp.AND)) return false;
+        }
+        return true;
+    }
+
+    private static void sound(Lift l, SoundEvent s, float volume, float pitch) {
+        Vec3 c = l.bounds(l.y, l.y).getCenter();
+        l.level.playSound(null, c.x, l.y + 0.5, c.z, s, SoundSource.BLOCKS, volume, pitch);
+    }
+
+    private static void tellRiders(ServerLevel level, Lift l, Lift.Status status) {
+        for (int id : l.riders) if (level.getEntity(id) instanceof ServerPlayer p)
+            p.displayClientMessage(Component.literal(status == Lift.Status.BLOCKED ? "電梯井裡有東西擋住，電梯停止運行" : "電梯下方有人，暫停下降").withStyle(ChatFormatting.YELLOW), true);
+    }
+
+    /** 主格同步給客戶端的內容。 */
+    public static CompoundTag write(Lift l) { return l.write(); }
+
+    static void sync(Lift l) {
+        l.pending = l.queue.pending();
+        l.sentGoal = l.goal;
+        if (l.level instanceof ServerLevel sl) {
+            save(sl, l);
+            resend(sl, l.master);
+        }
+    }
+
+    private static void save(ServerLevel level, Lift l) {
+        for (BlockPos c : l.cells) {
+            if (!level.isLoaded(c) || !(level.getBlockEntity(c) instanceof ElevatorBlockEntity be)) continue;
+            be.savedY = l.y;
+            be.savedEpoch = l.epoch;
+            be.setChanged();
+        }
+    }
+
+    // ── 呼叫 ────────────────────────────────────────────────────────────────
+
+    /** 按下樓層旁的呼叫按鈕。 */
+    public static void call(ServerPlayer p, BlockPos button) {
+        World w = SERVER.get(p.level().dimension());
+        Lift l = w == null ? null : w.byButton.get(button);
+        if (l == null) {
+            tell(p, "這顆按鈕水平 2 格內沒有電梯平台", ChatFormatting.YELLOW);
+            return;
+        }
+        request(p, l, LiftMath.stopOfButton(button.getY()), false);
+    }
+
+    /** 在平台的面板上選樓層。 */
+    public static void select(ServerPlayer p, BlockPos master, int stop) {
+        Lift l = byMaster(p.level(), master);
+        if (l == null || !l.hasStop(stop) || !p.isAlive() || p.isSpectator() || p.hasEffect(SpecialRegistry.DOWNED_MARK.get())
+            || com.provinggrounds.special.ActionLock.brainwashed(p) || com.provinggrounds.special.ActionLock.piloting(p)) return;
+        if (!l.overlaps(p.getBoundingBox().inflate(0.3, 0, 0.3)) || Math.abs(p.getY() - l.y) > 3) {
+            tell(p, "要站在電梯平台上才能選樓層", ChatFormatting.YELLOW);
+            return;
+        }
+        request(p, l, stop, true);
+    }
+
+    private static void request(ServerPlayer p, Lift l, int stop, boolean car) {
+        if (!obstacles(l, 1).isEmpty()) {
+            tell(p, "電梯井裡有東西擋住，電梯停止運行", ChatFormatting.RED);
+            return;
+        }
+        if (l.v == 0 && l.y == stop) {
+            l.dwell = Math.max(l.dwell, (int) Math.round(PGConfig.SERVER.elevatorStopSeconds.get() * 20)); // 人還在進出，多等一下
+            tell(p, "電梯就在這一層", ChatFormatting.GRAY);
+            return;
+        }
+        int floor = LiftMath.nearest(l.stops, stop);
+        if (!l.queue.add(stop, car)) {
+            tell(p, "已經按過了，電梯會到 " + LiftMath.label(floor), ChatFormatting.GRAY);
+            return;
+        }
+        p.level().playSound(null, p.getX(), p.getY() + 1, p.getZ(), SoundEvents.STONE_BUTTON_CLICK_ON, SoundSource.BLOCKS, 0.5f, 1.2f);
+        tell(p, (car ? "前往 " : "已呼叫電梯到 ") + LiftMath.label(floor), ChatFormatting.AQUA);
+        sync(l);
+    }
+
+    private static void tell(ServerPlayer p, String text, ChatFormatting color) {
+        p.displayClientMessage(Component.literal(text).withStyle(color), true);
+    }
+
+    // ── 開局隨機樓層 ────────────────────────────────────────────────────────
+
+    private static long matchEpoch;
+    @Nullable private static Predicate<BlockPos> area;
+    @Nullable private static ResourceKey<Level> areaLevel;
+
+    /** 對局開始：範圍內每部電梯停到隨機樓層（還沒載入的等載入時套用，同一場結果固定）。 */
+    public static void beginMatch(ServerLevel level, Predicate<BlockPos> inArea) {
+        matchEpoch = level.getRandom().nextLong() | 1L;
+        area = inArea;
+        areaLevel = level.dimension();
+    }
+
+    /** 對局結束：之後才載入的電梯不再隨機。 */
+    public static void endMatch() { area = null; }
+
+    private static void randomize(Lift l) {
+        if (area == null || l.epoch == matchEpoch || l.stops.length == 0 || !l.level.dimension().equals(areaLevel) || !area.test(l.master)) return;
+        l.epoch = matchEpoch;
+        l.y = l.prevY = l.goal = l.stops[LiftMath.randomFloor(matchEpoch, l.master.asLong(), l.stops.length)];
+        l.v = 0;
+        l.dwell = 0;
+        l.queue.clear();
+        l.riders.clear();
+        l.snap++;
+        sync(l);
+    }
+
+    // ── 客戶端 ──────────────────────────────────────────────────────────────
+
+    /** 主格的更新封包；tag 為 null 或空＝這個位置已經不是主格。 */
+    public static void clientUpdate(Level level, BlockPos master, @Nullable CompoundTag tag) {
+        if (level != clientLevel) {
+            clientLevel = level;
+            client = new World();
+        }
+        if (tag == null || !tag.contains("cells")) {
+            Lift gone = client.lifts.remove(master);
+            if (gone == null) return;
+            gone.removed = true;
+        } else {
+            Lift l = client.lifts.get(master);
+            boolean fresh = l == null;
+            if (fresh) client.lifts.put(master.immutable(), l = new Lift(level, master.immutable()));
+            l.read(tag, fresh);
+        }
+        client.index();
+    }
+
+    /** 客戶端每 tick（在玩家移動之後）推進所有平台。step 收到（電梯、移動前高度）。 */
+    public static void tickClient(Level level, java.util.function.BiConsumer<Lift, Double> step) {
+        if (level != clientLevel) return;
+        for (Lift l : client.lifts.values()) {
+            double old = l.y;
+            l.prevY = old;
+            if (l.v != 0 || l.y != l.goal) {
+                LiftMath.Motion m = LiftMath.step(l.y, l.v, l.goal, l.maxSpeed);
+                l.y = m.y();
+                l.v = m.v();
+            }
+            step.accept(l, old);
+        }
+    }
+
+    /** 別人的攀爬同步封包：判斷他是不是掛在（翻上）電梯平台。 */
+    @Nullable
+    public static Lift clientLedge(Vec3 target, float yaw, boolean peek) {
+        if (clientLevel == null || client.lifts.isEmpty()) return null;
+        double rad = Math.toRadians(yaw), reach = peek ? 0.6 : 0;
+        int x = Mth.floor(target.x - Math.sin(rad) * reach), z = Mth.floor(target.z + Math.cos(rad) * reach);
+        double top = peek ? target.y + 1.62 - WallClimb.PEEK_EYE_ABOVE : target.y;
+        for (Lift l : at(clientLevel, x, z)) if (Math.abs(l.y - top) < 1.5 && topCell(l) > l.baseY) return l;
+        return null;
+    }
+
+    public static void clearClient() {
+        client = new World();
+        clientLevel = null;
+    }
+}

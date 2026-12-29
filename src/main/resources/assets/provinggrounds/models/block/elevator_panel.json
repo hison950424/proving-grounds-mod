@@ -1,0 +1,73 @@
+{
+  "textures": {
+    "particle": "provinggrounds:block/elevator_plate",
+    "plate": "provinggrounds:block/elevator_plate",
+    "screen": "provinggrounds:block/elevator_screen"
+  },
+  "elements": [
+    {
+      "from": [
+        7,
+        0,
+        0.4
+      ],
+      "to": [
+        9,
+        15.2,
+        1.6
+      ],
+      "faces": {
+        "north": {
+          "texture": "#plate"
+        },
+        "south": {
+          "texture": "#plate"
+        },
+        "east": {
+          "texture": "#plate"
+        },
+        "west": {
+          "texture": "#plate"
+        },
+        "up": {
+          "texture": "#plate"
+        },
+        "down": {
+          "texture": "#plate"
+        }
+      }
+    },
+    {
+      "from": [
+        4.5,
+        15.2,
+        0.3
+      ],
+      "to": [
+        11.5,
+        23.2,
+        2.3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#plate"
+        },
+        "south": {
+          "texture": "#screen"
+        },
+        "east": {
+          "texture": "#plate"
+        },
+        "west": {
+          "texture": "#plate"
+        },
+        "up": {
+          "texture": "#plate"
+        },
+        "down": {
+          "texture": "#plate"
+        }
+      }
+    }
+  ]
+}

@@ -597,7 +597,8 @@ public class GuideBookScreen extends Screen {
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, quietKey, 0xFF58E098),
             new GuideCard("跳傘、電梯與平滑斜坡", "地形快速移動", List.of(
                 "• 跳傘（" + jumpKey + "）：登機鎖定結束後按 " + jumpKey + " 跳出飛機並進入鞘翅滑翔；空中再按 " + jumpKey + " 開傘／收傘，落地自動收起。",
-                "• 電梯方塊：站上電梯按 " + jumpKey + " 傳送至正上方電梯，按 " + sneakKey + " 傳送至正下方電梯。",
+                "• 電梯：按井旁的呼叫按鈕叫電梯，站上平台後對著樓層面板選樓層；平台會實際上下移動，移動中也能從旁邊攀爬或窺探。",
+                "• 電梯井裡有東西擋住時電梯不會動；平台下方有人時會先停住。井口沒有護欄，平台不在時小心踩空。",
                 "• 樓梯與半磚：正放樓梯、半磚與相鄰 1 格實心方塊皆具備平滑斜坡碰撞箱，直接平順走上不抖動不卡牆。"
             ), VisualKind.ITEM, new ItemStack(PGBlocks.PARACHUTE.get()), "", 0xFFE8D060)
         )));
@@ -648,6 +649,7 @@ public class GuideBookScreen extends Screen {
             ), VisualKind.KEY_BADGE, ItemStack.EMPTY, "1 - 9", 0xFFE8D060),
             new GuideCard("互動鍵（" + interactKey + "）與特殊道具（" + specialKey + "）", "開箱・救援・技能", List.of(
                 "• " + interactKey + "（互動鍵）：準星指著物資箱開箱、對倒地隊友扶起、對復活祭壇復活隊友；準星碰到地上物品任何部位就會顯示名稱與撿取提示，按互動鍵撿取（可互動距離內）。",
+                "• 空手時右鍵也能互動，提示會顯示「右鍵 / " + interactKey + "」；手上拿著東西時只顯示「" + interactKey + "」。",
                 "• 團隊模式倒地放棄：在團隊死鬥／佔點倒地時，長按 " + interactKey + " 3 秒可選擇直接放棄死亡並進入重生。",
                 "• " + specialKey + "（特殊道具）：使用「特殊物品欄」（物品欄上方獨立 1 格）的道具。",
                 "• 需要瞄準的（丟出類、雷神錘、火牆、鉤索、穿牆術、阿拉花瓜、指定跳傘）：按鍵拿起後點右鍵施放，投擲類要按住右鍵預備、放開才丟出，地上的框是施放範圍；其他道具（含炸彈包）按一下就直接使用。"
@@ -899,11 +901,17 @@ public class GuideBookScreen extends Screen {
             "按住右鍵 0.25 秒再放開，鉤住牆面（不限距離）或窗沿，落點為最上端、往下展開最長 15 格的繩梯，爬速 1.4 倍；整條 50 點血量，可被子彈、近戰打斷或爆炸炸斷。",
             "放在第 5 格（投擲物）；身法中不能丟。",
             List.of("垂直移動", "可被打斷")));
-        out.add(new ItemEntry("elevator", "電梯方塊", "Elevator Block", Category.GEAR,
+        out.add(new ItemEntry("elevator", "電梯底座", "Elevator Base", Category.GEAR,
             new ItemStack(PGBlocks.ELEVATOR_ITEM.get()), 0xFF90A8C0,
             "地圖內高樓或建築配置",
-            "站在電梯方塊上按跳躍鍵可傳送至正上方電梯，按蹲下鍵可傳送至正下方電梯。",
-            "上下樓移動迅速，但落地可能遇到守點敵人。",
+            "放在井底，相鄰的底座會連成同一個平台；上方整個井道要淨空，平台會在各個呼叫按鈕的樓層之間上下移動。",
+            "平台會擋子彈；井道裡有任何方塊就停止運行。",
+            List.of("垂直移動", "機關方塊")));
+        out.add(new ItemEntry("elevator_button", "電梯呼叫按鈕", "Elevator Call Button", Category.GEAR,
+            new ItemStack(PGBlocks.ELEVATOR_BUTTON_ITEM.get()), 0xFFFFC850,
+            "地圖內高樓或建築配置",
+            "放在電梯井旁 2 格內、地板上第 2 格；一顆按鈕就是一層，平台會停到跟那層地板一樣高。",
+            "按鈕上的數字是電梯目前所在樓層；亮黃燈＝已經有人叫車。",
             List.of("垂直移動", "機關方塊")));
         out.add(new ItemEntry("stats_board", "數據看板", "Stats Board", Category.GEAR,
             new ItemStack(PGBlocks.STATS_BOARD_ITEM.get()), 0xFFE8D060,

@@ -140,6 +140,51 @@ class WildStructuresWalkTest {
         assertTrue(bad.isEmpty(), String.join("\n", bad));
     }
 
+    /** 升降電梯（第 28 批）：四種朝向都要井道淨空、每層一顆按鈕，按鈕前與井口都站得到、從外面走得到。 */
+    @Test
+    void everyElevatorHasAClearShaftAndReachableButtons() {
+        List<String> bad = new ArrayList<>();
+        int wells = 0;
+        for (BuildingBlueprint b : BuildingCatalog.all()) {
+            for (Direction facing : Direction.Plane.HORIZONTAL) {
+                FakeServer w = FakeServer.create();
+                BuildingCanvas c = new BuildingCanvas(w, new BlockPos(0, 64, 0), facing);
+                b.builder().build(c);
+                c.finalizeShapes();
+                if (c.wells().isEmpty()) break;
+                c.addExtraLoot(b.lootCount() / 2, 7);
+                Set<BlockPos> seen = walk(w, new BlockPos(0, 65, 0).relative(facing.getOpposite(), 25));
+                for (BuildingCanvas.Well well : c.wells()) {
+                    wells++;
+                    String at = b.id() + " " + facing + " 電梯 " + well.lx() + "," + well.lz() + "：";
+                    int[] f = well.floorYs();
+                    for (int y = f[0] + 1; y <= f[f.length - 1] + 2; y++) {
+                        BlockPos p = c.toWorld(well.lx(), y, well.lz());
+                        if (!w.getBlockState(p).isAir() || c.lootPoints().contains(p)) bad.add(at + "井道 y=" + y + " 有障礙 " + w.getBlockState(p));
+                    }
+                    if (well.buttons().size() != f.length) { bad.add(at + "按鈕 " + well.buttons().size() + " 顆，應有 " + f.length); continue; }
+                    for (int i = 0; i < f.length; i++) {
+                        BlockPos button = well.buttons().get(i);
+                        BlockState st = w.getBlockState(button);
+                        if (button.getY() != 64 + f[i] + 2) bad.add(at + "按鈕高度不對 " + button);
+                        if (!(st.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock)) { bad.add(at + "按鈕被蓋掉 " + st); continue; }
+                        BlockPos back = button.relative(st.getValue(net.minecraft.world.level.block.ButtonBlock.FACING).getOpposite());
+                        if (!w.getBlockState(back).isCollisionShapeFullBlock(w, back)) bad.add(at + "按鈕背後沒有牆 y=" + f[i]);
+                        if (!seen.contains(button.below()) || c.lootPoints().contains(button.below())) bad.add(at + "走不到按鈕 y=" + f[i]);
+                        boolean entry = false;
+                        for (Direction d : Direction.Plane.HORIZONTAL) {
+                            BlockPos e = c.toWorld(well.lx(), f[i] + 1, well.lz()).relative(d);
+                            entry |= seen.contains(e) && !c.lootPoints().contains(e);
+                        }
+                        if (!entry) bad.add(at + "井口走不到 y=" + f[i]);
+                    }
+                }
+            }
+        }
+        assertTrue(bad.isEmpty(), bad.size() + " 處\n" + String.join("\n", bad.subList(0, Math.min(60, bad.size()))));
+        assertTrue(wells >= (32 * 2 + 4) * 4, "電梯數量 " + wells);
+    }
+
     private static void check(String name, int width, int depth, boolean centred, int loot, Consumer<BuildingCanvas> builder, List<String> bad) {
         FakeServer w = FakeServer.create();
         BuildingCanvas c = new BuildingCanvas(w, new BlockPos(0, 64, 0), Direction.NORTH);

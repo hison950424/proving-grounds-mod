@@ -95,9 +95,9 @@ public final class WallClimb {
     }
 
     private static final class ClimbState {
-        final BlockPos wallPos;
-        final Vec3 startPos;
-        final Vec3 targetPos;
+        BlockPos wallPos;
+        Vec3 startPos;
+        Vec3 targetPos;
         final float yaw;
         final int stowTicks;
         final int duration;
@@ -116,6 +116,20 @@ public final class WallClimb {
         double slideVy;
         /** 窺探時客戶端上一 tick 放置的位置（用來發現被伺服器傳送走了）。 */
         Vec3 lastSet;
+
+        /** 掛在電梯平台邊（第 28 批）：整條路線跟著平台平移；null＝一般的牆。 */
+        @Nullable com.provinggrounds.lift.Lift lift;
+        /** 上一 tick 跟著平台移了多少（鏡頭在兩個 tick 之間補間用）。 */
+        double liftDy;
+
+        void shift(double dy) {
+            liftDy = dy;
+            if (dy == 0) return;
+            startPos = startPos.add(0, dy, 0);
+            targetPos = targetPos.add(0, dy, 0);
+            if (lastSet != null) lastSet = lastSet.add(0, dy, 0);
+            wallPos = new BlockPos(wallPos.getX(), Mth.ceil(lift.surface() - 1.0e-4) - 1, wallPos.getZ());
+        }
 
         boolean peek() { return kind == KIND_PEEK; }
         boolean slide() { return kind == KIND_SLIDE; }
@@ -236,6 +250,64 @@ public final class WallClimb {
 
     private static boolean isAi(Player p) {
         return p instanceof com.provinggrounds.modes.br.ai.AiPlayer;
+    }
+
+    /** 當成牆緣的形狀：一般方塊用它的碰撞箱，井道裡的空格看電梯平台（AI 不爬電梯）。 */
+    private static VoxelShape wallShape(Player p, BlockPos pos) {
+        Level level = p.level();
+        BlockState st = level.getBlockState(pos);
+        VoxelShape sh = st.getCollisionShape(level, pos);
+        if (!sh.isEmpty() || isAi(p) || !(st.isAir() || st.canBeReplaced())) return sh;
+        return com.provinggrounds.lift.Lifts.ledge(level, pos);
+    }
+
+    @Nullable
+    private static com.provinggrounds.lift.Lift liftAt(Player p, BlockPos wallPos) {
+        return isAi(p) || !p.level().getBlockState(wallPos).getCollisionShape(p.level(), wallPos).isEmpty() ? null
+            : com.provinggrounds.lift.Lifts.ledgeLift(p.level(), wallPos);
+    }
+
+    /** 雙端通用：是否正掛在（或正翻上）這部電梯的平台邊；l 為 null＝任何一部。 */
+    public static boolean onLift(Entity e, @Nullable com.provinggrounds.lift.Lift l) {
+        if (!(e instanceof Player p)) return false;
+        ClimbState s = p.level().isClientSide() ? CLIENT_ACTIVE.get(p.getId()) : SERVER_ACTIVE.get(p.getUUID());
+        return s != null && s.lift != null && (l == null || s.lift == l);
+    }
+
+    /** 電梯平台這一 tick 移了 dy（沒動也要呼叫，鏡頭補間才會歸零）：掛在上面的人整條路線跟著平移。 */
+    public static void onLiftMoved(com.provinggrounds.lift.Lift l, Level level, double dy) {
+        if (!level.isClientSide()) {
+            for (Map.Entry<UUID, ClimbState> e : SERVER_ACTIVE.entrySet()) {
+                if (e.getValue().lift != l) continue;
+                e.getValue().shift(dy);
+                Player p = level.getPlayerByUUID(e.getKey());
+                if (p != null) shiftHeights(p, dy);
+            }
+            return;
+        }
+        for (Map.Entry<Integer, ClimbState> e : CLIENT_ACTIVE.entrySet()) {
+            ClimbState s = e.getValue();
+            if (s.lift != l) continue;
+            s.shift(dy);
+            if (dy == 0 || !(level.getEntity(e.getKey()) instanceof Player p)) continue;
+            if (s.local) {
+                p.setPos(p.getX(), p.getY() + dy, p.getZ());
+                shiftHeights(p, dy);
+            } else if (s.peek()) { // 別人的位置封包比平台慢：直接貼在平台邊
+                p.setPos(p.getX(), s.peekPos().y, p.getZ());
+            }
+        }
+    }
+
+    /** 跟著電梯平移時，起跳地面與上一 tick 高度也一起移，之後的攀爬高度才算得對。 */
+    public static void shiftHeights(Player p, double dy) {
+        if (p.level().isClientSide()) {
+            CLIENT_GROUND_Y.computeIfPresent(p.getId(), (k, y) -> y + dy);
+            CLIENT_PREV_Y.computeIfPresent(p.getId(), (k, y) -> y + dy);
+        } else {
+            SERVER_GROUND_Y.computeIfPresent(p.getUUID(), (k, y) -> y + dy);
+            SERVER_PREV_Y.computeIfPresent(p.getUUID(), (k, y) -> y + dy);
+        }
     }
 
     /** 主手或副手是否拿著任何物品（需要先行收起騰出雙手）。 */
@@ -538,7 +610,7 @@ public final class WallClimb {
     @Nullable
     private static ClimbTarget mantleFromPeek(Player p, ClimbState s) {
         Level level = p.level();
-        VoxelShape shape = level.getBlockState(s.wallPos).getCollisionShape(level, s.wallPos);
+        VoxelShape shape = wallShape(p, s.wallPos);
         if (shape.isEmpty()) return null;
         AABB sb = shape.bounds().move(s.wallPos);
         WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
@@ -761,7 +833,7 @@ public final class WallClimb {
         BlockState st = level.getBlockState(wallPos);
         if (isLeaf(st)) return null; // 樹葉不能攀爬、窺探
         if (com.provinggrounds.block.RopeLadderBlock.is(st)) return null; // 繩梯不是牆，用爬的
-        VoxelShape shape = st.getCollisionShape(level, wallPos);
+        VoxelShape shape = wallShape(p, wallPos);
         if (shape.isEmpty()) return null;
 
         AABB sb = shape.bounds();
@@ -1560,7 +1632,8 @@ public final class WallClimb {
 
     // ── 伺服器端權威狀態與廣播（不再每 tick 強行 teleport 覆寫位置，避免與客戶端封包互扯）──
 
-    public static void startServer(ServerPlayer p, BlockPos wallPos, float yaw) {
+    public static void startServer(ServerPlayer p, BlockPos clientWall, float yaw) {
+        BlockPos wallPos = p.level().isLoaded(clientWall) ? com.provinggrounds.lift.Lifts.remapLedge(p.level(), clientWall) : clientWall;
         ClimbState existing = SERVER_ACTIVE.get(p.getUUID());
         if (!isAi(p) && (existing == null || existing.slide())) {
             // 客戶端已掛在牆緣按翻越，但伺服器沒登記到窺探：位置吻合就按窺探接續，不可回絕而卡死
@@ -1642,6 +1715,7 @@ public final class WallClimb {
         ClimbState state = new ClimbState(target.wallPos(), start, target.targetPos(), target.yaw(),
             stow, duration, false, target.kind(), target.postPose());
         state.stairPath = level.getBlockState(target.wallPos()).getBlock() instanceof StairBlock;
+        state.lift = liftAt(p, target.wallPos());
         state.sideFirst = needsSideFirst(p, state);
         SERVER_ACTIVE.put(p.getUUID(), state);
         if (!isAi(p) && lowPoseDue(p, state, SERVER_LOW_POSE_LOOKAHEAD)) { // 頭頂很低時第一步就會撞到，不能等到下一 tick
@@ -1662,7 +1736,8 @@ public final class WallClimb {
     }
 
     /** [AY-02] 伺服器端處理貼牆滑行過程遇到牆緣開口（玩家一律轉窺探）。 */
-    public static void convertSlideServer(ServerPlayer p, BlockPos ledgePos, float yaw) {
+    public static void convertSlideServer(ServerPlayer p, BlockPos clientLedge, float yaw) {
+        BlockPos ledgePos = p.level().isLoaded(clientLedge) ? com.provinggrounds.lift.Lifts.remapLedge(p.level(), clientLedge) : clientLedge;
         ClimbState s = SERVER_ACTIVE.get(p.getUUID());
         if (s == null || !s.slide() || !canStartBase(p)) return;
         ServerLevel level = p.serverLevel();
@@ -1691,7 +1766,8 @@ public final class WallClimb {
     }
 
     /** 客戶端抓住牆緣進入窺探：伺服器同步登記（含蹬牆跳、滑行後接上來的情況）。 */
-    public static void startPeekFromClient(ServerPlayer p, BlockPos wallPos, float yaw) {
+    public static void startPeekFromClient(ServerPlayer p, BlockPos clientWall, float yaw) {
+        BlockPos wallPos = p.level().isLoaded(clientWall) ? com.provinggrounds.lift.Lifts.remapLedge(p.level(), clientWall) : clientWall;
         ClimbState existing = SERVER_ACTIVE.get(p.getUUID());
         if (existing != null && !existing.slide()) return;
         if (!Float.isFinite(yaw) || !p.level().isLoaded(wallPos)) return;
@@ -1722,7 +1798,7 @@ public final class WallClimb {
         if ((!sliding && !jumping) || !canStartBase(p) || isFreeFallLocked(p) || !peekModeAllowed(p)) return null;
         ServerLevel level = p.serverLevel();
         if (!level.isLoaded(wallPos) || isLeaf(level.getBlockState(wallPos))) return null;
-        VoxelShape shape = level.getBlockState(wallPos).getCollisionShape(level, wallPos);
+        VoxelShape shape = wallShape(p, wallPos);
         if (shape.isEmpty()) return null;
         AABB sb = shape.bounds().move(wallPos);
         WallMovementMath.WallNormal wn = WallMovementMath.resolveWallNormal(p.getX(), p.getZ(), sb.minX, sb.maxX, sb.minZ, sb.maxZ);
@@ -1782,8 +1858,10 @@ public final class WallClimb {
         p.stopUsingItem();
         GunCompat.cancelGunAction(p);
         Vec3 start = computeSafeInitialStart(p, target);
-        SERVER_ACTIVE.put(p.getUUID(), new ClimbState(target.wallPos(), start, target.targetPos(), target.yaw(),
-            0, PEEK_TICKS, false, KIND_PEEK, WallMovementMath.PostClimbPose.NONE));
+        ClimbState hang = new ClimbState(target.wallPos(), start, target.targetPos(), target.yaw(),
+            0, PEEK_TICKS, false, KIND_PEEK, WallMovementMath.PostClimbPose.NONE);
+        hang.lift = liftAt(p, target.wallPos());
+        SERVER_ACTIVE.put(p.getUUID(), hang);
         SERVER_JUMP_FLIGHT.remove(p.getUUID());
         SERVER_JUMP_ANIM.remove(p.getUUID());
         if (!target.stairGap()) SERVER_JUMP_CHAIN.remove(p.getUUID()); // 抓到牆緣＝抵達合法高處節點：解除同牆蹬牆限制與冷卻
@@ -2309,6 +2387,7 @@ public final class WallClimb {
         if (fromPeek) next.peekRise = Mth.clamp((previous.tick - (hasHeldItem(p) ? STOW_TICKS : 0)) / (float) PEEK_RISE_TICKS, 0.0f, 1.0f);
         next.stairPath = !peek && !slide && p.level().getBlockState(target.wallPos()).getBlock() instanceof StairBlock;
         next.sideFirst = !peek && !slide && needsSideFirst(p, next);
+        if (!slide) next.lift = liftAt(p, target.wallPos());
         CLIENT_ACTIVE.put(p.getId(), next);
         if (peek && !target.stairGap()) { // 半格縫不是可以站上去的節點，不重算蹬牆跳次數
             clientJumpChainCount = 0;
@@ -2321,7 +2400,7 @@ public final class WallClimb {
     private static Vec3 computeSafeInitialStart(Player p, ClimbTarget target) {
         Level level = p.level();
         BlockPos wp = target.wallPos();
-        VoxelShape sh = level.getBlockState(wp).getCollisionShape(level, wp);
+        VoxelShape sh = wallShape(p, wp);
         AABB sb = sh.isEmpty() ? new AABB(0, 0, 0, 1, 1, 1) : sh.bounds();
         WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(target.yaw());
         boolean peek = target.kind() == KIND_PEEK;
@@ -2399,8 +2478,10 @@ public final class WallClimb {
             if (existing != null && existing.local) return;
             if (CLIENT_JUMP_ANIM.containsKey(entityId)) return; // 本地剛蹬牆跳：伺服器晚到的舊攀爬同步不要再建狀態
         }
-        CLIENT_ACTIVE.put(entityId, new ClimbState(BlockPos.ZERO, start, target, yaw, Math.max(0, stowTicks), duration, false,
-            Math.max(KIND_LOW, Math.min(KIND_SLIDE, kind)), WallMovementMath.PostClimbPose.NONE));
+        ClimbState synced = new ClimbState(BlockPos.ZERO, start, target, yaw, Math.max(0, stowTicks), duration, false,
+            Math.max(KIND_LOW, Math.min(KIND_SLIDE, kind)), WallMovementMath.PostClimbPose.NONE);
+        if (kind != KIND_SLIDE) synced.lift = com.provinggrounds.lift.Lifts.clientLedge(target, yaw, kind == KIND_PEEK);
+        CLIENT_ACTIVE.put(entityId, synced);
     }
 
     public static boolean isClientClimbing(int entityId) {
@@ -2411,7 +2492,7 @@ public final class WallClimb {
     public static double clientPeekCameraY(Player p, double rawCameraY, float partialTick) {
         ClimbState s = CLIENT_ACTIVE.get(p.getId());
         if (s == null || !s.local || !s.peek()) return Double.NaN;
-        return WallMovementMath.peekCameraY(s.targetPos.y, p.getEyeHeight(Pose.STANDING), rawCameraY, s.tick + partialTick);
+        return WallMovementMath.peekCameraY(s.targetPos.y - s.liftDy * (1 - partialTick), p.getEyeHeight(Pose.STANDING), rawCameraY, s.tick + partialTick);
     }
 
     /** 本次攀爬若是從窺探接續，回傳接續當下手臂舉起程度（0..1），否則 -1。 */

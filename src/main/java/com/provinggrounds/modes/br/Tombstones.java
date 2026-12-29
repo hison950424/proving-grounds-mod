@@ -164,7 +164,7 @@ public final class Tombstones {
         BlockPos.MutableBlockPos m = start.mutable();
         for (int i = 0; i < 8 && m.getY() < level.getMaxBuildHeight() - 1; i++, m.move(0, 1, 0)) {
             BlockState state = level.getBlockState(m);
-            if ((state.isAir() || state.canBeReplaced()) && !nextToTombstone(level, m)) return m.immutable();
+            if ((state.isAir() || state.canBeReplaced()) && !nextToTombstone(level, m) && !com.provinggrounds.lift.Lifts.inShaft(level, m)) return m.immutable();
         }
         java.util.List<int[]> ring = new ArrayList<>();
         for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) if (dx != 0 || dz != 0) ring.add(new int[] { dx, dz });
@@ -174,7 +174,7 @@ public final class Tombstones {
                 BlockPos c = start.offset(o[0], dy, o[1]);
                 if (c.getY() <= level.getMinBuildHeight() || c.getY() >= level.getMaxBuildHeight() - 1) continue;
                 BlockState st = level.getBlockState(c);
-                if (!(st.isAir() || st.canBeReplaced()) || nextToTombstone(level, c)) continue;
+                if (!(st.isAir() || st.canBeReplaced()) || nextToTombstone(level, c) || com.provinggrounds.lift.Lifts.inShaft(level, c)) continue; // 電梯井裡放墓碑會讓電梯停擺
                 BlockState below = level.getBlockState(c.below());
                 if (below.isAir() || below.canBeReplaced() || !below.getFluidState().isEmpty()) continue; // 要有地面撐著，不然墓碑會掉
                 return c;

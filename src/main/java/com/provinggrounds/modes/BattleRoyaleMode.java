@@ -502,6 +502,10 @@ public class BattleRoyaleMode {
             double dx = pos.getX() + 0.5 - mcx, dz = pos.getZ() + 0.5 - mcz;
             return dx * dx + dz * dz <= mr * mr;
         }, (int) Math.floor(mcx - mr), (int) Math.floor(mcz - mr), (int) Math.ceil(mcx + mr), (int) Math.ceil(mcz + mr));
+        com.provinggrounds.lift.Lifts.beginMatch(level, pos -> { // 每部電梯停在隨機樓層
+            double dx = pos.getX() + 0.5 - mcx, dz = pos.getZ() + 0.5 - mcz;
+            return dx * dx + dz * dz <= mr * mr;
+        });
         com.provinggrounds.modes.br.CastleMechanisms.begin(level, m); // 山吹城機關（要在方塊紀錄開始之後，結束與當機才會還原）
         airdrops = new AirdropManager(level);
         loot = new LootSpawner(level, m, LootSpawner.Mode.SPAWN);
@@ -2625,6 +2629,7 @@ public class BattleRoyaleMode {
         }
         com.provinggrounds.core.MapDeathMarks.clear(); // 正常結束與強制停止都會走到這裡
         com.provinggrounds.modes.br.CastleMechanisms.stop();
+        com.provinggrounds.lift.Lifts.endMatch();
         com.provinggrounds.modes.br.MapHazards.stop(running); // 還原天氣設定並清掉地圖危害狀態
         phase = Phase.IDLE;
         participants.clear();

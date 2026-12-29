@@ -28,6 +28,14 @@ public abstract class TaczBlockShapeMixin {
         at = @At("RETURN"), cancellable = true, remap = false, require = 0)
     private static void provinggrounds$bulletShape(Level level, ClipContext context, BlockPos pos, BlockState state,
                                                    CallbackInfoReturnable<BlockHitResult> cir) {
+        if (state.isAir() || state.canBeReplaced()) { // 第 28 批：電梯平台會擋子彈
+            VoxelShape slab = com.provinggrounds.lift.Lifts.slab(level, pos);
+            BlockHitResult hit = slab.isEmpty() ? null : slab.clip(context.getFrom(), context.getTo(), pos);
+            if (hit != null) {
+                cir.setReturnValue(hit);
+                return;
+            }
+        }
         if (state.is(net.minecraft.tags.BlockTags.LEAVES)) { // 計畫書 31：子彈穿過樹葉並扣耐久（伺服器端；客戶端只讓曳光穿過）
             if (level instanceof net.minecraft.server.level.ServerLevel sl) com.provinggrounds.core.BlockDurability.bulletThroughLeaves(sl, pos, state);
             cir.setReturnValue(null);

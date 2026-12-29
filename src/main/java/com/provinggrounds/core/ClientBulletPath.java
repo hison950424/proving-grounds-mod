@@ -40,6 +40,11 @@ public final class ClientBulletPath {
     @Nullable
     private static Vec3 hitAt(Level level, BlockPos pos, Vec3 from, Vec3 to) {
         BlockState state = level.getBlockState(pos);
+        if (state.isAir() || state.canBeReplaced()) { // 電梯平台（第 28 批）
+            VoxelShape slab = com.provinggrounds.lift.Lifts.slab(level, pos);
+            var onSlab = slab.isEmpty() ? null : slab.clip(from, to, pos);
+            if (onSlab != null) return onSlab.getLocation();
+        }
         if (state.isAir() || !state.getFluidState().isEmpty() && state.getCollisionShape(level, pos).isEmpty()) return null;
         if (passes(state)) return null;
         VoxelShape shape = BulletShapes.shape(state);

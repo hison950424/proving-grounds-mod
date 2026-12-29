@@ -150,6 +150,36 @@ final class AiStatus {
         return true;
     }
 
+    @Nullable private Vec3 liftExit;
+
+    /** 電梯平台正往自己頭上降：走出井道。回傳 true = 這 tick 在處理。 */
+    boolean tickLift() {
+        var level = self.serverLevel();
+        if (!com.provinggrounds.lift.Lifts.descendingOnto(self)) {
+            liftExit = null;
+            return false;
+        }
+        if (liftExit == null || brain.nav.failed()) {
+            liftExit = null;
+            double best = Double.MAX_VALUE;
+            for (int dx = -5; dx <= 5; dx++) for (int dz = -5; dz <= 5; dz++) {
+                var p = AiNavigator.standPos(level, self.getX() + dx, self.getY(), self.getZ() + dz);
+                if (p == null || Math.abs(p.getY() - self.getY()) > 1.2 || com.provinggrounds.lift.Lifts.inShaft(level, p)) continue;
+                Vec3 at = Vec3.atBottomCenterOf(p);
+                double d = at.distanceToSqr(self.position());
+                if (d < best && level.clip(new net.minecraft.world.level.ClipContext(self.position().add(0, 0.6, 0), at.add(0, 0.6, 0),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, self)).getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+                    best = d;
+                    liftExit = at;
+                }
+            }
+        }
+        if (liftExit == null) return false;
+        brain.walkTo(liftExit, 0.5);
+        brain.state = "讓開電梯";
+        return true;
+    }
+
     @Nullable private Vec3 shelter;
     private long nextShelterSearch;
 

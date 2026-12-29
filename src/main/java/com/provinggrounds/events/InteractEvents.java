@@ -44,7 +44,8 @@ public final class InteractEvents {
         KEY_TICK.put(p.getUUID(), p.level().getGameTime());
     }
 
-    private static boolean byKey(Player p) {
+    /** 這次右鍵互動是不是互動鍵（F）觸發的。 */
+    public static boolean byKey(Player p) {
         if (p.level().isClientSide) return CLIENT_BYPASS;
         Long t = KEY_TICK.get(p.getUUID());
         return t != null && p.level().getGameTime() - t <= 3;

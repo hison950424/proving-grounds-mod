@@ -1452,6 +1452,7 @@ public abstract class ArenaMode {
         com.provinggrounds.data.BlockLedger.get(server).restoreAll(level); // 上一場沒還原到的先修回去
         com.provinggrounds.data.BlockLedger.beginMatch(server, pos -> pos.getX() >= x0 && pos.getX() <= x1 && pos.getZ() >= z0 && pos.getZ() <= z1,
             (int) Math.floor(x0), (int) Math.floor(z0), (int) Math.ceil(x1), (int) Math.ceil(z1));
+        com.provinggrounds.lift.Lifts.beginMatch(level, pos -> pos.getX() >= x0 && pos.getX() <= x1 && pos.getZ() >= z0 && pos.getZ() <= z1); // 每部電梯停在隨機樓層
     }
 
     public final void finish() {
@@ -1463,6 +1464,7 @@ public abstract class ArenaMode {
         // 特殊道具效果全部結束（領域沒收的東西先還回去、地雷煙霧雪牆清掉），之後才清背包回大廳（大逃殺本來就有，團隊模式漏了）
         com.provinggrounds.special.SpecialWorld.cleanup(server);
         com.provinggrounds.data.BlockLedger.endMatch(server); // 場地方塊還原
+        com.provinggrounds.lift.Lifts.endMatch();
 
         for (ServerPlayer p : online()) restorePlayer(p);
         ArenaManager.clear(this);

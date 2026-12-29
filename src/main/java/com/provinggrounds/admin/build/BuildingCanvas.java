@@ -37,6 +37,7 @@ public final class BuildingCanvas {
     private final Set<BlockPos> protectedStairs = new HashSet<>();
     private final List<BlockPos> stairEntryAir = new ArrayList<>();
     private final List<Flight> flights = new ArrayList<>();
+    private final List<Well> wells = new ArrayList<>();
     private BlockState foundationBlock = Blocks.STONE_BRICKS.defaultBlockState();
 
     public BuildingCanvas(ServerLevel level, BlockPos origin, Direction facing) {
@@ -651,14 +652,96 @@ public final class BuildingCanvas {
         for (int y = y0; y <= y1; y++) set(lx, y, lz, st);
     }
 
-    /** 本模組電梯方塊直井（每一層的地板放一顆電梯，站上去跳／蹲直接上下樓）。 */
-    public void elevator(int lx, int lz, int... floorYs) {
-        for (int y : floorYs) {
-            // 單元測試沒有註冊本模組方塊，用鐵塊代替才蓋得完
-            set(lx, y, lz, PGBlocks.ELEVATOR.isPresent() ? PGBlocks.ELEVATOR.get() : Blocks.IRON_BLOCK);
-            air(lx, y + 1, lz);
-            air(lx, y + 2, lz);
+    /**
+     * 升降電梯（第 28 批）：最低層的地板放電梯底座，往上整個井道淨空，每一層（地板 y）在井旁放一顆呼叫按鈕。
+     * floorYs 由低到高。這裡只登記，實際施工在 finalizeShapes 一開頭，之後放的傢俱才不會擋住井道或入口。
+     */
+    public void elevator(int lx, int lz, int... floorYs) { wells.add(new Well(lx, lz, floorYs.clone(), new ArrayList<>())); }
+
+    /** 一口電梯井；buttons 是每層按鈕的世界座標（由低到高），給單元測試檢查。 */
+    record Well(int lx, int lz, int[] floorYs, List<BlockPos> buttons) {}
+
+    /** 按鈕的一個候選位置：按鈕格、按鈕面朝的方向（局部座標）、要不要另外立柱子。 */
+    private record ButtonSpot(int lx, int lz, int fx, int fz, boolean post, double score) {}
+
+    private boolean inWell(int lx, int lz) {
+        for (Well w : wells) if (w.lx == lx && w.lz == lz) return true;
+        return false;
+    }
+
+    private void buildWells() {
+        for (Well w : wells) {
+            int base = w.floorYs[0], top = w.floorYs[w.floorYs.length - 1];
+            for (int y = base + 1; y <= top + 2; y++) {
+                clearWorldAir(toWorld(w.lx, y, w.lz));
+                protectedStairs.add(toWorld(w.lx, y, w.lz));
+            }
+            // 單元測試沒有註冊本模組方塊，用原版方塊代替才蓋得完
+            set(w.lx, base, w.lz, PGBlocks.ELEVATOR.isPresent() ? PGBlocks.ELEVATOR.get() : Blocks.IRON_BLOCK);
         }
+        for (Well w : wells) {
+            ButtonSpot last = null;
+            for (int y : w.floorYs) last = placeCallButton(w, y, last);
+        }
+    }
+
+    /** 這一層走得到的地方裡挑一個放按鈕：優先貼現有的牆，沒有才在井角立一根 2 格高的柱子；跟下面那層同位置優先。 */
+    @Nullable
+    private ButtonSpot placeCallButton(Well w, int y, @Nullable ButtonSpot last) {
+        int[][] dirs = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        // 從井口往外走得到、離井 2 格以內的站立格
+        Map<Long, int[]> open = new LinkedHashMap<>();
+        java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<>();
+        queue.add(new int[] { w.lx, w.lz });
+        while (!queue.isEmpty()) {
+            int[] at = queue.poll();
+            for (int[] d : dirs) {
+                int x = at[0] + d[0], z = at[1] + d[1];
+                if (Math.max(Math.abs(x - w.lx), Math.abs(z - w.lz)) > com.provinggrounds.lift.LiftMath.BUTTON_REACH || inWell(x, z)) continue;
+                if (!canStand(toWorld(x, y + 1, z)) || open.putIfAbsent(((long) x << 32) ^ (z & 0xffffffffL), new int[] { x, z }) != null) continue;
+                queue.add(new int[] { x, z });
+            }
+        }
+        ButtonSpot best = null;
+        for (int[] c : open.values()) {
+            BlockPos cell = toWorld(c[0], y + 2, c[1]);
+            if (!level.getBlockState(cell).isAir()) continue;
+            double near = Math.abs(c[0] - w.lx) + Math.abs(c[1] - w.lz);
+            for (int[] d : dirs) {
+                int bx = c[0] - d[0], bz = c[1] - d[1]; // 按鈕背後
+                if (inWell(bx, bz)) continue;
+                BlockPos back = toWorld(bx, y + 2, bz);
+                double score;
+                boolean post = false;
+                if (level.getBlockState(back).isCollisionShapeFullBlock(level, back)) {
+                    score = 10 - near;
+                } else {
+                    // 立柱：只在井的四個對角，不佔入口也不佔樓梯與物資點
+                    if (Math.abs(bx - w.lx) != 1 || Math.abs(bz - w.lz) != 1) continue;
+                    BlockPos foot = toWorld(bx, y + 1, bz);
+                    if (!canStand(foot) || !level.getBlockState(foot).isAir() || !level.getBlockState(back).isAir()
+                        || protectedStairs.contains(foot) || protectedStairs.contains(back) || protectedStairs.contains(foot.below()) || rawLootPoints.contains(foot)) continue;
+                    post = true;
+                    score = -near + countAdjacentCover(foot) + Math.abs(bx) * 0.01;
+                }
+                if (last != null && last.lx == c[0] && last.lz == c[1] && last.fx == d[0] && last.fz == d[1]) score += 1.5;
+                if (best == null || score > best.score) best = new ButtonSpot(c[0], c[1], d[0], d[1], post, score);
+            }
+        }
+        if (best == null) return last;
+        if (best.post) {
+            for (int h = 1; h <= 2; h++) set(best.lx - best.fx, y + h, best.lz - best.fz, foundationBlock);
+        }
+        // 局部座標的 +lz 是「北」（set 會依建築朝向旋轉）
+        Direction face = best.fx > 0 ? Direction.EAST : best.fx < 0 ? Direction.WEST : best.fz > 0 ? Direction.NORTH : Direction.SOUTH;
+        set(best.lx, y + 2, best.lz, PGBlocks.ELEVATOR_BUTTON.isPresent()
+            ? PGBlocks.ELEVATOR_BUTTON.get().defaultBlockState().setValue(com.provinggrounds.block.ElevatorButtonBlock.FACING, face)
+            : Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACING, face));
+        w.buttons.add(toWorld(best.lx, y + 2, best.lz));
+        // 入口與按鈕前不放物資箱
+        protectedStairs.add(toWorld(best.lx, y + 1, best.lz));
+        for (int[] d : dirs) protectedStairs.add(toWorld(w.lx + d[0], y + 1, w.lz + d[1]));
+        return best;
     }
 
     /** 和風翹角瓦頂（層層內縮，外圈出簷 1 格）。 */
@@ -916,6 +999,7 @@ public final class BuildingCanvas {
 
     /** 更新周邊形狀連接（兩輪 updateFromNeighbourShapes 確保玻璃片、石牆、鐵欄杆、柵欄、樓梯轉角正確相連），並校正物資點緊貼掩體。 */
     public void finalizeShapes() {
+        buildWells();
         for (BlockPos pos : previous.keySet()) {
             BlockState cur = level.getBlockState(pos);
             if (!cur.isAir()) {
@@ -952,6 +1036,7 @@ public final class BuildingCanvas {
 
     public Map<BlockPos, BlockState> previousBlocks() { return previous; }
     List<Flight> flights() { return flights; }
+    List<Well> wells() { return wells; }
     public Set<BlockPos> lootPoints() { return lootPoints; }
     public ServerLevel level() { return level; }
     public BlockPos origin() { return origin; }

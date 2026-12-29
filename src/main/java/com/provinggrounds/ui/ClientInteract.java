@@ -46,7 +46,7 @@ import javax.annotation.Nullable;
  * 目的: 互動鍵與準星（只在客戶端；計畫書 5 的 B 章）。
  *   - 互動鍵（預設 F，可在按鍵設定改）：按一下就和準星指著的門、箱子、墓碑、祭壇…互動，或開始扶倒地隊友。
  *   - 拿槍時右鍵不和方塊、實體互動（只開鏡）；空手時右鍵照原版。
- *   - 準星下方小字提示「F 開啟」「F 扶起」…；開鏡時不顯示。
+ *   - 準星下方小字提示「右鍵 / F 開啟」（空手）或「F 開啟」（拿東西）；開鏡時不顯示。
  *   - 點狀準心：空手、拿槍都由這裡畫（TACZ 準星設成 EMPTY，見 ClientGunAim；開鏡時不畫）。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
@@ -105,6 +105,11 @@ public final class ClientInteract {
             PGNetwork.sendToServer(new com.provinggrounds.network.PickupItemPacket(ground.getId()));
             return;
         }
+        com.provinggrounds.lift.Lift lift = ClientLift.panelTarget(mc, p);
+        if (lift != null) { // 電梯平台上的樓層面板
+            mc.setScreen(new LiftScreen(lift.master()));
+            return;
+        }
         HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
         PGNetwork.sendToServer(InteractKeyPacket.mark());
         InteractionResult res = InteractionResult.PASS;
@@ -145,6 +150,18 @@ public final class ClientInteract {
                 return;
             }
         }
+        if (event.getHand() == InteractionHand.MAIN_HAND && mc.screen == null && mc.player.getMainHandItem().isEmpty()
+            && !InteractEvents.isShield(mc.player.getOffhandItem()) && !com.provinggrounds.special.SpecialPreviewManager.isPreviewing(mc.player)
+            && !com.provinggrounds.special.ActionLock.brainwashed(mc.player) && !com.provinggrounds.special.ActionLock.piloting(mc.player)) {
+            HitResult looked = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
+            boolean ally = looked instanceof EntityHitResult eh && downedAlly(mc.player, eh.getEntity()); // 空手右鍵也能扶倒地隊友
+            if (ally || ClientLift.panelTarget(mc, mc.player) != null) {
+                interact(mc, mc.player);
+                event.setCanceled(true);
+                event.setSwingHand(false);
+                return;
+            }
+        }
         boolean blocked = event.getHand() == InteractionHand.OFF_HAND
             || (GunCompat.holdsGun(mc.player) && mc.hitResult != null && mc.hitResult.getType() != HitResult.Type.MISS);
         if (!blocked) return;
@@ -154,16 +171,26 @@ public final class ClientInteract {
 
     // ── 互動提示 ────────────────────────────────────────────────────────────
 
-    /** 方塊的互動提示；不能互動回傳 null。 */
+    /** 提示裡的按鍵：空手時右鍵與互動鍵都行，手上拿著東西就只寫互動鍵。 */
+    static String keyText(LocalPlayer p) {
+        String key = INTERACT.getTranslatedKeyMessage().getString();
+        if (!p.getMainHandItem().isEmpty() || InteractEvents.isShield(p.getOffhandItem())
+            || com.provinggrounds.special.SpecialPreviewManager.isPreviewing(p)) return key;
+        KeyMapping use = Minecraft.getInstance().options.keyUse;
+        return (use.matchesMouse(GLFW.GLFW_MOUSE_BUTTON_RIGHT) ? "右鍵" : use.getTranslatedKeyMessage().getString()) + " / " + key;
+    }
+
+    /** 方塊的互動提示（不含按鍵）；不能互動回傳 null。 */
     @Nullable
     static String label(BlockState s, Minecraft mc, BlockPos pos) {
         Block b = s.getBlock();
-        if (b instanceof AltarBlock) return "F 復活";
-        if (b instanceof com.provinggrounds.block.MechanismConsoleBlock) return "F 操作機關";
-        if (b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock) return "F 開關";
-        if (b instanceof ButtonBlock || b instanceof LeverBlock) return "F 使用";
+        if (b instanceof com.provinggrounds.block.ElevatorButtonBlock) return "呼叫電梯";
+        if (b instanceof AltarBlock) return "復活";
+        if (b instanceof com.provinggrounds.block.MechanismConsoleBlock) return "操作機關";
+        if (b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock) return "開關";
+        if (b instanceof ButtonBlock || b instanceof LeverBlock) return "使用";
         if (b instanceof TombstoneBlock || b instanceof CrateBlock || b instanceof com.provinggrounds.block.AirdropPartBlock || b instanceof ChestBlock || b instanceof BarrelBlock
-            || b instanceof ShulkerBoxBlock || s.getMenuProvider(mc.level, pos) != null) return "F 開啟";
+            || b instanceof ShulkerBoxBlock || s.getMenuProvider(mc.level, pos) != null) return "開啟";
         return null;
     }
 
@@ -175,8 +202,9 @@ public final class ClientInteract {
 
     @Nullable
     private static String currentHint(Minecraft mc, LocalPlayer p) {
+        if (ClientLift.panelTarget(mc, p) != null) return "選擇樓層";
         HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
-        if (hit instanceof EntityHitResult eh) return downedAlly(p, eh.getEntity()) ? "F 扶起" : null;
+        if (hit instanceof EntityHitResult eh) return downedAlly(p, eh.getEntity()) ? "扶起" : null;
         if (hit instanceof BlockHitResult bh && hit.getType() == HitResult.Type.BLOCK) return label(mc.level.getBlockState(bh.getBlockPos()), mc, bh.getBlockPos());
         return null;
     }
@@ -190,8 +218,7 @@ public final class ClientInteract {
         if (gun && ClientGunAim.aiming()) return; // 開鏡時不顯示（按 F 仍然有效）
         String hint = currentHint(mc, p);
         if (hint == null) return;
-        String key = INTERACT.getTranslatedKeyMessage().getString();
-        if (!"F".equalsIgnoreCase(key)) hint = key + hint.substring(1); // 改過按鍵就顯示新的鍵
+        hint = keyText(p) + " " + hint;
         float scale = (float) (0.8 * PGClientConfig.CLIENT.hudScale.get());
         int tw = mc.font.width(hint);
         HudLayout.apply(g, HudLayout.El.INTERACT, w, h); // 自訂位置、大小（開關 = interact_hint，只影響空手）

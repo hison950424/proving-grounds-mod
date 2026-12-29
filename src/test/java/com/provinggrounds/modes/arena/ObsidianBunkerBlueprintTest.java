@@ -159,10 +159,9 @@ class ObsidianBunkerBlueprintTest {
         int cargoFloor = 0;
         int containerBlocks = 0;
         int glassFloor = 0;
-        int elevatorPairs = 0;
+        int lifts = 0;
         for (int x = 0; x < ObsidianBunkerBlueprint.WIDTH; x++) {
             for (int z = 0; z < ObsidianBunkerBlueprint.DEPTH; z++) {
-                int elevInCol = 0;
                 for (int y = 0; y < ObsidianBunkerBlueprint.HEIGHT; y++) {
                     var c = g[x][y][z];
                     if (c.isCover()) coverCount++;
@@ -172,9 +171,16 @@ class ObsidianBunkerBlueprintTest {
                         || c == ObsidianBunkerBlueprint.Cell.CONTAINER_TEAL
                         || c == ObsidianBunkerBlueprint.Cell.CONTAINER_YELLOW) containerBlocks++;
                     if (c == ObsidianBunkerBlueprint.Cell.GLASS_FLOOR) glassFloor++;
-                    if (c == ObsidianBunkerBlueprint.Cell.ELEVATOR) elevInCol++;
+                    if (c != ObsidianBunkerBlueprint.Cell.ELEVATOR) continue;
+                    lifts++;
+                    for (int up = y + 1; up <= 8; up++) assertTrue(g[x][up][z] == ObsidianBunkerBlueprint.Cell.AIR, "電梯井要淨空 " + x + "," + up + "," + z);
+                    for (int by : new int[] { 2, 8 }) {
+                        int buttons = 0;
+                        for (int bx = x - 2; bx <= x + 2; bx++) for (int bz = z - 2; bz <= z + 2; bz++)
+                            if (g[bx][by][bz].name().startsWith("CALL_")) buttons++;
+                        assertTrue(buttons == 1, "每一層要有一顆呼叫按鈕 " + x + "," + by + "," + z + "：" + buttons);
+                    }
                 }
-                if (elevInCol >= 2) elevatorPairs++;
             }
         }
         assertTrue(coverCount >= 100, "掩體方塊數不足（預期至少 100）: " + coverCount);
@@ -182,7 +188,7 @@ class ObsidianBunkerBlueprintTest {
         assertTrue(cargoFloor >= 200, "南區工業貨運碼頭地板不足: " + cargoFloor);
         assertTrue(containerBlocks >= 150, "南區集裝箱方塊數不足: " + containerBlocks);
         assertTrue(glassFloor >= 20, "中區懸空玻璃天橋地板不足: " + glassFloor);
-        assertTrue(elevatorPairs >= 2, "應至少包含 2 組上下對齊的戰術電梯井: " + elevatorPairs);
+        assertTrue(lifts == 2, "應有 2 座電梯: " + lifts);
 
         // 確認玩家步行（不靠電梯）即可到達 y=1 (一樓)、y=4 (中層觀測台／貨櫃頂)、y=7 (懸空天橋／天車)
         var r0 = b.redSpawns.get(0);

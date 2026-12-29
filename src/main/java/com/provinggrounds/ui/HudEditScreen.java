@@ -500,7 +500,7 @@ public class HudEditScreen extends Screen {
             case WALLET -> new String[] { "$1200    突擊兵", "擊殺 3　死亡 1", "[M] 打開商店" };
             case SCOREBOARD -> new String[] { "戰績      殺  死", "玩家A      5   2", "玩家B      3   4", "（按住 Caps Lock）" };
             case KILL_ICON -> new String[] { "╳", "擊殺" };
-            case INTERACT -> new String[] { "F 開啟" };
+            case INTERACT -> new String[] { "右鍵 / F 開啟" };
             case TITLE -> new String[] { "上方標題（倒數、淘汰…）" };
             case ARMOR -> new String[] { "頭 10/10", "胸 20/20", "腿 14/14", "靴 6/6", "EVO 差 150" };
             case SPECIAL -> new String[] { "[E] 拿起", "▢" };

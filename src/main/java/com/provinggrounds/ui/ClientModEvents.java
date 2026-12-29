@@ -62,6 +62,7 @@ public final class ClientModEvents {
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.STATS_BOARD_BE.get(), StatsBoardRenderer::new);
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.HEAL_PACK_SPAWNER_BE.get(), HealPackSpawnerRenderer::new);
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.ZIPLINE_ANCHOR_BE.get(), ZiplineRenderer::new); // 滑索纜線（第 26 批）
+        event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.ELEVATOR_BUTTON_BE.get(), ElevatorButtonRenderer::new); // 呼叫按鈕的燈號與樓層（第 28 批）
         // 特殊物品的實體（計畫書 4）
         event.registerEntityRenderer(net.minecraft.world.entity.EntityType.ITEM, FlatItemRenderer::new); // 掉落物平躺（計劃書 38）
         event.registerEntityRenderer(com.provinggrounds.special.SpecialRegistry.MINE.get(), com.provinggrounds.special.client.MineRenderer::new);
@@ -117,6 +118,8 @@ public final class ClientModEvents {
     /** 額外模型：第一人稱的降落傘傘衣（沒有傘繩，不擋視野）。 */
     @SubscribeEvent
     public static void onRegisterModels(net.minecraftforge.client.event.ModelEvent.RegisterAdditional event) {
+        event.register(LiftRenderer.PLATFORM);
+        event.register(LiftRenderer.PANEL);
         event.register(ParachuteRenderer.FP_MODEL);
     }
 

@@ -26,7 +26,7 @@ import java.util.List;
  *      y=7 懸空玻璃環形天橋。
  *    - 東西中路採上下分流：低路穿過底層隧道直插反應爐，高路走寬階梯上 y=4 平台
  *      與北側實驗室觀測台、南側貨運通道連成全圖中層幹道。
- *    - 搭配 2 座對角戰術電梯井 (y=1 ↔ y=7)，支援團隊模式 1.8 秒啟動快速高點側襲。
+ *    - 搭配 2 座對角戰術電梯井 (y=1 ↔ y=7)，平台升降，從側面上高點。
  *
  * 3. 南區 Point C「工業貨運碼頭與集裝箱堆場」(Industrial Cargo Bay, z=43..62)
  *    - 暖色磚牆、黃黑警戒線與橘／青／黃三色大型貨櫃的工業倉儲風格。
@@ -74,6 +74,11 @@ public final class ObsidianBunkerBlueprint {
         CONTAINER_TEAL,
         CONTAINER_YELLOW,
         ELEVATOR,
+        /** 電梯呼叫按鈕，字尾是按鈕面朝的方向（北＝-z）。 */
+        CALL_N,
+        CALL_S,
+        CALL_W,
+        CALL_E,
         LIGHT,
         LIGHT_WARM,
         REACTOR_CORE,
@@ -107,7 +112,7 @@ public final class ObsidianBunkerBlueprint {
         }
 
         public boolean isPassable() {
-            return this == AIR || isStair();
+            return this == AIR || isStair() || this == CALL_N || this == CALL_S || this == CALL_W || this == CALL_E;
         }
 
         public boolean isStair() {
@@ -570,7 +575,7 @@ public final class ObsidianBunkerBlueprint {
         fill(g, 20, 7, 22, 27, 10, 24, Cell.AIR);
         fill(g, 25, 6, 25, 27, 6, 31, Cell.FLOOR_UPPER);
         fill(g, 25, 7, 25, 27, 10, 31, Cell.AIR);
-        g[21][6][23] = Cell.ELEVATOR;
+        carveWell(g, 21, 23);
 
         // 東南電梯井 (x=63, z=41)：1F 中路/貨倉交界 (y=1) ↔ 2F 東天橋延伸台 (y=7)
         carveRoom(g, 62, 1, 40, 64, 4, 42, Cell.FLOOR_METAL);
@@ -582,7 +587,44 @@ public final class ObsidianBunkerBlueprint {
         fill(g, 57, 7, 40, 64, 10, 42, Cell.AIR);
         fill(g, 57, 6, 33, 59, 6, 39, Cell.FLOOR_UPPER);
         fill(g, 57, 7, 33, 59, 10, 39, Cell.AIR);
-        g[63][6][41] = Cell.ELEVATOR;
+        carveWell(g, 63, 41);
+    }
+
+    /** 井道淨空（y=1～8），上下層各放一顆呼叫按鈕（地板上第 2 格）。 */
+    private static void carveWell(Cell[][][] g, int x, int z) {
+        for (int y = 1; y <= 8; y++) g[x][y][z] = Cell.AIR;
+        callButton(g, x, 2, z);
+        callButton(g, x, 8, z);
+    }
+
+    /** 按鈕貼在井旁 2 格內現有的牆上；沒有牆就在井角立一根 2 格高的柱子。 */
+    private static void callButton(Cell[][][] g, int x, int y, int z) {
+        int[][] dirs = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+        Cell[] cells = { Cell.CALL_N, Cell.CALL_S, Cell.CALL_W, Cell.CALL_E };
+        for (int pass = 0; pass < 2; pass++) {
+            for (int r = 1; r <= 2; r++) {
+                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+                    if (Math.abs(dx) + Math.abs(dz) != r) continue;
+                    int bx = x + dx, bz = z + dz;
+                    if (g[bx][y][bz] != Cell.AIR || g[bx][y - 1][bz] != Cell.AIR || !g[bx][y - 2][bz].isWalkableFloor()) continue;
+                    for (int i = 0; i < 4; i++) {
+                        int wx = bx - dirs[i][0], wz = bz - dirs[i][1];
+                        if (wx == x && wz == z) continue;
+                        Cell back = g[wx][y][wz];
+                        if (pass == 0 && !back.name().startsWith("WALL")) continue;
+                        if (pass == 1) {
+                            if (Math.abs(wx - x) != 1 || Math.abs(wz - z) != 1 || back != Cell.AIR || g[wx][y - 1][wz] != Cell.AIR
+                                || !g[wx][y - 2][wz].isWalkableFloor()) continue;
+                            g[wx][y][wz] = Cell.COVER_PILLAR;
+                            g[wx][y - 1][wz] = Cell.COVER_PILLAR;
+                        }
+                        g[bx][y][bz] = cells[i];
+                        return;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("電梯旁沒有地方放呼叫按鈕 " + x + "," + y + "," + z);
     }
 
     // ── 掩體與照明 ──────────────────────────────────────────────────────────

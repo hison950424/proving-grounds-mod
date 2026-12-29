@@ -248,6 +248,13 @@ public final class ClientWallClimb {
         }
     }
 
+    /** 掛在牆上時被電梯帶去撞到方塊（或被平台頂到）：自動鬆手。 */
+    static void releaseByLift(LocalPlayer p) {
+        if (!WallClimb.dropClientLocal(p)) return;
+        PGNetwork.sendToServer(WallClimbPacket.drop());
+        WALL_INPUT_GATE.reset(0);
+    }
+
     /** 滑行中構得到牆緣就轉成窺探。 */
     private static boolean tryPeekFromSlide(LocalPlayer p, int nowMask) {
         WallClimb.ClimbTarget peek = WallClimb.findPeekTargetFromSlide(p);

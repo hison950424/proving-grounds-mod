@@ -91,7 +91,7 @@ public final class StairCamera {
         }
         if (WallClimb.isActivelyVaultingOrPeeking(p.getId())) {
             // [AX-01] 攀爬／窺探期間鎖定相機 Y 單調遞增（防高速下墜回彈抖動），並沿牆面外法線外推 0.15 格防穿模
-            if (owner != p || Double.isNaN(climbMonoY) || Math.abs(raw.y - climbMonoY) > 2.5) {
+            if (owner != p || Double.isNaN(climbMonoY) || Math.abs(raw.y - climbMonoY) > 2.5 || WallClimb.onLift(p, null)) { // 掛在電梯上：跟著平台上下
                 climbMonoY = raw.y;
             }
             owner = p;
@@ -129,6 +129,7 @@ public final class StairCamera {
     /** 3 ticks（150ms）線性平滑插值：緩衝地面／樓梯／半磚之間 0.5 格階梯躍遷，不影響跳躍與傳送。 */
     private static double smoothCameraY(LocalPlayer p, double rawY, long nowNano) {
         if (owner != p || lastNano == 0L || Math.abs(rawY - prevRawY) > 1.15
+            || ClientLift.carried() // 站在移動中的電梯上：高度本來就是平順的，不可再平滑
             || WallClimb.isClientClimbing(p.getId()) || p.isPassenger() || p.isFallFlying() || p.getAbilities().flying) {
             owner = p;
             prevRawY = rawY;

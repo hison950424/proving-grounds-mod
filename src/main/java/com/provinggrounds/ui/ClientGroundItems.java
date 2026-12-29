@@ -98,7 +98,7 @@ public final class ClientGroundItems {
         float scale = 0.025f;
         ps.scale(-scale, -scale, scale);
         Font font = mc.font;
-        String key = (rightClickPicks(p) ? mc.options.keyUse : ClientInteract.INTERACT).getTranslatedKeyMessage().getString();
+        String key = ClientInteract.keyText(p);
         Component name = st.getHoverName().copy().append(st.getCount() > 1 ? " x" + st.getCount() : "");
         Component tip = Component.literal("按 [" + key + "] 撿取").withStyle(net.minecraft.ChatFormatting.YELLOW);
         var buf = mc.renderBuffers().bufferSource();

@@ -199,7 +199,7 @@ public class PGConfig {
     public final ForgeConfigSpec.IntValue spotDelayTicks;
     public final ForgeConfigSpec.BooleanValue preciseHitbox;
     public final ForgeConfigSpec.DoubleValue hitboxTolerance;
-    public final ForgeConfigSpec.DoubleValue elevatorCooldownSeconds;
+    public final ForgeConfigSpec.DoubleValue elevatorSpeed, elevatorStopSeconds;
     public final ForgeConfigSpec.DoubleValue quietWalkSpeed, stepVolumeSprint, stepVolumeWalk, stepVolumeQuiet, stepMaterialContrast;
 
     // ── 防彈（所有模式通用） ───────────────────────────────────────────────────
@@ -862,7 +862,8 @@ public class PGConfig {
         autoSprint = builder.comment("按方向鍵（往前）時自動奔跑").define("auto_sprint", true);
         preciseHitbox = builder.comment("精準命中：子彈要打到人物模型（頭、身體、手、腳）才算數，不再是比模型大的方柱").define("precise_hitbox", true);
         hitboxTolerance = builder.comment("精準命中：每個部位往外放寬幾格（護甲厚度、網路延遲；0.06 約 1 像素）").defineInRange("hitbox_tolerance", 0.06, 0.0, 0.5);
-        elevatorCooldownSeconds = builder.comment("電梯方塊：傳送後幾秒內不會再被傳送（計畫書 7 A5）").defineInRange("elevator_cooldown_seconds", 1.0, 0.0, 10.0);
+        elevatorSpeed = builder.comment("電梯平台最高速度（格/秒；起步與停靠會加減速）").defineInRange("elevator_speed_v1", 6.0, 1.0, 20.0);
+        elevatorStopSeconds = builder.comment("電梯每站停靠幾秒後才會再出發").defineInRange("elevator_stop_seconds_v1", 3.0, 0.5, 10.0);
         quietWalkSpeed = builder.comment("靜走速度：一般走路速度的幾倍").defineInRange("quiet_walk_speed", 0.6, 0.1, 1.0);
         stepVolumeSprint = builder.comment("奔跑腳步聲音量倍率（大於 1 也會傳得比較遠；原版 = 1）").defineInRange("step_volume_sprint", 2.0, 0.0, 8.0);
         stepVolumeWalk = builder.comment("一般走路腳步聲音量倍率").defineInRange("step_volume_walk", 1.0, 0.0, 8.0);

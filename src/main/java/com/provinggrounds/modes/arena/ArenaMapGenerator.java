@@ -326,6 +326,10 @@ public final class ArenaMapGenerator {
             case CONTAINER_TEAL -> ((lx + ly + lz) % 3 == 0) ? Blocks.WAXED_OXIDIZED_COPPER.defaultBlockState() : Blocks.CYAN_CONCRETE.defaultBlockState();
             case CONTAINER_YELLOW -> ((lx + ly + lz) % 3 == 0) ? Blocks.YELLOW_CONCRETE.defaultBlockState() : Blocks.YELLOW_TERRACOTTA.defaultBlockState();
             case ELEVATOR -> PGBlocks.ELEVATOR.get().defaultBlockState();
+            case CALL_N -> callButton(Direction.NORTH);
+            case CALL_S -> callButton(Direction.SOUTH);
+            case CALL_W -> callButton(Direction.WEST);
+            case CALL_E -> callButton(Direction.EAST);
             case LIGHT -> Blocks.SEA_LANTERN.defaultBlockState();
             case LIGHT_WARM -> Blocks.OCHRE_FROGLIGHT.defaultBlockState();
             case REACTOR_CORE -> Blocks.SEA_LANTERN.defaultBlockState();
@@ -346,6 +350,10 @@ public final class ArenaMapGenerator {
             case STAIR_N -> Blocks.POLISHED_DEEPSLATE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH).setValue(StairBlock.HALF, Half.BOTTOM);
             case STAIR_S -> Blocks.POLISHED_DEEPSLATE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH).setValue(StairBlock.HALF, Half.BOTTOM);
         };
+    }
+
+    private static BlockState callButton(Direction face) {
+        return PGBlocks.ELEVATOR_BUTTON.get().defaultBlockState().setValue(com.provinggrounds.block.ElevatorButtonBlock.FACING, face);
     }
 
     private static void say(CommandSourceStack src, String msg, ChatFormatting color) {

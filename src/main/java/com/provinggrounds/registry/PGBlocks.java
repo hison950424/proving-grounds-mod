@@ -85,9 +85,19 @@ public final class PGBlocks {
         BLOCK_ENTITIES.register("stats_board", () -> BlockEntityType.Builder.of(com.provinggrounds.block.StatsBoardBlockEntity::new, STATS_BOARD.get()).build(null));
 
     /** 復活牌（只會以掉落物形式存在；撿起後轉成玩家身上的資料，不進背包）。 */
-    /** 電梯方塊：站在上面跳躍 = 傳送到正上方的電梯、蹲下 = 傳送到正下方的電梯（邏輯在 block/ElevatorEvents）。 */
-    public static final RegistryObject<Block> ELEVATOR = BLOCKS.register("elevator", () -> new Block(
-        BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(1.5f, 6f).sound(SoundType.METAL)));
+    /** 電梯底座與呼叫按鈕（第 28 批）：平台會實際升降，邏輯在 lift/Lifts；兩者都炸不壞。 */
+    public static final RegistryObject<Block> ELEVATOR = BLOCKS.register("elevator", () -> new com.provinggrounds.block.ElevatorBlock(
+        BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(1.5f, 3600000f).sound(SoundType.METAL)));
+    public static final RegistryObject<Block> ELEVATOR_BUTTON = BLOCKS.register("elevator_button", () -> new com.provinggrounds.block.ElevatorButtonBlock(
+        BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(1.0f, 3600000f).sound(SoundType.METAL).noOcclusion().noCollission()));
+    public static final RegistryObject<Item> ELEVATOR_BUTTON_ITEM = ITEMS.register("elevator_button",
+        () -> new BlockItem(ELEVATOR_BUTTON.get(), new Item.Properties()));
+    @SuppressWarnings("ConstantConditions")
+    public static final RegistryObject<BlockEntityType<com.provinggrounds.block.ElevatorBlockEntity>> ELEVATOR_BE =
+        BLOCK_ENTITIES.register("elevator", () -> BlockEntityType.Builder.of(com.provinggrounds.block.ElevatorBlockEntity::new, ELEVATOR.get()).build(null));
+    @SuppressWarnings("ConstantConditions")
+    public static final RegistryObject<BlockEntityType<com.provinggrounds.block.ElevatorButtonBlockEntity>> ELEVATOR_BUTTON_BE =
+        BLOCK_ENTITIES.register("elevator_button", () -> BlockEntityType.Builder.of(com.provinggrounds.block.ElevatorButtonBlockEntity::new, ELEVATOR_BUTTON.get()).build(null));
     public static final RegistryObject<Item> ELEVATOR_ITEM = ITEMS.register("elevator",
         () -> new BlockItem(ELEVATOR.get(), new Item.Properties()));
 
@@ -319,7 +329,7 @@ public final class PGBlocks {
                 out.accept(CRATE_LOW.get()); out.accept(CRATE_MID.get()); out.accept(CRATE_HIGH.get()); out.accept(CRATE_AIRDROP.get());
                 out.accept(ALTAR_ITEM.get());
                 out.accept(MAZE_LEAVES_ITEM.get());
-                out.accept(ELEVATOR_ITEM.get());
+                out.accept(ELEVATOR_ITEM.get()); out.accept(ELEVATOR_BUTTON_ITEM.get());
                 CASTLE_ITEMS.forEach(r -> out.accept(r.get()));
                 out.accept(HEAL_PACK_SPAWNER_ITEM.get());
                 out.accept(PARKOUR_START_ITEM.get()); out.accept(PARKOUR_CHECKPOINT_ITEM.get());
@@ -381,6 +391,7 @@ public final class PGBlocks {
             event.accept(ALTAR_ITEM);
             event.accept(STATS_BOARD_ITEM);
             event.accept(ELEVATOR_ITEM);
+            event.accept(ELEVATOR_BUTTON_ITEM);
             event.accept(HEAL_PACK_SPAWNER_ITEM);
             event.accept(PARKOUR_START_ITEM);
             event.accept(PARKOUR_CHECKPOINT_ITEM);

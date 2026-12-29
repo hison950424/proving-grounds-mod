@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "provinggrounds:block/elevator_button"
+    },
+    "facing=west": {
+      "model": "provinggrounds:block/elevator_button",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "provinggrounds:block/elevator_button",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "provinggrounds:block/elevator_button",
+      "y": 270
+    }
+  }
+}

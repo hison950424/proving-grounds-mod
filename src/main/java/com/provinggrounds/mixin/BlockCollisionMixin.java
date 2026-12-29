@@ -35,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   2. 正放樓梯（Half.BOTTOM）改為 45° 平滑斜坡碰撞箱（StairRampShapes），走樓梯時不抖動。
  *   3. 半磚（SlabBlock）與緊鄰下半磚的實心方塊對生物改為平滑斜坡過渡（SlabRampShapes），不影響子彈與掉落物判定。
  *   4. 柵欄、石牆與關閉中的柵欄門碰撞高度改為與一般方塊相同的 1 格（沿用外觀 VoxelShape），可直接跳上／跳過。
+ *   6. 電梯平台（第 28 批）：平台所在的空格回傳平台板形狀（lift/Lifts）。
  *   5. 巨大化：腳底高度以上的方塊對巨人沒有碰撞。
  *   方法名稱同時寫開發環境名稱與 SRG 名稱（getCollisionShape = m_60742_），不需要 refmap。
  */
@@ -63,6 +64,14 @@ public abstract class BlockCollisionMixin {
     private void provinggrounds$customCollision(BlockGetter level, BlockPos pos, CollisionContext ctx, CallbackInfoReturnable<VoxelShape> cir) {
         if (ctx instanceof EntityCollisionContext ecc) {
             Entity e = ecc.getEntity();
+            // 第 28 批：電梯平台不是方塊，由井道裡的空格提供碰撞（真人在伺服器端除外，移動由他的客戶端算）
+            if (e != null && com.provinggrounds.lift.Lifts.solidFor(e) && (((BlockBehaviour.BlockStateBase) (Object) this).isAir() || ((BlockBehaviour.BlockStateBase) (Object) this).canBeReplaced())) {
+                VoxelShape slab = com.provinggrounds.lift.Lifts.slab(level, pos);
+                if (!slab.isEmpty()) {
+                    cir.setReturnValue(slab);
+                    return;
+                }
+            }
             // 巨大化：只站得住腳底以下的方塊，身體高度以上的一律不擋（大逃殺裡會順便撞碎）
             if (e != null && SpecialHooks.isGiant(e) && pos.getY() >= net.minecraft.util.Mth.ceil(e.getY() - 0.01)) {
                 cir.setReturnValue(Shapes.empty());
