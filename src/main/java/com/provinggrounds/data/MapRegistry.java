@@ -45,21 +45,80 @@ public class MapRegistry extends SavedData {
     private final TreeMap<Integer, BRMap> maps = new TreeMap<>();
 
     public static MapRegistry get(MinecraftServer server) {
-        return server.overworld().getDataStorage()
+        MapRegistry r = server.overworld().getDataStorage()
             .computeIfAbsent(MapRegistry::load, MapRegistry::createWithDefaults, FILE);
+        if (!r.retired.isEmpty()) r.cleanupRetired(server);
+        return r;
     }
+
+    /** 沒有作者授權而移除的舊地圖：舊名稱、舊編號、取代它的主題（key）。 */
+    private record Retirement(int id, String oldName, String presetKey) {}
+
+    private static final List<Retirement> RETIREMENTS = List.of(
+        new Retirement(3, "櫻峰之城", "imperial"),     // → 緋櫻古城
+        new Retirement(5, "普羅米修斯禁區", "arctic")  // → 極光要塞
+    );
+
+    /** 讀檔時被移除（或原地換成主題地圖）的舊地圖，等拿得到伺服器時清掉祭壇、佈局紀錄與俯視圖。 */
+    public record RetiredMap(int id, String name, double cx, double cz, double radius) {}
+
+    private final List<RetiredMap> retired = new ArrayList<>();
 
     private static MapRegistry createWithDefaults() {
         MapRegistry r = new MapRegistry();
-        // 來源：舊 Datapack gamemode/br/map/map1~5.mcfunction
+        // 來源：舊 Datapack gamemode/br/map/map1~5.mcfunction（#3、#5 已因沒有作者授權改成主題地圖的空位，
+        // 位置沿用舊中心，半徑用主題的半徑；用 /pg map generate all 或 regen 蓋出來）
         r.maps.put(1, new BRMap(1, "經典", 0, 0, 400));
         r.maps.put(2, new BRMap(2, "腐蝕之地", -5306, 308, 300));
-        r.maps.put(3, new BRMap(3, "櫻峰之城", -86, 5037, 450));
+        r.maps.put(3, themeSlot(3, "imperial", -86, 5037));
         r.maps.put(4, new BRMap(4, "山吹城", 5002, 4, 300));
-        r.maps.put(5, new BRMap(5, "普羅米修斯禁區", -4, -5001, 300));
+        r.maps.put(5, themeSlot(5, "arctic", -4, -5001));
         r.setDirty();
         return r;
     }
+
+    private static BRMap themeSlot(int id, String presetKey, double cx, double cz) {
+        BRMapPresets.Preset p = BRMapPresets.byKeyOrSize(presetKey);
+        return new BRMap(id, p.displayName(), cx, cz, p.radius());
+    }
+
+    /**
+     * 舊存檔的 #3「櫻峰之城」、#5「普羅米修斯禁區」是沒有作者授權的外部地圖，讀檔時一律移除：
+     * 已經有同名主題地圖（緋櫻古城、極光要塞）的話只刪掉舊的；沒有的話原地換成該主題的空位
+     * （保留舊中心、清空點位與地名，等管理員重建）。世界裡舊地形不會被動，重建時會被蓋掉。
+     */
+    private void retireUnauthorized() {
+        for (Retirement rt : RETIREMENTS) {
+            BRMap old = maps.get(rt.id());
+            if (old == null || !rt.oldName().equals(old.name.trim())) continue;
+            retired.add(new RetiredMap(old.id, old.name, old.centerX, old.centerZ, old.radius));
+            BRMapPresets.Preset p = BRMapPresets.byKeyOrSize(rt.presetKey());
+            boolean exists = maps.values().stream().anyMatch(m -> m != old && m.name.trim().equals(p.displayName()));
+            if (exists) maps.remove(old.id);
+            else maps.put(old.id, new BRMap(old.id, p.displayName(), old.centerX, old.centerZ, p.radius()));
+            setDirty();
+        }
+    }
+
+    /** 伺服器已啟動後清掉被移除地圖留下的祭壇紀錄、佈局紀錄與俯視圖（只做一次）。 */
+    private void cleanupRetired(MinecraftServer server) {
+        List<RetiredMap> todo = new ArrayList<>(retired);
+        retired.clear();
+        AltarLedger ledger = AltarLedger.get(server);
+        for (RetiredMap rm : todo) {
+            for (BlockPos ap : new ArrayList<>(ledger.entries())) {
+                double dx = ap.getX() + 0.5 - rm.cx(), dz = ap.getZ() + 0.5 - rm.cz();
+                if (dx * dx + dz * dz <= rm.radius() * rm.radius()) ledger.remove(ap);
+            }
+            BRLayoutStore.get(server).remove(rm.id());
+            MapImageStore.delete(server, rm.id());
+            com.provinggrounds.ProvingGroundsMod.LOGGER.warn(
+                "已移除沒有作者授權的舊地圖 #{}「{}」；原地形仍在世界裡，請用 /pg map generate 重建或自行清除。", rm.id(), rm.name());
+        }
+    }
+
+    /** 測試用：這次讀檔移除了哪些舊地圖。 */
+    List<RetiredMap> retiredForTest() { return retired; }
 
     // ── 查詢 ────────────────────────────────────────────────────────────────
 
@@ -190,7 +249,7 @@ public class MapRegistry extends SavedData {
         return tag;
     }
 
-    private static MapRegistry load(CompoundTag tag) {
+    static MapRegistry load(CompoundTag tag) {
         MapRegistry r = new MapRegistry();
         ListTag list = tag.getList("maps", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
@@ -206,6 +265,7 @@ public class MapRegistry extends SavedData {
             if (t.contains("waiting")) m.waitingPos = BlockPos.of(t.getLong("waiting"));
             r.maps.put(m.id, m);
         }
+        r.retireUnauthorized();
         return r;
     }
 }

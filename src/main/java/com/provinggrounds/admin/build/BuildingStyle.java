@@ -6,9 +6,9 @@ package com.provinggrounds.admin.build;
  */
 public enum BuildingStyle {
     MODERN("modern", "現代軍事", "適合：經典、通用城市地圖", 0xFF60B8FF),
-    INDUSTRIAL("industrial", "工業倉庫", "適合：經典、普羅米修斯禁區、碼頭空地", 0xFFE8A040),
-    JAPANESE("japanese", "和風木造", "適合：櫻峰之城、山吹城", 0xFFFF88A8),
-    SCIFI("scifi", "廢土科幻", "適合：腐蝕之地、普羅米修斯禁區", 0xFF60E8B8),
+    INDUSTRIAL("industrial", "工業倉庫", "適合：經典、極光要塞、碼頭空地", 0xFFE8A040),
+    JAPANESE("japanese", "和風木造", "適合：緋櫻古城、山吹城", 0xFFFF88A8),
+    SCIFI("scifi", "廢土科幻", "適合：腐蝕之地、極光要塞", 0xFF60E8B8),
     CIVIC("civic", "都市地標", "適合：經典、大型城鎮核心跳點", 0xFF70D8FF),
     MEDIEVAL("medieval", "歐式古城", "適合：丘陵、城堡與古典街區", 0xFFD8B060),
     DESERT("desert", "沙漠戰區", "適合：荒漠、廢土與古遺跡地形", 0xFFF0C850),

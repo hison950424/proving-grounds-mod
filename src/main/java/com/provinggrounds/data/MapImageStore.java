@@ -82,6 +82,16 @@ public final class MapImageStore {
         return img;
     }
 
+    /** 刪掉某張地圖的俯視圖檔與快取（地圖被移除時用）。 */
+    public static synchronized void delete(MinecraftServer server, int mapId) {
+        CACHE.remove(mapId);
+        try {
+            Files.deleteIfExists(file(server, mapId));
+        } catch (IOException e) {
+            ProvingGroundsMod.LOGGER.error("Failed to delete map image for #{}", mapId, e);
+        }
+    }
+
     /** 伺服器關閉時清快取（換世界時不會用到舊圖）。 */
     public static synchronized void clearCache() {
         CACHE.clear();

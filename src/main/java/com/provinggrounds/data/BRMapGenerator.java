@@ -206,8 +206,18 @@ public final class BRMapGenerator {
         if (guard != null) return guard;
         QUEUE.clear();
         queueSource = src;
-        launchNext(server, new QueueItem(preset, null, null, LAYER_ALL), src);
+        launchNext(server, itemFor(MapRegistry.get(server), preset, new java.util.HashSet<>()), src);
         return null;
+    }
+
+    /** 已登記、還沒蓋過（沒有物資點）的同名空位就原地蓋；沒有才開新編號。 */
+    private static QueueItem itemFor(MapRegistry reg, Preset p, java.util.Set<Integer> used) {
+        for (MapRegistry.BRMap m : reg.all()) {
+            if (m.lootPoints.isEmpty() && m.name.trim().equals(p.displayName()) && used.add(m.id)) {
+                return new QueueItem(p, m.id, centerOf(m), LAYER_ALL);
+            }
+        }
+        return new QueueItem(p, null, null, LAYER_ALL);
     }
 
     @Nullable
@@ -215,7 +225,10 @@ public final class BRMapGenerator {
         String guard = checkReady(src);
         if (guard != null) return guard;
         QUEUE.clear();
-        for (Preset p : BRMapPresets.all()) QUEUE.add(new QueueItem(p, null, null, LAYER_ALL));
+        // 已登記但還沒蓋過的同名空位（例如預設表的 #3 緋櫻古城、#5 極光要塞）原地蓋，不再另開新編號
+        MapRegistry reg = MapRegistry.get(server);
+        java.util.Set<Integer> usedSlots = new java.util.HashSet<>();
+        for (Preset p : BRMapPresets.all()) QUEUE.add(itemFor(reg, p, usedSlots));
         queueSource = src;
         QueueItem first = QUEUE.poll();
         if (first != null) {
