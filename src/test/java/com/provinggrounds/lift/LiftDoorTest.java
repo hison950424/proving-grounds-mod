@@ -34,6 +34,19 @@ class LiftDoorTest {
         assertEquals(LiftDoor.OPEN_TICKS, run(d, Phase.OPEN, 50));
     }
 
+    /** 車內關門鈕：不等倒數；被擋住仍會重新打開。 */
+    @Test
+    void closeButtonSkipsCountdownButStaysSafe() {
+        LiftDoor d = new LiftDoor();
+        d.open(200);
+        run(d, Phase.OPEN, 20);
+        d.closeNow();
+        assertEquals(1, run(d, Phase.CLOSING, 5));
+        d.tick(true); // 有人擋著
+        assertTrue(d.phase().wide(), "被擋住要重新打開");
+        assertFalse(d.cells().solid());
+    }
+
     /** 門從可以通過到全關之前，任何時候有人擋著都不會變成會擋人的狀態。 */
     @Test
     void neverShutsOnSomeone() {

@@ -55,11 +55,11 @@ public final class LiftQueue {
     public int[] pending() { return LiftMath.sorted(list.stream().map(Request::stop).toList()); }
 
     /** 現在該去的停靠高度；沒有呼叫回傳 null。 */
-    public Integer next(double y, double v, boolean riders) {
+    public Integer next(double y, double v) {
         if (list.isEmpty()) return null;
         Request firstCar = null;
         for (Request r : list) if (r.car) { firstCar = r; break; }
-        if (!riders || firstCar == null) {
+        if (firstCar == null) { // 只有樓層呼叫：先按先服務（電梯不偵測車上有沒有人，只看按過的車內按鈕）
             int s = list.get(0).stop;
             dir = (int) Math.signum(s - y);
             return s;

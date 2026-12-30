@@ -64,11 +64,11 @@ class LiftRulesTest {
         assertTrue(q.add(13, false));
         assertTrue(q.add(7, false));
         assertFalse(q.add(13, false), "重複按無效");
-        assertEquals(13, q.next(1, 0, false), "空車先按先服務，不順路停");
+        assertEquals(13, q.next(1, 0), "空車先按先服務，不順路停");
         q.served(13);
-        assertEquals(7, q.next(13, 0, false));
+        assertEquals(7, q.next(13, 0));
         q.served(7);
-        assertNull(q.next(7, 0, false));
+        assertNull(q.next(7, 0));
     }
 
     @Test
@@ -78,36 +78,36 @@ class LiftRulesTest {
         q.add(19, true);   // 乘客要去最上面
         q.add(13, false);  // 路上有人按
         q.add(25, false);  // 比目的地更上面
-        assertEquals(13, q.next(7, 0, true), "順路停");
+        assertEquals(13, q.next(7, 0), "順路停");
         q.served(13);
-        assertEquals(19, q.next(13, 0, true));
+        assertEquals(19, q.next(13, 0));
         q.served(19);
-        assertEquals(1, q.next(19, 0, false), "乘客到了以後照先後");
+        assertEquals(1, q.next(19, 0), "乘客到了以後照先後");
     }
 
     @Test
     void sameDirectionBeforeReversing() {
         LiftQueue q = new LiftQueue();
         q.add(13, true);
-        assertEquals(13, q.next(7, 0, true));
+        assertEquals(13, q.next(7, 0));
         q.add(1, true);
         q.add(19, true);
-        assertEquals(13, q.next(8, 0.3, true));
+        assertEquals(13, q.next(8, 0.3));
         q.served(13);
-        assertEquals(19, q.next(13, 0, true), "同方向的目的地先到完");
+        assertEquals(19, q.next(13, 0), "同方向的目的地先到完");
         q.served(19);
-        assertEquals(1, q.next(19, 0, true));
+        assertEquals(1, q.next(19, 0));
     }
 
     @Test
     void doesNotStopWhereItCannotBrake() {
         LiftQueue q = new LiftQueue();
         q.add(19, true);
-        q.next(1, 0, true);
+        q.next(1, 0);
         q.add(7, false);
-        assertEquals(19, q.next(6.5, 0.3, true), "煞不住的那層先略過");
+        assertEquals(19, q.next(6.5, 0.3), "煞不住的那層先略過");
         assertTrue(q.has(7), "之後再接");
-        assertEquals(7, q.next(4, 0.3, true));
+        assertEquals(7, q.next(4, 0.3));
     }
 
     @Test

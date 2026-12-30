@@ -50,6 +50,11 @@ public final class LiftDoor {
         } else if (phase == Phase.CLOSING) reopen();
     }
 
+    /** 車內「關門」鈕：不再等倒數，開（或開到一半）的門馬上排進關門；有人擋著仍會被防夾重新打開。 */
+    public void closeNow() {
+        hold = 0;
+    }
+
     private void reopen() {
         phase = Phase.OPENING;
         t = Math.max(0, OPEN_TICKS - t * OPEN_TICKS / CLOSE_TICKS);

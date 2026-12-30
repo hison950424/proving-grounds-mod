@@ -424,9 +424,9 @@ public final class Lifts {
             return;
         }
         l.maxSpeed = PGConfig.SERVER.elevatorSpeed.get() / 20.0;
-        boolean riding = updateRiders(level, l);
+        updateRiders(level, l); // 只用來帶著乘客走與防夾，排程不看車上有沒有人
         Lift.Status status = Lift.Status.OK;
-        Integer want = (l.dwell > 0 || held) && l.v == 0 ? null : l.queue.next(l.y, l.v, riding);
+        Integer want = (l.dwell > 0 || held) && l.v == 0 ? null : l.queue.next(l.y, l.v);
         double goal = l.y;
         if (want != null) {
             goal = want;
@@ -549,24 +549,20 @@ public final class Lifts {
 
     /**
      * 更新平台上的乘客。真人的位置是他的客戶端送來的，比伺服器的平台慢一點，速度越快差越多，所以放寬到移動方向的後方。
-     * @return 有沒有玩家在車上
      */
-    private static boolean updateRiders(ServerLevel level, Lift l) {
+    private static void updateRiders(ServerLevel level, Lift l) {
         double lag = Math.abs(l.v) * 5;
         double lo = l.y - 0.6 - (l.v > 0 ? lag : 0), hi = l.y + 0.6 + (l.v < 0 ? lag : 0);
         Set<Integer> now = new HashSet<>();
-        boolean player = false;
         for (Entity e : level.getEntities((Entity) null, l.bounds(l.y - 3.5, l.y + 3.5), Lifts::carriable)) {
             if (!l.overlaps(e)) continue;
             boolean was = l.riders.contains(e.getId());
             boolean on = e.onGround() && e.getY() >= lo && e.getY() <= hi;
             if (!on && !(was && Math.abs(e.getY() - l.y) <= 3)) continue;
             now.add(e.getId());
-            if (e instanceof Player) player = true;
         }
         l.riders.clear();
         l.riders.addAll(now);
-        return player;
     }
 
     /** 會跟著平台走的東西。 */
@@ -910,13 +906,36 @@ public final class Lifts {
     /** 在平台的面板上選樓層。 */
     public static void select(ServerPlayer p, BlockPos master, int stop) {
         Lift l = byMaster(p.level(), master);
-        if (l == null || !l.hasStop(stop) || !p.isAlive() || p.isSpectator() || p.hasEffect(SpecialRegistry.DOWNED_MARK.get())
+        boolean doorKey = stop == DOOR_OPEN || stop == DOOR_CLOSE;
+        if (l == null || !doorKey && !l.hasStop(stop) || !p.isAlive() || p.isSpectator() || p.hasEffect(SpecialRegistry.DOWNED_MARK.get())
             || com.provinggrounds.special.ActionLock.brainwashed(p) || com.provinggrounds.special.ActionLock.piloting(p)) return;
         if (!l.overlaps(p.getBoundingBox().inflate(0.3, 0, 0.3)) || Math.abs(p.getY() - l.y) > 3) {
             tell(p, "要站在電梯平台上才能選樓層", ChatFormatting.YELLOW);
             return;
         }
-        request(p, l, stop, true);
+        if (doorKey) doorButton(p, l, stop == DOOR_OPEN);
+        else request(p, l, stop, true);
+    }
+
+    /** 面板封包的 stop 欄位用這兩個值代表「開門」「關門」鈕（封包格式不變）。 */
+    public static final int DOOR_OPEN = -1_000_001, DOOR_CLOSE = -1_000_002;
+
+    /** 車內開關門鈕（比照現實）：只在停靠中有效；開門＝重新打開並延長等待，關門＝不等倒數直接關；關門被擋住仍由防夾重新打開。 */
+    private static void doorButton(ServerPlayer p, Lift l, boolean open) {
+        Lift.Gate g = l.v == 0 && l.atStop() ? l.gates.get((int) l.y) : null;
+        if (g == null) {
+            if (l.v == 0 && l.atStop()) tell(p, "這一層沒有電梯門", ChatFormatting.GRAY);
+            else tell(p, "電梯行進中，無法開關門", ChatFormatting.GRAY);
+            return;
+        }
+        click(p);
+        if (open) {
+            l.dwell = Math.max(l.dwell, (int) Math.round(PGConfig.SERVER.elevatorStopSeconds.get() * 20));
+            g.door.open(l.dwell);
+        } else {
+            l.dwell = 0;
+            g.door.closeNow();
+        }
     }
 
     private static void request(ServerPlayer p, Lift l, int stop, boolean car) {
