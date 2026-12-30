@@ -475,6 +475,7 @@ public final class Lifts {
         if (started) sound(l, SoundEvents.PISTON_EXTEND, 0.6f, 0.8f);
         else if (nv != 0 && level.getGameTime() % 16 == 0) sound(l, SoundEvents.MINECART_RIDING, 0.12f, 0.7f);
         if (waiting && nv == 0) {
+            if (level.getGameTime() % CRUSH_INTERVAL == 0) crushHurt(level, l);
             if (++l.stuck > STUCK_TICKS) { // 一直有人不走：放棄這一層，改做下一個
                 l.stuck = 0;
                 if (want != null) l.queue.served(want);
@@ -541,6 +542,20 @@ public final class Lifts {
             out = Math.max(out, e.getBoundingBox().maxY + LiftMath.SLAB + LiftMath.CRUSH_GAP);
         }
         return out;
+    }
+
+    /** 平台壓在頭上時的傷害：每 CRUSH_INTERVAL tick 一次，不會一下致死；人要自己從井內開門逃出去。 */
+    private static final int CRUSH_INTERVAL = 10;
+    private static final float CRUSH_DAMAGE = 1.0f; // 每秒 2 點（1 顆心），約 5 秒後平台放棄該呼叫並升起
+
+    /** 平台停在人頭上、貼著他時，對下方的人造成持續傷害（平台本身不會往下擠，所以不會把人壓進方塊）。 */
+    private static void crushHurt(ServerLevel level, Lift l) {
+        AABB zone = l.bounds(l.baseY + 0.5, l.y);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, zone)) {
+            if (!e.isAlive() || e.isSpectator() || e.noPhysics || l.riders.contains(e.getId()) || WallClimb.onLift(e, l) || !beneath(l, e)) continue;
+            if (e.getBoundingBox().maxY + LiftMath.SLAB + LiftMath.CRUSH_GAP < l.y - 0.1) continue; // 還沒碰到
+            e.hurt(level.damageSources().generic(), CRUSH_DAMAGE);
+        }
     }
 
     private static boolean beneath(Lift l, Entity e) {
