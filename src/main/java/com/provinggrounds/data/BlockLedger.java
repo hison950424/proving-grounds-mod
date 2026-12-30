@@ -108,10 +108,19 @@ public class BlockLedger extends SavedData {
     public static int endMatch(MinecraftServer server) {
         Predicate<BlockPos> s = scope;
         scope = null;
+        clearFallingBlocks(server.overworld(), s); // 打掉沙／礫石下方方塊後還在掉的方塊，先收掉，免得還原後才落地
         int n = get(server).restoreAll(server.overworld());
         if (hasBox && s != null) closeWoodenDoors(server.overworld(), s);
         hasBox = false;
         return n;
+    }
+
+    /** 收掉範圍內正在掉落的方塊實體（沙、礫石等）；沒有範圍（測試指令）不處理。 */
+    private static void clearFallingBlocks(ServerLevel level, @Nullable Predicate<BlockPos> inScope) {
+        if (inScope == null) return;
+        for (net.minecraft.world.entity.Entity e : level.getAllEntities()) {
+            if (e instanceof net.minecraft.world.entity.item.FallingBlockEntity && inScope.test(e.blockPosition())) e.discard();
+        }
     }
 
     /**

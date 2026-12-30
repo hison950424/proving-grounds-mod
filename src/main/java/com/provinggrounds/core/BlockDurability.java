@@ -56,6 +56,19 @@ public final class BlockDurability {
     /** 爆炸對強化玻璃一格造成的傷害（已含 ×2）。 */
     public static final float REINFORCED_BLAST_DAMAGE = 120f;
 
+    /** 泥土、沙、礫石類的耐久（顯示傷害），比木頭（200）好打；賽後由 BlockLedger 還原。 */
+    public static final float EARTH_HP = 100f;
+
+    /**
+     * 泥土類：原版 dirt 標籤（泥土、草地、菌絲、灰壤、粗泥、缺土、苔蘚塊、泥巴、紅樹泥根）、耕地、土徑；
+     * 沙類：沙、紅沙（sand 標籤）；礫石。有方塊實體的變體（可疑的沙與礫石）在 hit 裡另外被擋。
+     */
+    public static boolean isEarth(BlockState s) {
+        Block b = s.getBlock();
+        return s.is(BlockTags.DIRT) || s.is(BlockTags.SAND) || b == Blocks.GRAVEL
+            || b == Blocks.FARMLAND || b == Blocks.DIRT_PATH;
+    }
+
     public static float hardnessOf(BlockState s) {
         if (PgGlassHelper.isReinforcedGlass(s)) return REINFORCED_GLASS_HP;
         if (s.is(BlockTags.LEAVES)) return 12f;
@@ -67,6 +80,7 @@ public final class BlockDurability {
         // 脆／軟方塊（計畫書 49）：子彈打幾發就破
         if (s.is(BlockTags.WOOL_CARPETS)) return 10f;
         Block b = s.getBlock();
+        if (isEarth(s)) return EARTH_HP; // 泥土、沙、礫石：比木頭好打
         if (b == Blocks.SEA_LANTERN || b == Blocks.GLOWSTONE || b == Blocks.REDSTONE_LAMP || b == Blocks.SHROOMLIGHT
             || b == Blocks.OCHRE_FROGLIGHT || b == Blocks.VERDANT_FROGLIGHT || b == Blocks.PEARLESCENT_FROGLIGHT) return 30f;
         if (s.is(BlockTags.WOOL) || s.is(BlockTags.WART_BLOCKS) || b == Blocks.SPONGE || b == Blocks.WET_SPONGE || b == Blocks.HAY_BLOCK
