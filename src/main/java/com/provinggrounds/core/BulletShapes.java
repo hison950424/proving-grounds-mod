@@ -33,6 +33,8 @@ public final class BulletShapes {
         if (state.getBlock() instanceof FenceGateBlock) return fenceGate(
             state.getValue(FenceGateBlock.FACING), state.getValue(BlockStateProperties.OPEN));
         if (state.getBlock() instanceof IronBarsBlock && state.getBlock().getClass() == IronBarsBlock.class) return ironBars();
+        // 墓碑沒有碰撞箱（人可穿過），但子彈與投擲物照舊會被它擋下（維持原本的掩體與反彈行為）
+        if (state.getBlock() instanceof com.provinggrounds.block.TombstoneBlock) return com.provinggrounds.block.TombstoneBlock.hitShape();
         return DoorHoles.shape(state); // 有窗洞的門與活板門（計劃書 01）
     }
 

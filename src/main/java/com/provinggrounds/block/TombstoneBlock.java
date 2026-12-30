@@ -85,14 +85,34 @@ public class TombstoneBlock extends BaseEntityBlock {
         return false;
     }
 
+    /** 外觀由客戶端方塊實體渲染器 {@code ui/TombstoneRenderer} 畫（靠近或瞄準時要變半透明，區塊網格做不到）。 */
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return RenderShape.MODEL;
+        return RenderShape.INVISIBLE;
+    }
+
+    /** 外框與右鍵瞄準判定用的形狀（子彈、投擲物也沿用，見 core/BulletShapes）。 */
+    public static VoxelShape hitShape() {
+        return SHAPE;
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        return SHAPE;
+    }
+
+    /** 墓碑沒有碰撞箱（所有模式）：玩家、AI、生物都能直接穿過，不會卡住；仍可瞄準右鍵打開。 */
+    @Override
+    @SuppressWarnings("deprecation")
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        return Shapes.empty();
+    }
+
+    /** 視線判定（AI 的 VISUAL 射線）維持原本的形狀：墓碑照舊擋視線，只是不擋人。 */
+    @Override
+    @SuppressWarnings("deprecation")
+    public VoxelShape getVisualShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
         return SHAPE;
     }
 

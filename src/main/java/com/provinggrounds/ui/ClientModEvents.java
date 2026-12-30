@@ -61,6 +61,7 @@ public final class ClientModEvents {
     public static void onRegisterRenderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.STATS_BOARD_BE.get(), StatsBoardRenderer::new);
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.HEAL_PACK_SPAWNER_BE.get(), HealPackSpawnerRenderer::new);
+        event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.TOMBSTONE_BE.get(), TombstoneRenderer::new); // 墓碑外觀（靠近或瞄準時 65% 不透明）
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.ZIPLINE_ANCHOR_BE.get(), ZiplineRenderer::new); // 滑索纜線（第 26 批）
         event.registerBlockEntityRenderer(com.provinggrounds.registry.PGBlocks.ELEVATOR_BUTTON_BE.get(), ElevatorButtonRenderer::new); // 呼叫按鈕的燈號與樓層（第 28 批）
         // 特殊物品的實體（計畫書 4）
