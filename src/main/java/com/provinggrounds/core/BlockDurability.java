@@ -58,6 +58,8 @@ public final class BlockDurability {
 
     /** 泥土、沙、礫石類的耐久（顯示傷害），比木頭（200）好打；賽後由 BlockLedger 還原。 */
     public static final float EARTH_HP = 100f;
+    /** 植物、花、火把的耐久。 */
+    public static final float PLANT_HP = 10f;
 
     /**
      * 泥土類：原版 dirt 標籤（泥土、草地、菌絲、灰壤、粗泥、缺土、苔蘚塊、泥巴、紅樹泥根）、耕地、土徑；
@@ -69,7 +71,17 @@ public final class BlockDurability {
             || b == Blocks.FARMLAND || b == Blocks.DIRT_PATH;
     }
 
+    /** 耐久：先看管理員的單一方塊例外（none＝打不壞），再看預設表（BlockBreakRules 決定哪些模式能打）。 */
     public static float hardnessOf(BlockState s) {
+        BlockBreakRules.Override ov = BlockBreakRules.overrideFor(s);
+        float base = baseHardness(s);
+        if (ov == null) return base;
+        if (ov.mask() == BlockBreakRules.NONE) return 0f;
+        if (ov.hp() > 0) return ov.hp();
+        return base > 0 ? base : BlockBreakRules.OVERRIDE_DEFAULT_HP;
+    }
+
+    private static float baseHardness(BlockState s) {
         if (PgGlassHelper.isReinforcedGlass(s)) return REINFORCED_GLASS_HP;
         if (s.is(BlockTags.LEAVES)) return 12f;
         if (s.is(BlockTags.WOODEN_TRAPDOORS) || (s.is(BlockTags.FENCE_GATES))) return 100f;
@@ -86,6 +98,9 @@ public final class BlockDurability {
         if (s.is(BlockTags.WOOL) || s.is(BlockTags.WART_BLOCKS) || b == Blocks.SPONGE || b == Blocks.WET_SPONGE || b == Blocks.HAY_BLOCK
             || b == Blocks.PUMPKIN || b == Blocks.CARVED_PUMPKIN || b == Blocks.JACK_O_LANTERN || b == Blocks.MELON
             || b == Blocks.BROWN_MUSHROOM_BLOCK || b == Blocks.RED_MUSHROOM_BLOCK || b == Blocks.MUSHROOM_STEM || b == Blocks.CACTUS) return 60f;
+        if (BlockBreakRules.isPlant(s)) return PLANT_HP; // 植物與火把：一兩發
+        float snow = BlockBreakRules.snowIceHp(s);
+        if (snow > 0) return snow;
         return 0f;
     }
 
@@ -93,8 +108,7 @@ public final class BlockDurability {
     public static boolean hit(ServerLevel level, BlockPos pos, BlockState state, float damage) {
         float hardness = hardnessOf(state);
         if (hardness <= 0 || damage <= 0 || state.hasBlockEntity()) return false;
-        boolean glass = PgGlassHelper.isReinforcedGlass(state);
-        if (!(glass ? BlockProtection.allowsGlassDamage(level, pos) : BlockProtection.allowsDamage(level, pos))) return false;
+        if (!BlockBreakRules.allows(level, pos, state)) return false; // 方塊破壞設定表：這個模式這類方塊能不能打
         BlockPos key = state.getBlock() instanceof DoorBlock && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER ? pos.below() : pos; // 門上下兩格共用
         long now = level.getGameTime();
         if (DAMAGE.size() > 512) DAMAGE.values().removeIf(e -> now - e.lastHit > RESET_TICKS);
@@ -103,11 +117,9 @@ public final class BlockDurability {
         if (total >= hardness) {
             DAMAGE.remove(key);
             level.destroyBlockProgress(key.hashCode(), key, -1);
-            if (glass) { // 強化玻璃：先記錄（賽後復原）、解除 TACZ 的保護才破壞
-                com.provinggrounds.data.BlockLedger.get(level.getServer()).recordGlass(level, key, state);
-                com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, key, state);
-                BlockProtection.endBulletHit();
-            }
+            if (PgGlassHelper.isReinforcedGlass(state)) com.provinggrounds.data.BlockLedger.get(level.getServer()).recordGlass(level, key, state); // 強化玻璃：比賽外也記錄
+            com.provinggrounds.modes.arena.ArenaManager.onGlassBroken(level, key, state); // 團隊模式：排程復原（死鬥幾秒後、佔點每回合）；大逃殺不受影響
+            BlockProtection.endBulletHit(); // 解除 TACZ 的保護才破壞
             NoDropZones.mark(level, key);
             level.destroyBlock(key, false);
             return true;

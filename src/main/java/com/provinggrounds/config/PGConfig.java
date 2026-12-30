@@ -227,6 +227,8 @@ public class PGConfig {
     public final ForgeConfigSpec.BooleanValue gunBalanceEnabled, gunDistanceFalloff;
     public final ForgeConfigSpec.DoubleValue meleeReach, meleeLightDamage, meleeHeavyDamage, meleeBackstabMultiplier;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> venueList;
+    public final ForgeConfigSpec.ConfigValue<List<? extends String>> blockBreakCategories, blockBreakOverrides;
+    public final ForgeConfigSpec.DoubleValue blockMeleeDamageRatio;
     public final ForgeConfigSpec.DoubleValue venueMaxHealth;
     public final ForgeConfigSpec.ConfigValue<String> venueAmmoBox;
     public final ForgeConfigSpec.BooleanValue venueSpecialDrops;
@@ -759,6 +761,17 @@ public class PGConfig {
         dmrHeadMultiplier = builder.comment("半自動狙擊／射手步槍的爆頭倍率至少多少").defineInRange("dmr_head_multiplier", 2.4, 1.0, 10.0);
         boltHeadMultiplier = builder.comment("栓動狙擊的爆頭倍率至少多少").defineInRange("bolt_head_multiplier", 2.4, 1.0, 10.0);
         builder.pop();
+        builder.pop();
+
+        builder.comment("方塊破壞設定表：哪些類別的方塊，在哪些模式能被子彈與近戰打壞（子彈能的近戰也能，共用耐久）。",
+                "模式：br 大逃殺、tdm 團隊死鬥、dom 佔點、gk 槍王之王，all 全部、none 都不可。迷你死鬥、訓練場、大廳不開放。",
+                "類別：reinforced_glass、iron_bars、wood、earth（泥土沙礫）、leaves、soft（羊毛南瓜等）、light（海晶燈等）、plant（植物火把）、snow_ice。",
+                "沒列在類別也沒寫在 overrides 的方塊（含其他模組）一律不可。打壞的方塊：大逃殺賽後還原、團隊死鬥幾秒後還原、佔點每回合還原。").push("block_break");
+        blockBreakCategories = builder.comment("每行「類別=模式」，沒寫的類別用預設").defineListAllowEmpty(List.of("categories_v1"),
+                () -> com.provinggrounds.core.BlockBreakRules.defaultCategoryLines(), o -> o instanceof String);
+        blockBreakOverrides = builder.comment("單一方塊或標籤的例外，每行「方塊ID或#標籤=模式[:耐久]」，例 minecraft:stone=br:300、#minecraft:logs=none；耐久省略就沿用（沒有則 100）")
+                .defineListAllowEmpty(List.of("overrides_v1"), () -> List.<String>of(), o -> o instanceof String);
+        blockMeleeDamageRatio = builder.comment("近戰打方塊的傷害倍率（相對打人的顯示傷害）").defineInRange("melee_damage_ratio_v1", 0.25, 0.01, 4.0);
         builder.pop();
 
         builder.comment("槍王之王").push("gun_game");
