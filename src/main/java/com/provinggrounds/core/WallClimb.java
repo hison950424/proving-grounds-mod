@@ -1503,6 +1503,9 @@ public final class WallClimb {
      * 完整翻爬：大逃殺存活參賽者（實戰規則）；不在任何進行中對局裡的人（大廳、已淘汰送回大廳、沒參賽者）也可以。
      * 團隊場地參賽者、旁觀者、BR 準備／跳傘中的人不行。創造模式一樣可以（飛行中由 canStartPosture 擋掉）。
      */
+    /** 這個人現在能不能翻上去（供輸入端判斷：不能翻的模式掛邊時 W＋跳要直接放手）。 */
+    public static boolean canMantleHere(Player p) { return climbModeAllowed(p); }
+
     private static boolean climbModeAllowed(Player p) {
         if (p.level().isClientSide()) {
             java.util.function.Predicate<Player> allowed = clientModeAllowed;

@@ -150,6 +150,13 @@ public final class ClientWallClimb {
                         }
                     }
                     case MANTLE -> {
+                        if (!WallClimb.canMantleHere(p)) { // 這個模式不能翻上去：W＋跳直接放手落下（與單按跳同）
+                            if (WallClimb.dropClientLocal(p)) {
+                                PGNetwork.sendToServer(WallClimbPacket.drop());
+                                WALL_INPUT_GATE.reset(nowMask);
+                            }
+                            break;
+                        }
                         WallClimb.ClimbTarget mantle = WallClimb.findBrMantleTarget(p);
                         if (mantle != null && mantle.kind() != WallClimb.KIND_PEEK) {
                             WallClimb.startClientLocal(p, mantle);
