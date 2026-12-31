@@ -116,7 +116,7 @@ public final class VenueCombat {
         for (int i = 0; i < p.getInventory().getContainerSize(); i++) items.add(p.getInventory().getItem(i).copy());
         LOADOUT.put(p.getUUID(), items);
         spawnHealPack(p);
-        spawnSpecialDrop(p);
+        if (event.getSource().getEntity() instanceof ServerPlayer sk && sk != p) giveKillSpecial(sk);
         recordKill(p, event.getSource().getEntity() instanceof ServerPlayer k && k != p ? k : null);
         if (event.getSource().getEntity() instanceof ServerPlayer k && k != p) { // 第 8 批：擊殺者每把槍補一份備彈（不再直接補滿彈匣）
             com.provinggrounds.modes.arena.AmmoReserve.add(k);
@@ -233,18 +233,63 @@ public final class VenueCombat {
         try { return com.provinggrounds.config.PGConfig.SERVER.venueSpecialDrops.get(); } catch (IllegalStateException e) { return false; }
     }
 
-    private static void spawnSpecialDrop(ServerPlayer p) {
-        if (!specialEnabled() || matchRunning()) return;
-        SpecialType t = MDM_POOL[p.getRandom().nextInt(MDM_POOL.length)];
+    /** 擊殺獎勵：直接給擊殺者的特殊道具欄（已經有就不給；AI 不領）。不再掉在地上。 */
+    private static void giveKillSpecial(ServerPlayer killer) {
+        if (!specialEnabled() || matchRunning() || !inDeathmatch(killer)) return;
+        if (killer instanceof com.provinggrounds.modes.br.ai.AiPlayer || !killer.isAlive()) return;
+        if (!com.provinggrounds.special.SpecialSlot.get(killer).isEmpty()) return; // 已經有就不重複給
+        SpecialType t = MDM_POOL[killer.getRandom().nextInt(MDM_POOL.length)];
         var item = com.provinggrounds.special.SpecialRegistry.ITEM.get(t);
         if (item == null) return;
         ItemStack st = new ItemStack(item.get());
         st.getOrCreateTag().putBoolean(MDM_SPECIAL_TAG, true);
-        var e = new net.minecraft.world.entity.item.ItemEntity(p.level(), p.getX() + 0.5, p.getY() + 0.3, p.getZ(), st);
-        e.setPickUpDelay(10);
-        e.lifespan = 200; // 10 秒沒人撿就消失（比照補血包）
-        p.level().addFreshEntity(e);
+        com.provinggrounds.special.SpecialSlot.set(killer, st);
         specialGiven = true;
+        killer.displayClientMessage(net.minecraft.network.chat.Component.literal("擊殺獎勵：獲得 " + t.zh + "（按 E 拿起、右鍵施放）")
+            .withStyle(net.minecraft.ChatFormatting.GOLD), true);
+    }
+
+    /** 迷你死鬥：特殊道具丟掉即銷毀（不會掉在地上）。 */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onSpecialToss(net.minecraftforge.event.entity.item.ItemTossEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer p) || !inDeathmatch(p)) return;
+        if (!com.provinggrounds.special.SpecialSlot.isSpecial(event.getEntity().getItem())) return;
+        if (com.provinggrounds.special.Plan9Specials.isForcedDrop(p)) return; // 干擾道具強迫丟出的照舊
+        event.setCanceled(true);
+        p.displayClientMessage(net.minecraft.network.chat.Component.literal("特殊道具已銷毀").withStyle(net.minecraft.ChatFormatting.GRAY), true);
+        p.inventoryMenu.broadcastChanges();
+    }
+
+    /** 迷你死鬥：特殊道具只能放在特殊道具欄；跑到快捷欄、背包或游標上就移回欄位（欄位有東西就銷毀）。 */
+    private static void guardSpecialPlacement(net.minecraft.server.MinecraftServer server) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (p.isCreative() || p.isSpectator() || !inDeathmatch(p)) continue;
+            var inv = p.getInventory();
+            boolean moved = false;
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                ItemStack s = inv.getItem(i);
+                if (!com.provinggrounds.special.SpecialSlot.isSpecial(s)) continue;
+                inv.setItem(i, ItemStack.EMPTY);
+                if (com.provinggrounds.special.SpecialSlot.get(p).isEmpty()) com.provinggrounds.special.SpecialSlot.set(p, s.copyWithCount(1));
+                moved = true;
+            }
+            ItemStack carried = p.containerMenu.getCarried();
+            if (com.provinggrounds.special.SpecialSlot.isSpecial(carried)) {
+                p.containerMenu.setCarried(ItemStack.EMPTY);
+                if (com.provinggrounds.special.SpecialSlot.get(p).isEmpty()) com.provinggrounds.special.SpecialSlot.set(p, carried.copyWithCount(1));
+                moved = true;
+            }
+            if (moved) {
+                p.displayClientMessage(net.minecraft.network.chat.Component.literal("特殊道具只能放在特殊道具欄").withStyle(net.minecraft.ChatFormatting.GRAY), true);
+                p.containerMenu.broadcastChanges();
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onGuardTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % 4 != 0) return;
+        guardSpecialPlacement(event.getServer());
     }
 
     private static boolean isMdmSpecial(ItemStack s) { return !s.isEmpty() && s.hasTag() && s.getTag().getBoolean(MDM_SPECIAL_TAG); }

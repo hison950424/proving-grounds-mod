@@ -119,7 +119,6 @@ public final class DomMode extends ArenaMode {
     @Override protected boolean keepInventory() { return true; }
     @Override protected int moneyCap() { return cfg.domMoneyCap.get(); }
     @Override protected int startMoney() { return cfg.domStartMoney.get(); }
-    @Override public boolean specialsDroppable() { return true; }
     @Override protected double reviveSeconds() { return PGConfig.SERVER.brReviveSeconds.get() / 3.0; }
     @Override protected String startHint() { return "準備階段按 M 買東西、更改配槍，按「準備」可以提早開始"; }
     /** 補品、電池的上限由 DomShop 管（基底的固定 4 個上限不適用）。 */
@@ -1097,22 +1096,13 @@ public final class DomMode extends ArenaMode {
         noteTossed(p, dropped.getItem());
     }
 
-    /** 撿取：超過攜帶上限不能撿；特殊道具已經有一個時互換（原本那個留在地上）。 */
+    /** 撿取：超過攜帶上限不能撿（特殊道具不再互換：丟掉即銷毀，欄位已有就撿不起來）。 */
     @Override
     public boolean handlePickup(ServerPlayer p, ItemEntity item) {
         ArenaPlayer ap = players.get(p.getUUID());
         if (ap == null) return false;
         ItemStack st = item.getItem();
-        if (HotbarRules.kind(st) == HotbarRules.Kind.SPECIAL) {
-            ItemStack cur = SpecialSlot.get(p);
-            if (cur.isEmpty() || st.isEmpty()) return false;
-            SpecialSlot.set(p, st.copyWithCount(1));
-            item.setItem(cur.copy());
-            item.setPickUpDelay(40);
-            p.displayClientMessage(Component.literal("已換上新的特殊道具，原本的留在地上").withStyle(ChatFormatting.GOLD), true);
-            p.playNotifySound(SoundEvents.ITEM_PICKUP, net.minecraft.sounds.SoundSource.PLAYERS, 0.4f, 1.2f);
-            return true;
-        }
+        if (HotbarRules.kind(st) == HotbarRules.Kind.SPECIAL) return false;
         DomShop.Cat c = catOf(st);
         if (c == null) return false;
         Rec r = rec(p.getUUID());

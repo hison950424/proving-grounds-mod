@@ -43,6 +43,11 @@ public final class ClientGroundItems {
         return !com.provinggrounds.ui.ClientTeamColors.isMate(info.getProfile().getName());
     }
 
+    /** 迷你死鬥補血包：只能走過去碰到才吃，不顯示撿取提示、F／右鍵也不送撿取請求。 */
+    public static boolean isHealPack(ItemStack st) {
+        return !st.isEmpty() && st.hasTag() && st.getTag().getBoolean("pg_healpack");
+    }
+
     /** 準心指著的掉落物（沒有或被方塊／實體擋住回傳 null）。 */
     @Nullable
     public static ItemEntity target(Minecraft mc, LocalPlayer p) {
@@ -51,7 +56,7 @@ public final class ClientGroundItems {
         Vec3 eye = p.getEyePosition(), look = p.getViewVector(1.0f), end = eye.add(look.scale(reach));
         ItemEntity best = null;
         double bestD = Double.MAX_VALUE;
-        for (ItemEntity e : mc.level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, end).inflate(1.0), e0 -> e0.isAlive() && !foreignCard(e0.getItem()) && !com.provinggrounds.events.ManualPickup.lockedStack(e0.getItem(), p.getUUID()))) {
+        for (ItemEntity e : mc.level.getEntitiesOfClass(ItemEntity.class, new AABB(eye, end).inflate(1.0), e0 -> e0.isAlive() && !isHealPack(e0.getItem()) && !foreignCard(e0.getItem()) &&!com.provinggrounds.events.ManualPickup.lockedStack(e0.getItem(), p.getUUID()))) {
             AABB box = e.getBoundingBox().inflate(0.45, 0.35, 0.45); // 準心看到物品任何地方都算（0.70.10）
             Optional<Vec3> hit = box.contains(eye) ? Optional.of(eye) : box.clip(eye, end);
             if (hit.isEmpty()) continue;

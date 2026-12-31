@@ -908,8 +908,7 @@ public abstract class ArenaMode {
             // 團隊死鬥：擊殺充能 1 格（+2 半格）、助攻充能 0.5 格（+1 半格），滿 2 格給予 1 個並歸零；重生另外給 1 個，不動進度
             if (kind() == GameManager.GameMode.TDM) addTdmSpecialCharge(killer, k, 2);
             else if (kind() == GameManager.GameMode.GK) {
-                ItemStack sp = com.provinggrounds.special.SpecialLoot.roll(level);
-                if (!sp.isEmpty()) victim.spawnAtLocation(sp);
+                com.provinggrounds.special.DomGear.giveRandom(killer, "擊殺獎勵"); // 直接進特殊道具欄（已有就不給）
             }
         }
     }
