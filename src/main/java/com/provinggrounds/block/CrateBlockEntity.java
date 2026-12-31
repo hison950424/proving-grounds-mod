@@ -111,6 +111,10 @@ public class CrateBlockEntity extends RandomizableContainerBlockEntity {
                 com.provinggrounds.compat.AmmoCategories.addAmmoForGuns(this, level.getRandom());
                 mergeStacks();
             }
+            // 槍帶上 TACZ 出廠內建配件（含消音器），跟創造模式拿槍一樣；不是槍的物品原樣不動
+            for (ItemStack st : items) {
+                if (!st.isEmpty() && st.getTag() != null && st.getTag().contains("GunId")) com.provinggrounds.compat.GunCompat.applyFactoryAttachments(st);
+            }
             setChanged();
         }
     }

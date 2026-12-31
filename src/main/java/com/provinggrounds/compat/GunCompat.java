@@ -134,6 +134,9 @@ public final class GunCompat {
     /** 上好子彈的槍（團隊死鬥／佔點／槍王之王發槍用）。 */
     public static net.minecraft.world.item.ItemStack createLoadedGun(net.minecraft.resources.ResourceLocation id, @javax.annotation.Nullable String fireMode) { return active == null ? net.minecraft.world.item.ItemStack.EMPTY : active.createLoadedGun(id, fireMode); }
 
+    /** 補上出廠內建配件（大逃殺物資箱的槍用；團隊模式的槍不要呼叫）。 */
+    public static void applyFactoryAttachments(net.minecraft.world.item.ItemStack gun) { if (active != null) active.applyFactoryAttachments(gun); }
+
     /** 把槍裝滿子彈（不是槍就不做事）。 */
     public static void fillAmmo(net.minecraft.world.item.ItemStack gun) { if (active != null) active.fillAmmo(gun); }
 

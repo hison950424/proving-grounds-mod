@@ -446,6 +446,35 @@ public class TaczGunAdapter implements GunAdapter {
         return stack;
     }
 
+    /**
+     * 出廠內建配件：照 TACZ 創造分頁的做法——GunItemBuilder.putAllVirtualAttachment(DefaultGunAttachments.defaults(槍 ID))，
+     * 配件會標 VirtualOemAttachment（拆下或被換掉不還實體物品）。這裡先在新槍上裝好，再把「槍上還沒有的」配件標籤搬進原本的槍，
+     * 所以箱子裡槍原有的標籤（射擊模式、彈量、已裝的配件）都不會被改掉。
+     */
+    @Override
+    public void applyFactoryAttachments(net.minecraft.world.item.ItemStack gun) {
+        net.minecraft.resources.ResourceLocation id = gunId(gun);
+        if (id == null) return;
+        try {
+            Object defaults = Class.forName("com.tacz.guns.util.DefaultGunAttachments")
+                .getMethod("defaults", net.minecraft.resources.ResourceLocation.class).invoke(null, id);
+            if (!(defaults instanceof java.util.EnumMap<?, ?> map) || map.isEmpty()) return;
+            Class<?> b = Class.forName("com.tacz.guns.api.item.builder.GunItemBuilder");
+            Object builder = b.getMethod("create").invoke(null);
+            builder = b.getMethod("setId", net.minecraft.resources.ResourceLocation.class).invoke(builder, id);
+            builder = b.getMethod("putAllVirtualAttachment", java.util.EnumMap.class).invoke(builder, map);
+            Object fresh = b.getMethod("build").invoke(builder);
+            if (!(fresh instanceof net.minecraft.world.item.ItemStack f) || f.getTag() == null) return;
+            net.minecraft.nbt.CompoundTag dst = gun.getOrCreateTag();
+            for (String key : f.getTag().getAllKeys()) {
+                if (!key.startsWith("Attachment") || key.equals("AttachmentLock") || dst.contains(key)) continue;
+                dst.put(key, f.getTag().get(key).copy());
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            ProvingGroundsMod.LOGGER.warn("TACZ adapter: cannot apply factory attachments to {} ({})", id, e.toString());
+        }
+    }
+
     @Override
     public void fillAmmo(net.minecraft.world.item.ItemStack gun) {
         net.minecraft.resources.ResourceLocation id = gunId(gun);

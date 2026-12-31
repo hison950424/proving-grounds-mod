@@ -117,6 +117,9 @@ public interface GunAdapter {
     /** 做出一把槍（預設射擊模式、空彈匣）；做不出來回傳空物品。 */
     default net.minecraft.world.item.ItemStack createGun(net.minecraft.resources.ResourceLocation gunId) { return net.minecraft.world.item.ItemStack.EMPTY; }
 
+    /** 補上這把槍的出廠內建配件（跟創造模式拿槍一樣，含消音器）；已有的部位不動，不是槍或沒有內建配件就不做事。 */
+    default void applyFactoryAttachments(net.minecraft.world.item.ItemStack gun) {}
+
     /** 做一把上好子彈的槍（彈匣滿、膛內一發）；fireMode 是射擊模式名稱（AUTO、SEMI…，null = 預設）。 */
     default net.minecraft.world.item.ItemStack createLoadedGun(net.minecraft.resources.ResourceLocation gunId, @javax.annotation.Nullable String fireMode) { return createGun(gunId); }
 
