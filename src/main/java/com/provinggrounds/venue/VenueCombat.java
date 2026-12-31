@@ -343,6 +343,11 @@ public final class VenueCombat {
         List<ItemStack> items = LOADOUT.remove(p.getUUID());
         if (items == null || event.isEndConquered() || !inDeathmatch(p)) return;
         for (int i = 0; i < items.size() && i < p.getInventory().getContainerSize(); i++) p.getInventory().setItem(i, items.get(i));
+        // 重生：身上每把槍的彈匣（含擴容配件的容量）與膛室補滿；還原的是死亡當下的拷貝，彈匣原本是空的或打到一半
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (!s.isEmpty() && com.provinggrounds.compat.GunCompat.gunId(s) != null) com.provinggrounds.compat.GunCompat.fillAmmo(s);
+        }
         if (!p.isCreative()) equipArmor(p); // 全新一套（用現在的等級），護盾全滿
         if (SWAPPED.remove(p.getUUID())) com.provinggrounds.modes.arena.AmmoReserve.reset(p); // 換了新槍：舊槍的備彈清掉，下面補新槍的一份
         com.provinggrounds.modes.arena.AmmoReserve.add(p); // 死亡重生補一份備彈

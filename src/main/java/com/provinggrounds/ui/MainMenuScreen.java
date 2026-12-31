@@ -188,17 +188,40 @@ public class MainMenuScreen extends Screen {
     private void initVenues() {
         MenuDataPacket menu = ClientMenuData.get();
         List<String> venues = menu != null ? menu.venues() : List.of();
-        int cols = venues.size() > 4 ? 2 : 1;
-        int bw = Math.min(200, (panelW - 28 - (cols - 1) * 10) / cols);
-        int x = left + (panelW - (cols * bw + (cols - 1) * 10)) / 2;
+        boolean op = menu != null && menu.isOp();
+        numericInputs.clear();
+        // 管理員：右邊多一欄「迷你死鬥設定」（原本錯放在大逃殺與團隊模式的大廳頁）；其他人版面不變
+        int sw = op ? Math.max(150, Math.min(190, panelW * 2 / 5)) : 0;
+        int areaW = op ? panelW - 28 - sw - 12 : panelW - 28; // 場地按鈕可用的寬度
+        int cols = venues.size() > 4 && areaW >= 220 ? 2 : 1;
+        int bw = Math.min(200, (areaW - (cols - 1) * 10) / cols);
+        int x = op ? left + 14 : left + (panelW - (cols * bw + (cols - 1) * 10)) / 2;
         int maxRows = Math.max(1, (panelH - CONTENT_Y - 34) / 26); // 放不下的場地不顯示（場地通常不多）
+        int miniRow = -1; // 迷你死鬥那顆按鈕所在的列，設定欄對齊它
         for (int i = 0; i < venues.size() && i / cols < maxRows; i++) {
             int col = i % cols, rowI = i / cols;
             final int index = i;
+            if (miniRow < 0 && venues.get(i).contains("迷你死鬥")) miniRow = rowI;
             addRenderableWidget(new PGButton(x + col * (bw + 10), top + CONTENT_Y + 4 + rowI * 26, bw, 18, Component.literal(venues.get(i)), i == 0, false, () -> {
                 send(LobbyManager.Action.GOTO_VENUE, index);
                 onClose();
             }));
+        }
+        if (op) {
+            // 設定欄（section 標題＋三列），可用的 y 範圍與大廳左欄相同；沒有捲動，放不下的列會被隱藏（leftVisible）
+            leftW = sw;
+            leftTop = top + CONTENT_Y;
+            leftBottom = top + panelH - 36;
+            settingRows.clear();
+            sections.clear();
+            sectionNames.clear();
+            int sx = left + panelW - 14 - sw;
+            int need = 12 + 3 * PITCH; // 標題＋三列
+            int y = leftTop + 4 + Math.max(0, miniRow) * 26;
+            y = Math.max(leftTop + 4, Math.min(y, leftBottom - need));
+            section(sx, y, "迷你死鬥設定");
+            y += 12;
+            miniDmRows(sx, y, sw, ClientLobbyData.get());
         }
         addBackButton(View.HOME);
     }
@@ -272,9 +295,6 @@ public class MainMenuScreen extends Screen {
         y = choice(sx, y, sw, "槍械", weapon.displayName, java.util.Arrays.stream(com.provinggrounds.core.WeaponMode.values()).map(m -> m.displayName).toList(),
             weapon.ordinal(), canEdit, i -> send(LobbyManager.Action.SET_WEAPON_MODE, i));
         y = choice(sx, y, sw, "特殊道具", comp ? "關（競技鎖定）" : (special ? "開" : "關"), OFF_ON, special ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_SPECIAL, i));
-        if (menu != null && menu.isOp()) { // 只有管理員看得到
-            y = miniDmRows(sx, y, sw, lobby);
-        }
         boolean ff = lobby != null && lobby.friendlyFire();
         y = choice(sx, y, sw, "友軍誤傷", comp ? "開（競技鎖定）" : (ff ? "開" : "關"), OFF_ON, ff ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_FRIENDLY_FIRE, i));
         int tod = lobby == null ? 0 : lobby.timeOfDay();
@@ -395,19 +415,15 @@ public class MainMenuScreen extends Screen {
         if (!on || !canEdit) return y;
         if (comp) {
 
-            y = localStepper(sx, y, sw, "AI 隊數", aiTeamDraft + " 隊×" + rq.teamSize,
-                () -> aiTeamDraft = Math.max(1, aiTeamDraft - 1),
-                () -> aiTeamDraft = Math.min(com.provinggrounds.modes.br.ai.AiRoster.maxAi() / rq.teamSize, aiTeamDraft + 1));
+            y = countRow(sx, y, sw, "AI 隊數", 1, Math.max(1, com.provinggrounds.modes.br.ai.AiRoster.maxAi() / rq.teamSize), aiTeamDraft,
+                v -> { aiTeamDraft = v; refresh(); }); // 每隊 rq.teamSize 人
             setting(sx, y, sw, "確認加入 AI 隊伍", true, () -> send(LobbyManager.Action.ADD_AI_TEAMS, aiTeamDraft));
             y += PITCH;
         } else {
             int size = Math.max(1, lobby.aiSquadSize());
-            y = localStepper(sx, y, sw, "AI 每隊", size == 1 ? "1（孤狼）" : String.valueOf(size),
-                () -> send(LobbyManager.Action.SET_AI_SQUAD, Math.max(1, size - 1)),
-                () -> send(LobbyManager.Action.SET_AI_SQUAD, size + 1));
-            y = localStepper(sx, y, sw, "AI 人數", aiCountDraft + " 位",
-                () -> aiCountDraft = Math.max(1, aiCountDraft - 1),
-                () -> aiCountDraft = Math.min(com.provinggrounds.modes.br.ai.AiRoster.maxAi(), aiCountDraft + 1));
+            y = countRow(sx, y, sw, "AI 每隊", 1, Math.max(4, size), size, v -> send(LobbyManager.Action.SET_AI_SQUAD, v)); // 1＝孤狼
+            y = countRow(sx, y, sw, "AI 人數", 1, com.provinggrounds.modes.br.ai.AiRoster.maxAi(), aiCountDraft,
+                v -> { aiCountDraft = v; refresh(); });
             setting(sx, y, sw, "加入 AI 敵人", true, () -> send(LobbyManager.Action.ADD_AI, aiCountDraft));
             y += PITCH;
             setting(sx, y, sw, "建立 AI 隊（" + aiCountDraft + " 位）", true, () -> send(LobbyManager.Action.AI_NEW_TEAM, aiCountDraft));
@@ -459,13 +475,13 @@ public class MainMenuScreen extends Screen {
         boolean md = lobby != null && lobby.minidmSpecial();
         y = choice(sx, y, sw, "迷你死鬥道具", md ? "開" : "關", OFF_ON, md ? 1 : 0, true, i -> send(LobbyManager.Action.SET_MINIDM_SPECIAL, i));
         y = armorRow(sx, y, sw, "迷你死鬥護甲", lobby == null ? 0 : lobby.minidmArmor(), true, LobbyManager.Action.SET_MINIDM_ARMOR);
-        int ai = lobby == null ? 0 : lobby.minidmAi();
-        List<String> counts = new java.util.ArrayList<>();
-        counts.add("關");
         int max = Math.min(16, com.provinggrounds.modes.br.ai.AiRoster.maxAi());
-        for (int i = 1; i <= max; i++) counts.add(i + " 位");
-        int cur = Math.max(0, Math.min(counts.size() - 1, ai));
-        return choice(sx, y, sw, "迷你死鬥 AI", counts.get(cur), counts, cur, true, i -> send(LobbyManager.Action.SET_MINIDM_AI, i));
+        return countRow(sx, y, sw, "迷你死鬥 AI", 0, max, lobby == null ? 0 : lobby.minidmAi(), v -> send(LobbyManager.Action.SET_MINIDM_AI, v)); // 0＝關
+    }
+
+    /** 數量列套用後重建畫面（只在這個畫面還開著時；關閉時的補送不重建）。 */
+    private void refresh() {
+        if (minecraft != null && minecraft.screen == this) rebuildWidgets();
     }
 
     private int armorRow(int sx, int y, int sw, String label, int level, boolean editable, LobbyManager.Action action) {
@@ -512,9 +528,6 @@ public class MainMenuScreen extends Screen {
         y = choice(sx, y, sw, "倒地", comp ? "開（競技鎖定）" : downedOn ? "開" : "關", OFF_ON, (downedOn || comp) ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_ARENA_DOWNED, i));
         boolean ff = lobby != null && lobby.friendlyFire(); // 計畫書 9：所有模式皆可設定友軍誤傷（只影響槍械子彈）
         y = choice(sx, y, sw, "友軍誤傷", ff ? "開" : "關", OFF_ON, ff ? 1 : 0, canEdit, i -> send(LobbyManager.Action.SET_FRIENDLY_FIRE, i));
-        if (ClientMenuData.get() != null && ClientMenuData.get().isOp()) { // 迷你死鬥特殊道具：只有管理員看得到
-            y = miniDmRows(sx, y, sw, lobby);
-        }
         boolean special = lobby == null || lobby.special(); // 特殊道具模式
         y = choice(sx, y, sw, "特殊道具", comp ? "關（競技鎖定）" : special ? "開" : "關", OFF_ON, special && !comp ? 1 : 0, canEdit && !comp, i -> send(LobbyManager.Action.SET_SPECIAL, i));
         // 計畫書 10：移除「我的職業」「我的特殊道具」下拉選單，改為「更改職業」「更改特殊道具」按鈕（點開專用視覺化 UI）
@@ -539,9 +552,8 @@ public class MainMenuScreen extends Screen {
         y = choice(sx, y, sw, "AI", on ? "開（已加入 " + count + "）" : "關", OFF_ON, on ? 1 : 0, canEdit,
             i -> send(LobbyManager.Action.SET_AI_ENABLED, i));
         if (!on || !canEdit) return y;
-        y = localStepper(sx, y, sw, "AI 人數", aiCountDraft + " 位",
-            () -> aiCountDraft = Math.max(1, aiCountDraft - 1),
-            () -> aiCountDraft = Math.min(com.provinggrounds.modes.br.ai.AiRoster.maxAi(), aiCountDraft + 1));
+        y = countRow(sx, y, sw, "AI 人數", 1, com.provinggrounds.modes.br.ai.AiRoster.maxAi(), aiCountDraft,
+            v -> { aiCountDraft = v; refresh(); });
         setting(sx, y, sw, "加入 AI", true, () -> send(LobbyManager.Action.ADD_AI, aiCountDraft));
         y += PITCH;
         y = choice(sx, y, sw, "AI 強度", comp ? "惡夢（競技鎖定）" : TIERS_ALL.get(Math.max(0, Math.min(TIERS_ALL.size() - 1, lobby.aiTier()))), TIERS_ALL, lobby.aiTier(), canEdit && !comp,
@@ -554,8 +566,72 @@ public class MainMenuScreen extends Screen {
     }
 
     /** 數字類設定（計畫書 10）：中間為可直接輸入數字的輸入框，左右保留 －／＋ 微調；按 Enter 或移開焦點即套用。 */
-    private record NumericInput(net.minecraft.client.gui.components.EditBox box, boolean decimal, LobbyManager.Action action, int current) {}
+    private record NumericInput(net.minecraft.client.gui.components.EditBox box, boolean decimal, LobbyManager.Action action, int current,
+                                @Nullable java.util.function.IntConsumer apply, int min, int max) {
+        NumericInput(net.minecraft.client.gui.components.EditBox box, boolean decimal, LobbyManager.Action action, int current) {
+            this(box, decimal, action, current, null, Integer.MIN_VALUE, Integer.MAX_VALUE);
+        }
+    }
     private final List<NumericInput> numericInputs = new ArrayList<>();
+
+    /** 拉桿：拖曳時即時更新旁邊輸入框的數字，放開滑鼠才套用（避免拖曳過程一直送封包或重建畫面）。 */
+    private final class CountSlider extends net.minecraft.client.gui.components.AbstractSliderButton {
+        private final int min, max, start;
+        private final java.util.function.IntConsumer onDrag, onDone;
+
+        CountSlider(int x, int y, int w, int min, int max, int cur, java.util.function.IntConsumer onDrag, java.util.function.IntConsumer onDone) {
+            super(x, y, w, BTN_H, Component.empty(), (double) (cur - min) / Math.max(1, max - min));
+            this.min = min;
+            this.max = max;
+            this.start = cur;
+            this.onDrag = onDrag;
+            this.onDone = onDone;
+        }
+
+        int intValue() { return min + (int) Math.round(this.value * Math.max(1, max - min)); }
+
+        @Override protected void updateMessage() {}
+
+        @Override protected void applyValue() { onDrag.accept(intValue()); }
+
+        @Override public void onRelease(double mx, double my) {
+            int v = intValue();
+            if (v != start) onDone.accept(v);
+        }
+
+        @Override public void renderWidget(GuiGraphics g, int mx, int my, float pt) {
+            int ty = getY() + BTN_H / 2 - 1;
+            g.fill(getX(), ty, getX() + width, ty + 3, BORDER);
+            int hx = getX() + (int) (this.value * (width - 5));
+            g.fill(getX(), ty, hx, ty + 3, 0xFF8A7A30);
+            g.fill(hx, getY() + 2, hx + 5, getY() + BTN_H - 2, isHoveredOrFocused() ? TEXT : ACCENT);
+        }
+    }
+
+    /**
+     * 數量列：標籤＋拉桿＋可直接輸入數字的輸入框（拉桿放開、輸入框按 Enter 或點別處即套用 apply；數字限制在 min～max）。
+     * 用在 AI 人數、隊數這類「選數量」的地方。回傳下一列的 y。
+     */
+    private int countRow(int x, int y, int w, String label, int min, int max, int cur, java.util.function.IntConsumer apply) {
+        max = Math.max(max, min);
+        cur = Math.max(min, Math.min(max, cur));
+        settingRows.add(new SettingRow(x, y, label, null));
+        int boxW = 32, gap = 4, sx = x + LABEL_W, sw = Math.max(20, w - LABEL_W - boxW - gap);
+        var box = new net.minecraft.client.gui.components.EditBox(font, sx + sw + gap, y + 1, boxW, BTN_H - 2, Component.literal(label));
+        box.setValue(String.valueOf(cur));
+        box.setMaxLength(3);
+        box.setFilter(s -> s.matches("[0-9]*"));
+        box.setBordered(true);
+        boolean vis = leftVisible(y, BTN_H);
+        box.setVisible(vis);
+        var slider = new CountSlider(sx, y, sw, min, max, cur, v -> box.setValue(String.valueOf(v)), apply);
+        slider.visible = vis;
+        slider.active = max > min;
+        addRenderableWidget(slider);
+        addRenderableWidget(box);
+        numericInputs.add(new NumericInput(box, false, null, cur, apply, min, max));
+        return y + PITCH;
+    }
 
     private int stepper(int x, int y, int w, String label, String value, boolean editable, int step, int current,
                         LobbyManager.Action action, boolean decimal) {
@@ -577,12 +653,15 @@ public class MainMenuScreen extends Screen {
 
     /** 把所有被修改過的數字輸入框送出給伺服器。 */
     private void commitNumericInputs() {
-        for (NumericInput ni : numericInputs) {
+        for (NumericInput ni : new ArrayList<>(numericInputs)) { // 套用數量列時可能重建畫面（會清空 numericInputs），所以走複本
             String raw = ni.box().getValue().trim();
             if (raw.isEmpty()) continue;
             try {
                 int parsed = ni.decimal() ? (int) Math.round(Double.parseDouble(raw) * 10.0) : Integer.parseInt(raw);
-                if (parsed != ni.current()) send(ni.action(), parsed);
+                if (ni.apply() != null) parsed = Math.max(ni.min(), Math.min(ni.max(), parsed)); // 數量列：限制在上下限內
+                if (parsed == ni.current()) continue;
+                if (ni.apply() != null) ni.apply().accept(parsed);
+                else send(ni.action(), parsed);
             } catch (NumberFormatException ignored) {}
         }
     }
@@ -978,7 +1057,10 @@ public class MainMenuScreen extends Screen {
         switch (view) {
             case HOME -> renderHomeFooter(g, menu);
             case MODES -> g.drawString(font, "開始遊戲", left + 14, top + 29, TEXT_DIM, false);
-            case VENUES -> g.drawString(font, "場地選擇", left + 14, top + 29, TEXT_DIM, false);
+            case VENUES -> {
+                g.drawString(font, "場地選擇", left + 14, top + 29, TEXT_DIM, false);
+                renderVenueSettings(g);
+            }
             default -> renderLobby(g, mouseX, mouseY);
         }
         super.render(g, mouseX, mouseY, partialTick);
@@ -1000,6 +1082,21 @@ public class MainMenuScreen extends Screen {
         if (data != null) {
             String sub = Tr.t("stats.detail", data.kills(), data.deaths(), data.assists(), data.wins());
             g.drawString(font, sub, left + 14, footY + 18, TEXT_DIM, false);
+        }
+    }
+
+    /** 場地選擇頁右邊的「迷你死鬥設定」欄：標題與各列標籤（只有管理員有，沒有時 sections／settingRows 是空的）。 */
+    private void renderVenueSettings(GuiGraphics g) {
+        for (int i = 0; i < sections.size(); i++) {
+            int[] sp = sections.get(i);
+            if (!leftVisible(sp[1], 9)) continue;
+            g.drawString(font, sectionNames.get(i), sp[0], sp[1], ACCENT, false);
+            g.fill(sp[0] + font.width(sectionNames.get(i)) + 4, sp[1] + 4, sp[0] + leftW, sp[1] + 5, BORDER);
+        }
+        for (SettingRow r : settingRows) {
+            if (!leftVisible(r.y(), BTN_H)) continue;
+            if (r.label() != null) g.drawString(font, r.label(), r.x(), r.y() + 4, TEXT_DIM, false);
+            if (r.value() != null) g.drawString(font, r.value(), r.label() != null ? r.x() + LABEL_W : r.x(), r.y() + 4, TEXT, false);
         }
     }
 
