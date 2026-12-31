@@ -472,6 +472,10 @@ public class BattleRoyaleMode {
 
         this.map = m;
         this.level = server.overworld();
+        // 物資熱點（第 43 批）：每場開局從候選大區域隨機抽（數量隨地圖大小），要在發地圖封包與生成物資箱之前
+        java.util.List<com.provinggrounds.data.HotZones.Zone> hotNow = m.rollHotZones(new java.util.Random(level.getRandom().nextLong()));
+        ProvingGroundsMod.LOGGER.info("BR hot zones: map={} count={} {}", m.id, hotNow.size(), hotNow.stream()
+            .map(z -> String.format("(%d,%d r=%d)", (int) z.x(), (int) z.z(), (int) z.r())).toList());
         com.provinggrounds.modes.br.MapHazards.begin(this.level, m); // 地圖環境危害（焦土毒水／腐蝕酸雨／赤砂流沙），第 1 階段起生效
         this.preset = variant == Variant.COMPETITIVE ? CirclePreset.SLOW : preset;
         this.variant = variant;
@@ -2683,6 +2687,7 @@ public class BattleRoyaleMode {
         circle = null;
         loot = null;
         airdrops = null;
+        if (map != null) map.clearHotZones(); // 這場的熱點作廢，大廳預覽不再顯示
         map = null;
         gameId = 0;
     }

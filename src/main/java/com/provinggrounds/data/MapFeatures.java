@@ -40,7 +40,7 @@ public final class MapFeatures {
     /** 從設定與地圖收集數字再組文字。 */
     public static List<Item> of(MapRegistry.BRMap map) {
         PGConfig c = PGConfig.SERVER;
-        List<HotZones.Zone> hot = map.hotZones();
+        List<HotZones.Zone> cands = map.hotCandidates(); // 熱點每場開局才抽，說明用「每場幾處」與候選圈的半徑
         List<Item> items = describe(new Facts(
             map.name, map.radius, map.planeHeight(),
             MapHazards.kindOf(map.name) == MapHazards.Kind.CASTLE && map.castleSeed == 0 ? MapHazards.Kind.NONE : MapHazards.kindOf(map.name), c.hazardsEnabled.get(),
@@ -57,7 +57,7 @@ public final class MapFeatures {
             c.balloonStations.get(), c.balloonRiseSeconds.get(), c.balloonRange.get(), c.balloonExposeSeconds.get(), c.balloonHealth.get(), c.balloonCooldownSeconds.get(),
             c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(),
             c.lootWeightLow.get(), c.lootWeightMid.get(), c.lootWeightHigh.get(),
-            hot.size(), hot.isEmpty() ? 0 : hot.get(0).r(), map.hotSpawnMultiplier(), c.hotHighWeightMultiplier.get(), map.hotPointRatio()));
+            map.hotPlannedCount(), cands.isEmpty() ? 0 : cands.get(0).r(), map.hotSpawnMultiplier(), c.hotHighWeightMultiplier.get(), map.hotPointRatio()));
         // 地圖限定的建築與移動機制（霓虹滑索等）：放在環境機制之後、出箱率之前
         items.addAll(2, landmarks(map.name, c.elevatorSpeed.get(), c.elevatorStopSeconds.get()));
         return items;
@@ -190,7 +190,7 @@ public final class MapFeatures {
         }
         String same = Math.abs(hotChance(f) - coldChance(f)) < 0.001 ? "（與其他區域相同）" : "";
         String dense = f.hotPointRatio() > 1.05 ? "圈內物資點加密到約 " + num(Math.round(f.hotPointRatio() * 10) / 10.0) + " 倍，每個點約 " : "圈內每個物資點約 ";
-        return new Item("物資熱點", "共 " + f.hotCount() + " 處，大地圖上以橘色圈標示（半徑約 " + num(f.hotRadius()) + " 格）。" + dense
+        return new Item("物資熱點", "每場開局從地圖的大區域（大城區）中隨機抽出，共 " + f.hotCount() + " 處，每場位置不同；開局後大地圖上以橘色圈標示（半徑約 " + num(f.hotRadius()) + " 格）。" + dense
             + pct(hotChance(f)) + " 會出箱" + same + "，高階箱占比由 " + pct(highShare(f, false)) + " 提高到約 " + pct(highShare(f, true))
             + "（不是必出）。想搶好東西就去熱點，但也會有更多人。");
     }

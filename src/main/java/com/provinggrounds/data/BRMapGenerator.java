@@ -1036,7 +1036,12 @@ public final class BRMapGenerator {
             int n = st.base.size();
             double[] xs = new double[n], zs = new double[n];
             for (int i = 0; i < n; i++) { xs[i] = st.base.get(i).getX() + 0.5; zs[i] = st.base.get(i).getZ() + 0.5; }
-            st.zones = HotZones.find(xs, zs, map.centerX, map.centerZ, map.radius);
+            // 第 43 批：加密的對象是「每個大城區」（候選熱點）；每場開局再從中抽幾處當這場的熱點
+            List<double[]> centers = new ArrayList<>();
+            for (BRMapLayout.DistrictBox d : job.plan.districts) {
+                if (d.name() != null && !d.name().isBlank()) centers.add(new double[] { d.centerX() + 0.5, d.centerZ() + 0.5 });
+            }
+            st.zones = HotZones.candidates(centers, xs, zs, map.centerX, map.centerZ, map.radius);
             for (HotLoot.Spare s : map.hotSpares()) for (HotZones.Zone z : st.zones) if (HotLoot.inside(z, s.pos())) { st.todo.add(s); break; }
             if (job.preset.theme() == BRMapPresets.Theme.NEON) st.keepClear = neonOpenings(job);
             return false;
@@ -1053,8 +1058,8 @@ public final class BRMapGenerator {
         for (int i = 0; i < st.zones.size(); i++) {
             HotZones.Zone z = st.zones.get(i);
             long before = st.base.stream().filter(p -> HotLoot.inside(z, p)).count(), add = extra.stream().filter(p -> HotLoot.inside(z, p)).count();
-            ProvingGroundsMod.LOGGER.info("Hot zone {} on map {}: center ({}, {}) r={} points {} + {}", i + 1, job.mapId, (int) z.x(), (int) z.z(), (int) z.r(), before, add);
-            say(job.src, String.format("[#%d %s] 熱點 %d：物資點 %d → %d 個", job.mapId, job.preset.displayName(), i + 1, before, before + add), ChatFormatting.GRAY);
+            ProvingGroundsMod.LOGGER.info("Hot candidate {} on map {}: center ({}, {}) r={} points {} + {}", i + 1, job.mapId, (int) z.x(), (int) z.z(), (int) z.r(), before, add);
+            say(job.src, String.format("[#%d %s] 候選熱點 %d：物資點 %d → %d 個", job.mapId, job.preset.displayName(), i + 1, before, before + add), ChatFormatting.GRAY);
         }
         job.lootAdded += extra.size();
         return true;

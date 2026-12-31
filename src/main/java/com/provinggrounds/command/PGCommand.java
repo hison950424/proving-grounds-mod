@@ -787,18 +787,23 @@ public class PGCommand {
         ok(src, String.format("地圖 #%d %s：點位 %d 個，本局預期 %.0f 箱（生成機率 %.0f%%，木/鐵/金 權重 %d/%d/%d）",
             m.id, m.name, m.lootPoints.size(), LootSpawner.expectedCrates(m), c.lootSpawnChance.get() * 100,
             c.lootWeightLow.get(), c.lootWeightMid.get(), c.lootWeightHigh.get()), false);
+        java.util.List<com.provinggrounds.data.HotZones.Zone> cands = m.hotCandidates();
         java.util.List<com.provinggrounds.data.HotZones.Zone> hot = m.hotZones();
-        if (hot.isEmpty()) ok(src, "沒有物資熱點（點位太少、或是手工匯入的地圖／設定關閉）", false);
-        else for (int i = 0; i < hot.size(); i++) {
-            com.provinggrounds.data.HotZones.Zone z = hot.get(i);
+        if (cands.isEmpty()) ok(src, "沒有物資熱點（點位太少、或是手工匯入的地圖／設定關閉）", false);
+        else ok(src, String.format("熱點每場開局從 %d 個大區域候選中隨機抽 %d 處（隨地圖大小，最少 1 處，盡量避開上一場抽過的）。%s",
+            cands.size(), m.hotPlannedCount(), hot.isEmpty() ? "目前沒有對局，沒有抽出的熱點；下面列出候選。" : "下面是這一場抽到的。"), false);
+        java.util.List<com.provinggrounds.data.HotZones.Zone> shown = hot.isEmpty() ? cands : hot;
+        for (int i = 0; i < shown.size(); i++) {
+            com.provinggrounds.data.HotZones.Zone z = shown.get(i);
             int inside = 0;
             for (BlockPos p : m.lootPoints) if (z.contains(p.getX() + 0.5, p.getZ() + 0.5)) inside++;
             int extra = 0;
             for (BlockPos p : m.hotExtra) if (com.provinggrounds.data.HotLoot.inside(z, p)) extra++;
-            ok(src, String.format("熱點 %d：中心 (%.0f, %.0f) 半徑 %.0f 格，內有 %d 個點位（其中加密 %d 個；高階權重 ×%.1f、生成機率 ×%.2f）",
+            ok(src, String.format((hot.isEmpty() ? "候選 %d：中心" : "熱點 %d：中心") + " (%.0f, %.0f) 半徑 %.0f 格，內有 %d 個點位（其中加密 %d 個；高階權重 ×%.1f、生成機率 ×%.2f）",
                 i + 1, z.x(), z.z(), z.r(), inside, extra, c.hotHighWeightMultiplier.get(), m.hotSpawnMultiplier()), false);
         }
-        if (!hot.isEmpty() && !m.hotDoubled) ok(src, "這張圖還沒用新版重製，熱點沿用舊規則（出箱率較高、物資點沒有加密）；完整重製後才會加密。", false);
+        if (!cands.isEmpty() && !m.hotDoubled) ok(src, "這張圖還沒用新版重製，熱點沿用舊規則（出箱率較高、物資點沒有加密）；完整重製後才會加密。", false);
+        else if (!cands.isEmpty()) ok(src, "候選區域的加密點只有「這場抽到的熱點」會啟用；舊版重製的地圖候選只有當時的 2～3 處，完整重製後才會變成每個大城區一個。", false);
         return m.lootPoints.size();
     }
 

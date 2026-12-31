@@ -44,24 +44,47 @@ public class MapRegistry extends SavedData {
 
         private int hotKey = Integer.MIN_VALUE;
         private List<HotZones.Zone> hotCache = List.of();
+        /** 這一場抽出來的熱點（不存檔，開局抽、結束清掉）與上一場抽過的（讓下一場盡量換位置）。 */
+        private List<HotZones.Zone> hotActiveZones = List.of();
+        private List<HotZones.Zone> hotLast = List.of();
 
         /**
-         * 熱點大區域（第 21 批）：由點位決定性算出，不存檔，點位變了自動重算。
-         * 總開關關閉、或手工匯入的地圖（名稱不是生成主題且設定沒開）回傳空清單。
+         * 候選大區域（第 43 批）：熱點只會出現在這些地方。加密過的地圖用生成時存下的（每個大城區一個）；
+         * 其餘由區域標籤（大城區中心）與點位即時算出，沒有標籤才退回點位密度。總開關關閉、或手工匯入的地圖
+         * （名稱不是生成主題且設定沒開）回傳空清單。
          */
-        public List<HotZones.Zone> hotZones() {
+        public List<HotZones.Zone> hotCandidates() {
             if (!hotActive()) return List.of();
             if (hotDoubled) return hotSaved;
-            int key = lootPoints.hashCode() * 31 + (int) Math.round(radius);
+            int key = (lootPoints.hashCode() * 31 + labels.hashCode()) * 31 + (int) Math.round(radius);
             if (key != hotKey) {
                 int n = lootPoints.size(), i = 0;
                 double[] xs = new double[n], zs = new double[n];
                 for (BlockPos p : lootPoints) { xs[i] = p.getX() + 0.5; zs[i] = p.getZ() + 0.5; i++; }
-                hotCache = List.copyOf(HotZones.find(xs, zs, centerX, centerZ, radius));
+                List<double[]> centers = new ArrayList<>();
+                for (RegionLabel lb : labels) centers.add(new double[] { lb.x(), lb.z() });
+                hotCache = List.copyOf(HotZones.candidates(centers, xs, zs, centerX, centerZ, radius));
                 hotKey = key;
             }
             return hotCache;
         }
+
+        /** 每場要抽幾處熱點：隨地圖大小變動，最少 1 處（沒有候選＝0）。 */
+        public int hotPlannedCount() { return HotZones.zoneCount(radius, hotCandidates().size()); }
+
+        /** 開局抽這一場的熱點（盡量避開上一場抽過的），回傳抽到的清單。 */
+        public List<HotZones.Zone> rollHotZones(java.util.Random rnd) {
+            List<HotZones.Zone> cands = hotCandidates();
+            hotActiveZones = List.copyOf(HotZones.pick(cands, HotZones.zoneCount(radius, cands.size()), radius, hotLast, rnd));
+            if (!hotActiveZones.isEmpty()) hotLast = hotActiveZones;
+            return hotActiveZones;
+        }
+
+        /** 對局結束或強制停止：這場的熱點作廢（大地圖預覽不再顯示上一場的）。 */
+        public void clearHotZones() { hotActiveZones = List.of(); }
+
+        /** 這一場的熱點（開局時抽）；沒在對局中、或總開關關閉回傳空清單。 */
+        public List<HotZones.Zone> hotZones() { return hotActive() ? hotActiveZones : List.of(); }
 
         /** 這張圖現在有沒有套用熱點（總開關、手工地圖設定）。 */
         private boolean hotActive() {
@@ -69,8 +92,16 @@ public class MapRegistry extends SavedData {
             return c.hotZonesEnabled.get() && (themed() || c.hotZonesHandmade.get());
         }
 
-        /** 這個物資點這局要不要用：關掉熱點時，為了加密多放的點也跟著停用。 */
-        public boolean pointActive(BlockPos p) { return !hotExtra.contains(p) || hotActive(); }
+        /**
+         * 這個物資點這局要不要用：為了加密多放的點，只有落在「這一場抽到的熱點」內才用
+         * （關掉熱點、或還沒抽＝全部停用）；原有的點一律用。
+         */
+        public boolean pointActive(BlockPos p) {
+            if (!hotExtra.contains(p)) return true;
+            if (!hotActive()) return false;
+            for (HotZones.Zone z : hotActiveZones) if (HotLoot.inside(z, p)) return true;
+            return false;
+        }
 
         /** 熱點內的出箱機率倍率：加密過的地圖靠點位變多，機率與一般區域相同；舊地圖沿用原本的倍率。 */
         public double hotSpawnMultiplier() {
@@ -78,11 +109,11 @@ public class MapRegistry extends SavedData {
             return hotDoubled ? c.hotSpawnMultiplierDense.get() : c.hotSpawnMultiplier.get();
         }
 
-        /** 熱點內現在的物資點數是加密前的幾倍（沒加密過＝1）。 */
+        /** 熱點內現在的物資點數是加密前的幾倍（沒加密過＝1；各候選大區域合計，與這場抽到哪裡無關）。 */
         public double hotPointRatio() {
             if (!hotDoubled) return 1.0;
             int all = 0, extra = 0;
-            for (HotZones.Zone z : hotZones()) for (BlockPos p : lootPoints) if (HotLoot.inside(z, p)) {
+            for (HotZones.Zone z : hotCandidates()) for (BlockPos p : lootPoints) if (HotLoot.inside(z, p)) {
                 all++;
                 if (hotExtra.contains(p)) extra++;
             }

@@ -55,8 +55,12 @@ class HotLootPlanTest {
         List<BlockPos> points = new ArrayList<>();
         for (Built b : built) points.addAll(b.points());
         double[] xs = points.stream().mapToDouble(p -> p.getX() + 0.5).toArray(), zs = points.stream().mapToDouble(p -> p.getZ() + 0.5).toArray();
-        List<HotZones.Zone> zones = HotZones.find(xs, zs, plan.centerX, plan.centerZ, base.radius());
-        if (zones.size() < 2) bad.add(base.key() + " 熱點只有 " + zones.size());
+        // 第 43 批：加密對象是每個大城區（候選熱點），與生成器一致
+        List<double[]> centers = new ArrayList<>();
+        for (var d : plan.districts) centers.add(new double[] { d.centerX() + 0.5, d.centerZ() + 0.5 });
+        List<HotZones.Zone> zones = HotZones.candidates(centers, xs, zs, plan.centerX, plan.centerZ, base.radius());
+        if (zones.size() < 2) bad.add(base.key() + " 候選熱點只有 " + zones.size());
+        if (HotZones.zoneCount(base.radius(), zones.size()) < 1) bad.add(base.key() + " 每場熱點數不到 1");
         List<HotLoot.Spare> spares = new ArrayList<>();
         for (Built b : built) { // 生成器每棟都算備用點；這裡只算碰得到熱點的，省時間
             if (b.points().stream().anyMatch(p -> zones.stream().anyMatch(z -> Math.hypot(p.getX() - z.x(), p.getZ() - z.z()) <= z.r() + 45)))
@@ -64,11 +68,16 @@ class HotLootPlanTest {
         }
         List<BlockPos> extra = HotLoot.pick(points, spares, zones, 2.0, p -> true);
         StringBuilder sb = new StringBuilder(base.key() + " 全圖 " + points.size() + " 點，熱點");
+        long sumBefore = 0, sumAdd = 0;
         for (HotZones.Zone z : zones) {
             long before = count(z, points), add = count(z, extra);
             sb.append(' ').append(before).append('+').append(add);
-            if (add < before * 0.9) bad.add(base.key() + " 熱點加密不足 " + before + "+" + add);
+            sumBefore += before;
+            sumAdd += add;
+            // 每個大城區都要有加密，但個別城區（例如山吹城空位少的）允許少一些；整體仍要接近 2 倍
+            if (add < before * 0.6) bad.add(base.key() + " 熱點加密不足 " + before + "+" + add);
         }
+        if (sumAdd < sumBefore * 0.9) bad.add(base.key() + " 候選熱點整體加密不足 " + sumBefore + "+" + sumAdd);
         System.out.println(sb);
         if (new HashSet<>(extra).size() != extra.size() || extra.stream().anyMatch(points::contains)) bad.add(base.key() + " 點重複");
         if (extra.stream().anyMatch(p -> zones.stream().noneMatch(z -> HotLoot.inside(z, p)))) bad.add(base.key() + " 加到熱點外");

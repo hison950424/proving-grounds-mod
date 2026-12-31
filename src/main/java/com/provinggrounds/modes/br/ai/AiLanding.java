@@ -44,7 +44,7 @@ final class AiLanding {
         if (group > 0) center = groupCenter(map, squad.landing, group);
         Map<Vec3, Double> scored = new HashMap<>();
         for (BlockPos p : map.lootPoints) {
-            if (Math.abs(p.getX() - center.x) > 30 || Math.abs(p.getZ() - center.z) > 30) continue;
+            if (Math.abs(p.getX() - center.x) > 30 || Math.abs(p.getZ() - center.z) > 30 || !map.pointActive(p)) continue;
             for (int dx = -3; dx <= 3; dx += 3) {
                 for (int dz = -3; dz <= 3; dz += 3) {
                     int x = p.getX() + dx, z = p.getZ() + dz;
@@ -84,7 +84,7 @@ final class AiLanding {
         List<Vec3> picked = new ArrayList<>();
         for (BlockPos p : map.lootPoints) {
             double d = Math.hypot(p.getX() - main.x, p.getZ() - main.z);
-            if (d < 24 || d > 48) continue;
+            if (d < 24 || d > 48 || !map.pointActive(p)) continue;
             Vec3 at = Vec3.atBottomCenterOf(p);
             if (picked.stream().noneMatch(v -> v.distanceToSqr(at) < 16 * 16)) picked.add(at);
             if (picked.size() >= group) return picked.get(group - 1);
@@ -105,6 +105,7 @@ final class AiLanding {
     private static List<Area> areas(AiPlayer self, MapRegistry.BRMap map) {
         Map<Long, List<BlockPos>> grid = new HashMap<>();
         for (BlockPos p : map.lootPoints) {
+            if (!map.pointActive(p)) continue; // 這場沒被抽到的熱點裡，為了加密多放的點不算
             long key = ((long) Math.floorDiv(p.getX(), 48) << 32) ^ (Math.floorDiv(p.getZ(), 48) & 0xFFFFFFFFL);
             grid.computeIfAbsent(key, k -> new ArrayList<>()).add(p);
         }
