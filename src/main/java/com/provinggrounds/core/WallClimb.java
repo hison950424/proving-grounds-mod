@@ -1327,7 +1327,10 @@ public final class WallClimb {
             }
         } else {
             // [AY-03] / v0.52.14：2+ 格高牆或斜角可攀牆進入貼牆滑行
-            if (sampleY > wallBounds[1] + 0.25 || sampleY < wallBounds[0] + 0.05 || groundClearance < 0.30) {
+            // 0.89.7：懸空的一小段牆（牆底離地比腳高，例如下面兩格空氣、上面一格方塊加半磚）：玩家身體（頭）已經碰到牆面 0.5 格以上就算貼著牆，
+            // 否則腳在牆底以下永遠滑不起來；只放寬「腳要在牆底以上」這一條，牆高、離地淨空、面向角度的限制不變，AI 不套用
+            boolean overhang = !isAi(p) && sampleY + p.getBbHeight() >= wallBounds[0] + 0.5;
+            if (sampleY > wallBounds[1] + 0.25 || (sampleY < wallBounds[0] + 0.05 && !overhang) || groundClearance < 0.30) {
                 return null;
             }
         }
