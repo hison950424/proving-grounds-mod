@@ -41,7 +41,8 @@ public final class ScoreboardPanel {
     public static void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         while (KEY.consumeClick()) if (PGClientConfig.CLIENT.scoreboardToggle.get()) toggled = !toggled;
-        if (!ClientArenaState.active() && !com.provinggrounds.client.ClientBRState.active()) toggled = false;
+        if (!ClientArenaState.active() && !com.provinggrounds.client.ClientBRState.active()
+            && com.provinggrounds.network.VenueBoardPacket.latest().isEmpty()) toggled = false;
     }
 
     private static boolean showing() {
@@ -53,6 +54,7 @@ public final class ScoreboardPanel {
         if (mc.player == null || mc.screen != null || !showing()) return;
         if (!ClientArenaState.active()) {
             if (com.provinggrounds.client.ClientBRState.active()) renderBr(g, w, h); // 大逃殺也可以開（計畫書 6 B1）
+            else renderVenue(g, w, h); // 大廳的迷你死鬥戰績
             return;
         }
         ArenaStatePacket s = ClientArenaState.get();
@@ -94,6 +96,41 @@ public final class ScoreboardPanel {
                 String m = "$" + r.money();
                 g.drawString(font, m, cM - font.width(m), y, 0xFF4CC864, false);
             }
+            y += rowH;
+        }
+        g.pose().popPose();
+        g.flush();
+        HudLayout.endAlpha(g);
+    }
+
+    /** 迷你死鬥戰績（大廳）：名字、殺、死、助。沒資料（還沒有人打過）就不畫。 */
+    private static void renderVenue(GuiGraphics g, int w, int h) {
+        Minecraft mc = Minecraft.getInstance();
+        var rows = com.provinggrounds.network.VenueBoardPacket.latest();
+        if (rows.isEmpty() || !HudLayout.enabled(HudLayout.El.SCOREBOARD)) return;
+        Font font = mc.font;
+        int rowH = 10, pw = 176, ph = 16 + rows.size() * rowH;
+        float scale = PGClientConfig.CLIENT.hudScale.get().floatValue() * HudLayout.scale(HudLayout.El.SCOREBOARD);
+        HudLayout.Box box = HudLayout.box(HudLayout.El.SCOREBOARD, w, h);
+        float right = box.x() + box.w(), midY = box.y() + box.h() / 2f;
+        HudLayout.beginAlpha(g, HudLayout.El.SCOREBOARD);
+        g.pose().pushPose();
+        g.pose().translate(right - pw * scale, Math.max(4, Math.min(h - ph * scale - 4, midY - ph * scale / 2)), 0);
+        g.pose().scale(scale, scale, 1);
+        g.fill(0, 0, pw, ph, 0xA00F141E);
+        int cA = pw - 12, cD = cA - 22, cK = cD - 22;
+        g.drawString(font, "迷你死鬥戰績", 6, 4, 0xFFE8D060, false);
+        g.drawString(font, "殺", cK, 4, 0xFFA0A8B8, false);
+        g.drawString(font, "死", cD, 4, 0xFFA0A8B8, false);
+        g.drawString(font, "助", cA, 4, 0xFFA0A8B8, false);
+        int y = 15;
+        String me = mc.player.getGameProfile().getName();
+        for (var r : rows) {
+            if (r.name().equals(me)) g.fill(2, y - 1, pw - 2, y + rowH - 1, 0x30FFFFFF);
+            g.drawString(font, AiTierLabel.fit(font, r.name(), cK - 10), 6, y, 0xFFFFFFFF, false);
+            g.drawString(font, String.valueOf(r.kills()), cK, y, 0xFFFFFFFF, false);
+            g.drawString(font, String.valueOf(r.deaths()), cD, y, 0xFFFFFFFF, false);
+            g.drawString(font, String.valueOf(r.assists()), cA, y, 0xFFFFFFFF, false);
             y += rowH;
         }
         g.pose().popPose();

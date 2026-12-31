@@ -29,7 +29,6 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
-import net.minecraft.world.scores.Scoreboard;
 import com.provinggrounds.special.SpecialType;
 import java.util.*;
 
@@ -157,12 +156,11 @@ public final class VenueCombat {
         if (event.getEntity() instanceof ServerPlayer p && inDeathmatch(p)) event.setCanceled(true);
     }
 
-    // ── 迷你死鬥積分板（畫面右側清單，用原版計分板側邊欄；全大廳都看得到）──
-    private static final String BOARD = "pgmdm_board";
+    // ── 迷你死鬥戰績（按住「戰績」鍵顯示，與大逃殺、團隊模式同一個面板 ui/ScoreboardPanel；全大廳都看得到）──
+    private static final String BOARD = "pgmdm_board"; // 舊版原版計分板側邊欄的物件名，只用來清掉殘留
     private static final Map<UUID, int[]> STATS = new HashMap<>();   // [殺, 死, 助攻]
     private static final Map<UUID, String> NAMES = new HashMap<>();
-    private static boolean boardDirty;
-    private static boolean boardShown;
+    private static boolean boardSentEmpty = true; // 最後一次送出去的是不是空清單（空了只送一次）
 
     private static void recordKill(ServerPlayer victim, @Nullable ServerPlayer killer) {
         STATS.computeIfAbsent(victim.getUUID(), k -> new int[3])[1]++;
@@ -171,7 +169,6 @@ public final class VenueCombat {
             STATS.computeIfAbsent(killer.getUUID(), k -> new int[3])[0]++;
             NAMES.put(killer.getUUID(), killer.getGameProfile().getName());
         }
-        boardDirty = true;
     }
 
     /** 助攻（KillEvents 判定；只記戰績，沒有獎勵）。 */
@@ -179,37 +176,38 @@ public final class VenueCombat {
         if (inDeathmatch(p)) com.provinggrounds.modes.arena.AmmoReserve.add(p); // 助攻補一份備彈
         STATS.computeIfAbsent(p.getUUID(), k -> new int[3])[2]++;
         NAMES.put(p.getUUID(), p.getGameProfile().getName());
-        boardDirty = true;
     }
 
-    /** 正式遊戲開始：隱藏並清零；回大廳後從零累計。 */
+    /** 正式遊戲開始：清零；回大廳後從零累計。 */
     private static boolean matchRunning() {
         return BattleRoyaleMode.get().isRunning() || ArenaManager.isRunning();
     }
 
+    /** 每秒把戰績送給所有人（依擊殺多到少、死亡少到多、名字排序）；沒資料時只在剛清空那次送空清單。 */
     private static void refreshBoard(net.minecraft.server.MinecraftServer server) {
         var sb = server.getScoreboard();
-        var obj = sb.getObjective(BOARD);
-        if (matchRunning()) {
-            if (!STATS.isEmpty()) { STATS.clear(); NAMES.clear(); }
-            if (obj != null) sb.removeObjective(obj);
-            boardShown = false;
-            boardDirty = false;
+        var old = sb.getObjective(BOARD);
+        if (old != null) sb.removeObjective(old); // 清掉舊版側邊欄（含升級前殘留在存檔裡的）
+        if (matchRunning() && !STATS.isEmpty()) { STATS.clear(); NAMES.clear(); }
+        if (STATS.isEmpty()) {
+            if (!boardSentEmpty) {
+                var empty = new com.provinggrounds.network.VenueBoardPacket(java.util.List.of());
+                for (ServerPlayer p : server.getPlayerList().getPlayers()) com.provinggrounds.network.PGNetwork.sendTo(p, empty);
+                boardSentEmpty = true;
+            }
             return;
         }
-        if (STATS.isEmpty()) return;
-        if (!boardDirty && boardShown && obj != null) return;
-        if (obj != null) sb.removeObjective(obj);
-        obj = sb.addObjective(BOARD, net.minecraft.world.scores.criteria.ObjectiveCriteria.DUMMY,
-            net.minecraft.network.chat.Component.literal("迷你死鬥（殺／死／助）"), net.minecraft.world.scores.criteria.ObjectiveCriteria.RenderType.INTEGER);
-        sb.setDisplayObjective(Scoreboard.DISPLAY_SLOT_SIDEBAR, obj);
+        var rows = new java.util.ArrayList<com.provinggrounds.network.VenueBoardPacket.Row>();
         for (var en : STATS.entrySet()) {
-            String name = NAMES.getOrDefault(en.getKey(), "?");
-            // 分數＝擊殺數（側邊欄依分數由高到低排）；死亡、助攻寫在名字後面
-            sb.getOrCreatePlayerScore(name + "  死" + en.getValue()[1] + " 助" + en.getValue()[2], obj).setScore(en.getValue()[0]);
+            int[] v = en.getValue();
+            rows.add(new com.provinggrounds.network.VenueBoardPacket.Row(NAMES.getOrDefault(en.getKey(), "?"), v[0], v[1], v[2]));
         }
-        boardShown = true;
-        boardDirty = false;
+        rows.sort(java.util.Comparator.comparingInt((com.provinggrounds.network.VenueBoardPacket.Row r) -> -r.kills())
+            .thenComparingInt(com.provinggrounds.network.VenueBoardPacket.Row::deaths)
+            .thenComparing(com.provinggrounds.network.VenueBoardPacket.Row::name));
+        var pkt = new com.provinggrounds.network.VenueBoardPacket(rows);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) com.provinggrounds.network.PGNetwork.sendTo(p, pkt);
+        boardSentEmpty = false;
     }
 
     @SubscribeEvent
