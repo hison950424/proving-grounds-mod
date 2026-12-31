@@ -71,6 +71,8 @@ public class MainMenuScreen extends Screen {
     private static int selectedAiTeam;
     /** AI 欄的特殊列：AI 孤狼、建立新 AI 隊；玩家欄的建立新隊伍。 */
     private static final int AI_SOLO_ROW = -4, AI_NEW_ROW = -5, NEW_TEAM_ROW = -6;
+    /** 團隊死鬥／佔點的 AI 欄：自動平均分配、指定紅隊、指定藍隊。 */
+    private static final int AI_AUTO_ROW = -7, AI_RED_ROW = -8, AI_BLUE_ROW = -9;
     private int seenMenu = -1, seenLobby = -1, seenGear = -1;
 
     /** 名單的一列：隊伍標題（entry 為 null）或玩家。team：1.. 隊伍、0 孤狼、-1 未分隊、-2 觀戰。 */
@@ -764,6 +766,7 @@ public class MainMenuScreen extends Screen {
             for (LobbyStatePacket.Entry e : unassigned) rows.add(new Row(-1, e.name(), TEXT, e));
         }
         if (gmo == GameManager.GameMode.BATTLE_ROYALE.ordinal() && lobby.aiEnabled()) addAiRows(lobby);
+        else if (twoTeams && lobby.aiEnabled()) addArenaAiRows(lobby);
         aiScroll = Math.max(0, Math.min(aiScroll, aiList.size() - listH / ROW_H));
         List<LobbyStatePacket.Entry> specs = lobby.players().stream().filter(LobbyStatePacket.Entry::spectator).toList();
         rows.add(new Row(-2, Tr.t("lobby.spectators", specs.size()), TEXT_DIM, null));
@@ -791,8 +794,34 @@ public class MainMenuScreen extends Screen {
         }
     }
 
+    /** 團隊死鬥／佔點的 AI 欄：「自動分配」「紅隊」「藍隊」三組，AI 可以拖移或選取後點組別標題換陣營。 */
+    private void addArenaAiRows(LobbyStatePacket lobby) {
+        int[][] groups = { { AI_AUTO_ROW, 0 }, { AI_RED_ROW, 1 }, { AI_BLUE_ROW, 2 } };
+        for (int[] g : groups) {
+            int code = g[0], team = g[1];
+            List<LobbyStatePacket.AiEntry> members = lobby.ais().stream().filter(a -> a.team() == team).toList();
+            int color = TEXT_DIM;
+            String title = "AI 自動分配";
+            if (team != 0) {
+                TeamManager.Team t = TeamManager.Team.of(team);
+                Integer c = t.color.getColor();
+                color = 0xFF000000 | (c != null ? c : 0xFFFFFF);
+                title = "AI " + t.displayName;
+            }
+            aiList.add(new Row(code, Tr.t("lobby.team_header", title, members.size()), color, null));
+            for (LobbyStatePacket.AiEntry a : members) {
+                aiList.add(new Row(code, a.name(), 0xFFFF5555,
+                    new LobbyStatePacket.Entry(a.id(), a.name(), -3, true, false, false, false, 0, false)));
+            }
+        }
+    }
+
+    private static boolean isArenaAiRow(int team) {
+        return team == AI_AUTO_ROW || team == AI_RED_ROW || team == AI_BLUE_ROW;
+    }
+
     private static boolean isAiRow(int team) {
-        return team == AI_SOLO_ROW || team == AI_NEW_ROW || SquadValidator.isAiSquad(team);
+        return team == AI_SOLO_ROW || team == AI_NEW_ROW || isArenaAiRow(team) || SquadValidator.isAiSquad(team);
     }
 
     /** 名單是否分成兩欄。 */
@@ -849,6 +878,8 @@ public class MainMenuScreen extends Screen {
                         dragging = false;
                     } else if (isAi(selected)) {
                         moveSelected(selected, row.team());
+                    } else if (isArenaAiRow(row.team())) {
+                        PGButton.playDeny(); // 團隊模式的 AI 欄：沒有選取 AI 時點組別標題沒有作用
                     } else {
                         PGButton.playClick(1.0f);
                         if (row.team() == AI_NEW_ROW) send(LobbyManager.Action.AI_NEW_TEAM, 1);
@@ -910,7 +941,8 @@ public class MainMenuScreen extends Screen {
         // 人機隔離：AI 只能放 AI 欄，真人只能放玩家欄
         if (ai != isAiRow(team)) { PGButton.playDeny(); return; }
         if (ai) {
-            send(LobbyManager.Action.SET_AI_TEAM, team == AI_SOLO_ROW ? 0 : team == AI_NEW_ROW ? -1 : team, id);
+            int arg = team == AI_SOLO_ROW || team == AI_AUTO_ROW ? 0 : team == AI_RED_ROW ? 1 : team == AI_BLUE_ROW ? 2 : team == AI_NEW_ROW ? -1 : team;
+            send(LobbyManager.Action.SET_AI_TEAM, arg, id);
             PGButton.playClick(1.0f);
             selected = null;
             rebuildWidgets();

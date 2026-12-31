@@ -74,6 +74,32 @@ public final class AiRoster {
         return false;
     }
 
+    /**
+     * 團隊死鬥／佔點：指定一位 AI 的陣營。team＝0 開局與真人一起自動平均分、1 紅隊、2 藍隊
+     * （這兩種模式沒有 AI 小隊，Entry.team 改當陣營用；離開團隊模式時由 {@link #clearTeams} 還原）。
+     */
+    public static boolean setArenaTeam(UUID id, int team) {
+        if (team < 0 || team > 2) return false;
+        for (int i = 0; i < ENTRIES.size(); i++) {
+            Entry e = ENTRIES.get(i);
+            if (!e.id().equals(id)) continue;
+            if (e.team() == team) return false;
+            ENTRIES.set(i, new Entry(e.id(), e.name(), team));
+            return true;
+        }
+        return false;
+    }
+
+    /** 全部 AI 改回孤狼／自動分配（從大逃殺切到團隊模式時，原本的 AI 小隊編號在團隊模式沒有意義）。 */
+    public static void clearTeams() {
+        ENTRIES.replaceAll(e -> e.team() == 0 ? e : new Entry(e.id(), e.name(), 0));
+    }
+
+    /** 團隊模式裡指定到紅隊（1）或藍隊（2）的 AI 人數。 */
+    public static int countArenaTeam(int team) {
+        return (int) ENTRIES.stream().filter(e -> e.team() == team).count();
+    }
+
     private static final List<Entry> ENTRIES = new ArrayList<>();
 
     private AiRoster() {}

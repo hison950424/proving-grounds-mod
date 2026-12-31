@@ -579,6 +579,13 @@ public final class LobbyManager {
             case AI_NEW_TEAM, AI_TEAM_ADD, AI_TEAM_REMOVE, SET_AI_TEAM -> {
                 if (!aiEnabled) { deny(sender, "請先開啟「AI 敵人」。"); return false; }
                 if (isCompetitiveBrLobby()) { deny(sender, "競技模式的 AI 隊伍固定滿編，請用「確認加入 AI 隊伍」。"); return false; }
+                if (twoTeams()) { // 團隊死鬥、佔點：AI 沒有小隊，只能指定陣營（0 自動平均、1 紅、2 藍）
+                    if (action != Action.SET_AI_TEAM || targetId == null || !AiRoster.setArenaTeam(targetId, arg)) {
+                        deny(sender, "團隊模式的 AI 只能指定紅隊、藍隊或自動分配。");
+                        return false;
+                    }
+                    return true;
+                }
                 if (action == Action.SET_AI_TEAM && arg > 0 && !SquadValidator.allowed(arg, true)) {
                     deny(sender, "AI 不能放進玩家隊伍。");
                     return false;
@@ -635,8 +642,15 @@ public final class LobbyManager {
             case SET_GAME_MODE -> {
                 GameManager.GameMode[] modes = GameManager.GameMode.values();
                 if (arg <= 0 || arg >= modes.length) return false; // 0 = NONE
+                boolean wasBr = gameMode == GameManager.GameMode.BATTLE_ROYALE;
                 gameMode = modes[arg];
-                if (isCompetitiveBrLobby()) applyBrCompetitiveDefaults(server);
+                // AI 的 team 欄位在大逃殺是小隊編號、在團隊模式是陣營（0 自動、1 紅、2 藍），跨過這條界線要還原
+                if (wasBr && gameMode != GameManager.GameMode.BATTLE_ROYALE) AiRoster.clearTeams();
+                else if (!wasBr && gameMode == GameManager.GameMode.BATTLE_ROYALE) AiRoster.regroup(aiSquadSize);
+                if (isCompetitiveBrLobby()) {
+                    if (!wasBr) clearAiForRuleChange(server); // 競技大逃殺的 AI 必須整隊滿編，從團隊模式帶過來的名單不合規則
+                    applyBrCompetitiveDefaults(server);
+                }
                 if (twoTeams()) {
                     teamCount = 2; // 紅藍兩隊；孤狼、第 3 隊以後的人改回未分隊
                     for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -779,7 +793,11 @@ public final class LobbyManager {
             int t = TeamManager.get().getTeam(p).map(x -> x.id).orElse(-1);
             if (t == 1) red++; else if (t == 2) blue++; else free++;
         }
-        if (aiEnabled) free += AiRoster.size();
+        if (aiEnabled) { // AI：管理員指定了紅隊（1）、藍隊（2）的算進去，其餘（0）與真人未分隊者一起由開局平均分配
+            red += AiRoster.countArenaTeam(1);
+            blue += AiRoster.countArenaTeam(2);
+            free += AiRoster.countArenaTeam(0);
+        }
         return com.provinggrounds.core.CompetitiveRules.teamBalanceError(red, blue, free);
     }
 

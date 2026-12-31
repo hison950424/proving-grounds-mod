@@ -64,6 +64,8 @@ public final class AiManager {
         for (AiRoster.Entry e : roster) {
             try {
                 AiPlayer p = spawn(server, e, false);
+                // 管理員在大廳指定了紅隊（1）或藍隊（2）：先放進去，ArenaMode.assignTeams 只會替沒隊的人補位
+                if (e.team() == 1 || e.team() == 2) TeamManager.get().assignTeam(p, TeamManager.Team.of(e.team()));
                 rollLoadout(p);
                 resetDeathRoll(e.id());
                 out.add(p);
