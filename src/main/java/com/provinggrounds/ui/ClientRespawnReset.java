@@ -26,5 +26,6 @@ public final class ClientRespawnReset {
         ClientGrenadeHand.reset();
         ClientGrenadeRelease.reset();
         ClientZipline.reset();
+        DeltaBar.resetAll();
     }
 }

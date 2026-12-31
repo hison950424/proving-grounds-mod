@@ -64,10 +64,13 @@ public final class ArmorPaperDollHud {
         g.drawString(font, hpText, x + bw - font.width(hpText), y - 11, 0xFFFF6B6B, true);
         g.fill(x, y, x + bw, y + 6, 0xB01C222D);
         g.fill(x + 1, y + 1, x + 1 + Math.max(0, Math.round((bw - 2) * Math.min(1f, hp / hpMax))), y + 5, 0xFFE05252);
+        DeltaBar.SPEC_HP.update(hp, hpMax, t.getId());
+        drawDelta(g, DeltaBar.SPEC_HP, hp, hpMax, t.getId(), x + 1, y + 1, bw - 2, 4);
         outline(g, x, y, bw, 6, 0xB0FFFFFF);
 
         int sy = y + 10;
         if (tier <= 0 || shieldMax <= 0) {
+            DeltaBar.SPEC_SHIELD.reset();
             drawScaledString(g, font, "沒有護甲", x, sy, 0xFF9AA4B2, 0.8f);
             return;
         }
@@ -77,6 +80,8 @@ public final class ArmorPaperDollHud {
         drawScaledString(g, font, text, x, sy, broken ? 0xFFFF4D4D : color, 0.8f);
         g.fill(x, sy + 9, x + bw, sy + 13, 0xB01C222D);
         if (!broken) g.fill(x + 1, sy + 10, x + 1 + Math.max(1, Math.round((bw - 2) * Math.min(1f, shield / shieldMax))), sy + 12, (0xFF << 24) | (color & 0x00FFFFFF));
+        DeltaBar.SPEC_SHIELD.update(broken ? 0f : shield, shieldMax, t.getId() * 8 + tier);
+        drawDelta(g, DeltaBar.SPEC_SHIELD, broken ? 0f : shield, shieldMax, t.getId() * 8 + tier, x + 1, sy + 10, bw - 2, 2);
         outline(g, x, sy + 9, bw, 4, broken ? 0xFFE83A3A : (0xB0 << 24) | (color & 0x00FFFFFF));
     }
 
@@ -106,6 +111,8 @@ public final class ArmorPaperDollHud {
             int fillW = Math.max(1, Math.round((w - 2) * Math.min(1f, cur / max)));
             g.fill(x + 1, barY + 1, x + 1 + fillW, barY + barH - 1, (0xFF << 24) | (color & 0x00FFFFFF));
         }
+        DeltaBar.SHIELD.update(broken ? 0f : cur, max, tier);
+        drawDelta(g, DeltaBar.SHIELD, broken ? 0f : cur, max, tier, x + 1, barY + 1, w - 2, barH - 2);
         outline(g, x, barY, w, barH, broken ? 0xFFE83A3A : (0xB0 << 24) | (color & 0x00FFFFFF));
         if (ClientArmorState.isFlashing(1)) g.fill(x, barY, x + w, barY + barH, 0xC8FFFFFF);
         if (next > 0 || dmg > 0) { // 進化進度：護盾條下方一條細線
@@ -164,6 +171,18 @@ public final class ArmorPaperDollHud {
             case 4 -> EvoShieldSystem.Tier.T4.color;
             default -> EvoShieldSystem.Tier.NONE.color;
         };
+    }
+
+    /** 畫變化段：增加段淺藍、損失段白色；位置依 bx..bx+bw 內的比例換算（update 已在呼叫前執行）。 */
+    private static void drawDelta(GuiGraphics g, DeltaBar d, float cur, float max, int key, int bx, int by, int bw, int bh) {
+        if (max <= 0) return;
+        int curX = bx + Math.round(bw * Math.min(1f, cur / max));
+        if (!Float.isNaN(d.gainFrom())) {
+            g.fill(bx + Math.round(bw * Math.min(1f, d.gainFrom() / max)), by, curX, by + bh, 0xFFC8F4FF);
+        }
+        if (!Float.isNaN(d.lossTop())) {
+            g.fill(curX, by, bx + Math.round(bw * Math.min(1f, d.lossTop() / max)), by + bh, 0xFFFFFFFF);
+        }
     }
 
     private static void outline(GuiGraphics g, int x, int y, int w, int h, int color) {
