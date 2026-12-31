@@ -125,7 +125,7 @@ public final class BRMapGenerator {
         final long startMs = System.currentTimeMillis();
 
         Job(ServerLevel level, Preset preset, CommandSourceStack src, int mapId, Plan plan, boolean isRegen, int layerMask,
-            List<BRMapLayout.ClearArea> clearAreas, java.util.Set<CoverSpot> keptCovers) {
+            List<BRMapLayout.ClearArea> clearAreas, java.util.Set<CoverSpot> keptCovers, int clearRadius) {
             this.level = level;
             this.preset = preset;
             this.src = src;
@@ -146,7 +146,8 @@ public final class BRMapGenerator {
                 return;
             }
 
-            int reach = preset.radius() + 16;
+            // 原地重製：舊地圖比新的大（例如霓虹深城 300→200）時，外圈舊建築也要一併重鋪成地形
+            int reach = Math.max(preset.radius(), clearRadius) + 16;
             int minCX = (plan.centerX - reach) >> 4;
             int maxCX = (plan.centerX + reach) >> 4;
             int minCZ = (plan.centerZ - reach) >> 4;
@@ -398,6 +399,7 @@ public final class BRMapGenerator {
         boolean partial = isRegen && mask != LAYER_ALL;
         int id;
         int[] slot;
+        int clearRadius = 0;
         BRLayoutStore store = BRLayoutStore.get(server);
         long seed = java.util.concurrent.ThreadLocalRandom.current().nextLong();
         Plan oldPlan = null;
@@ -412,6 +414,10 @@ public final class BRMapGenerator {
             id = item.replaceMapId();
             slot = item.forcedCenter() != null ? item.forcedCenter() : freeSlot(reg, preset.radius());
             MapRegistry.BRMap oldMap = reg.getMap(id);
+            if (!partial) {
+                // 舊半徑取登錄值與該主題歷史最大半徑中較大者（登錄值可能已被上一次重製改小，外圈殘留仍在）
+                clearRadius = Math.max(oldMap != null ? (int) Math.ceil(oldMap.radius) : 0, legacyRadius(preset));
+            }
             if (oldMap != null && !partial) {
                 reg.setCastleSeed(oldMap, 0L); // 做完才寫回
                 reg.clearPoints(oldMap);
@@ -453,7 +459,7 @@ public final class BRMapGenerator {
         store.remove(id); // 做完才寫回；中途取消或當機就必須完整重製
         // 地形與地表都要用這次佈局的種子
         Job job = new Job(server.overworld(), plan.preset, src, id, plan, isRegen, mask, clearAreas,
-            oldPlan == null ? java.util.Set.of() : new java.util.HashSet<>(oldPlan.covers));
+            oldPlan == null ? java.util.Set.of() : new java.util.HashSet<>(oldPlan.covers), clearRadius);
         MapRegistry.BRMap target = reg.getMap(id);
         job.hotScheme = !partial || target != null && target.hotDoubled;
         if (partial) {
@@ -470,6 +476,11 @@ public final class BRMapGenerator {
                 plan.microPois.size(), plan.covers.size(), plan.altars.size()), ChatFormatting.YELLOW);
         }
         current = job;
+    }
+
+    /** 曾經蓋過、後來縮小的主題：重製時一律清到歷史最大半徑（霓虹深城 300→200）。 */
+    private static int legacyRadius(Preset preset) {
+        return "neon".equals(preset.key()) ? 300 : 0;
     }
 
     /** 找一個 16 格對齊且與現有所有地圖不相鄰的空曠格點。 */
@@ -1199,6 +1210,7 @@ public final class BRMapGenerator {
             case PINK_TULIP -> Blocks.PINK_TULIP.defaultBlockState();
             case GINKGO_LEAF -> leafState(com.provinggrounds.block.CastleBlocks.ginkgoLeaves());
             case YAMABUKI -> com.provinggrounds.block.CastleBlocks.yamabuki();
+            case WATER -> Blocks.WATER.defaultBlockState();
         };
     }
 
@@ -1235,6 +1247,11 @@ public final class BRMapGenerator {
         return curLeaf && isLeaf(m);
     }
 
+    /** 農作物只能種在耕地上：下面那格不是耕地（農田那格因為底下是石頭等不能換成耕地）就整株不種。 */
+    private static boolean cropSupported(BRVegetation.Cell cell, BlockState below) {
+        return !BRVegetation.isCrop(cell.mat()) || below.is(Blocks.FARMLAND);
+    }
+
     /** 整張新地形的植被：直接寫進區塊的 section（只寫本區塊內的方塊，樹冠跨區塊由鄰居各自寫自己那一份）。 */
     private static void plantChunk(Job job, ChunkPos cp, LevelChunkSection[] sections, int minSectionY) {
         Plan plan = job.plan;
@@ -1253,6 +1270,10 @@ public final class BRMapGenerator {
                 LevelChunkSection sec = sections[si];
                 int lx = cell.x() & 15, ly = cell.y() & 15, lz = cell.z() & 15;
                 if (!canReplace(sec.getBlockState(lx, ly, lz), cell)) continue;
+                if (BRVegetation.isCrop(cell.mat())) {
+                    int sb = ((cell.y() - 1) >> 4) - minSectionY;
+                    if (sb < 0 || sb >= sections.length || !cropSupported(cell, sections[sb].getBlockState(lx, (cell.y() - 1) & 15, lz))) continue;
+                }
                 sec.setBlockState(lx, ly, lz, matState(cell), false);
                 touched[si] = true;
             }
@@ -1279,6 +1300,7 @@ public final class BRMapGenerator {
                 if (isProtectedByUnselected(job, cell.x(), cell.z())) continue;
                 mp.set(cell.x(), cell.y(), cell.z());
                 if (!canReplace(level.getBlockState(mp), cell)) continue;
+                if (BRVegetation.isCrop(cell.mat()) && !cropSupported(cell, level.getBlockState(mp.below()))) continue;
                 level.setBlock(mp, matState(cell), flags);
             }
         }

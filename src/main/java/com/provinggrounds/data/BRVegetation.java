@@ -33,7 +33,12 @@ final class BRVegetation {
         STONE_BRICKS, MOSSY_STONE_BRICKS, CRACKED_STONE_BRICKS,
         OAK_LOG_X, OAK_LOG_Z, SPRUCE_LOG_X, SPRUCE_LOG_Z, BIRCH_LOG_X, BIRCH_LOG_Z, ACACIA_LOG_X, ACACIA_LOG_Z,
         WOOL_RED, WOOL_GREEN, WOOL_GRAY, WOOL_BROWN,
-        GINKGO_LEAF, YAMABUKI
+        GINKGO_LEAF, YAMABUKI, WATER
+    }
+
+    /** 農作物（必須種在耕地上）。 */
+    static boolean isCrop(Mat m) {
+        return m == Mat.WHEAT || m == Mat.CARROTS || m == Mat.POTATOES || m == Mat.BEETROOTS;
     }
 
     /** 一株植物：x、z 是樹幹／植株位置，y 是地面高度（方塊從 y+1 開始），h 是高度，var 是外觀變化。 */
@@ -554,14 +559,28 @@ final class BRVegetation {
         List<Cell> out = new ArrayList<>();
         Mat crop = switch (var % 4) { case 0 -> Mat.WHEAT; case 1 -> Mat.CARROTS; case 2 -> Mat.POTATOES; default -> Mat.BEETROOTS; };
         int x0 = cx - w / 2, z0 = cz - d / 2;
+        // 灌溉溝：每 4 欄一條（i%4==3），兩端各留一格當田埂；只有四周地面都不比它低的格子才放水（水不會流出去、不會沖壞作物）
+        List<int[]> water = new ArrayList<>();
+        for (int i = 3; i < w; i += 4) {
+            for (int j = 1; j <= d - 2; j++) {
+                int x = x0 + i, z = z0 + j, y = reg.sy(x, z);
+                if (reg.sy(x + 1, z) >= y && reg.sy(x - 1, z) >= y && reg.sy(x, z + 1) >= y && reg.sy(x, z - 1) >= y) {
+                    water.add(new int[] { x, y, z });
+                }
+            }
+        }
         for (int i = 0; i < w; i++) {
             for (int j = 0; j < d; j++) {
                 int x = x0 + i, z = z0 + j, y = reg.sy(x, z);
                 if (i % 4 == 3) {
-                    out.add(ground(x, y, z, Mat.DIRT_PATH));
-                } else {
+                    boolean wet = false;
+                    for (int[] wt : water) if (wt[0] == x && wt[2] == z) { wet = true; break; }
+                    out.add(ground(x, y, z, wet ? Mat.WATER : Mat.DIRT_PATH));
+                } else if (hydrated(water, x, y, z)) {
                     out.add(ground(x, y, z, Mat.FARMLAND));
                     out.add(new Cell(x, y + 1, z, crop));
+                } else {
+                    out.add(ground(x, y, z, Mat.COARSE_DIRT)); // 搆不到水的格子不種（耕地沒水會乾裂）
                 }
             }
         }
@@ -590,10 +609,20 @@ final class BRVegetation {
         // 稻草人：角落一根兩格柵欄加南瓜頭
         int sx = x0 + w - 1, sz = z0 + d - 1, sy = reg.sy(sx, sz);
         out.removeIf(c -> c.x() == sx && c.z() == sz && c.y() == sy + 1);
+        out.removeIf(c -> c.x() == sx && c.z() == sz && c.y() == sy && c.mat() != Mat.WATER);
+        out.add(ground(sx, sy, sz, Mat.COARSE_DIRT)); // 柵欄底下不能是耕地或田埂（會變回泥土）
         out.add(new Cell(sx, sy + 1, sz, Mat.OAK_FENCE, 0));
         out.add(new Cell(sx, sy + 2, sz, Mat.OAK_FENCE, 0));
         out.add(new Cell(sx, sy + 3, sz, Mat.CARVED_PUMPKIN, 0));
         return out;
+    }
+
+    /** 原版耕地吸水範圍：水平 4 格內、同高或高一格的水源。 */
+    static boolean hydrated(List<int[]> water, int x, int y, int z) {
+        for (int[] w : water) {
+            if (Math.abs(w[0] - x) <= 4 && Math.abs(w[2] - z) <= 4 && w[1] >= y && w[1] <= y + 1) return true;
+        }
+        return false;
     }
 
     private static List<Cell> campCells(Region reg, int cx, int cz, int var) {

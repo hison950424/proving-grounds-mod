@@ -49,6 +49,39 @@ class BRVegetationTest {
     }
 
     @Test
+    void fieldCropsSitOnFarmlandWithWaterInReach() {
+        int fields = 0;
+        for (Preset preset : BRMapPresets.all()) {
+            Plan plan = BRMapLayout.rollPlan(preset, preset.seed(), 5000, 5000);
+            int r = preset.radius();
+            BRVegetation.Region reg = new BRVegetation.Region(plan, plan.centerX - r - 4, plan.centerX + r + 4, plan.centerZ - r - 4, plan.centerZ + r + 4);
+            for (BRVegetation.Plant s : BRVegetation.sites(reg, plan.centerX - r, plan.centerX + r, plan.centerZ - r, plan.centerZ + r)) {
+                if (s.kind() != BRVegetation.Kind.FIELD) continue;
+                fields++;
+                List<BRVegetation.Cell> cells = BRVegetation.cells(s);
+                for (BRVegetation.Cell c : cells) {
+                    if (!BRVegetation.isCrop(c.mat())) continue;
+                    // 作物正下方一定有一格耕地
+                    assertTrue(cells.stream().anyMatch(g -> g.x() == c.x() && g.z() == c.z() && g.y() == c.y() - 1
+                        && g.mat() == BRVegetation.Mat.FARMLAND), preset.key() + " 作物下面不是耕地 " + c);
+                    // 耕地搆得到水（水平 4 格內、同高或高一格）
+                    assertTrue(cells.stream().anyMatch(w -> w.mat() == BRVegetation.Mat.WATER
+                        && Math.abs(w.x() - c.x()) <= 4 && Math.abs(w.z() - c.z()) <= 4
+                        && w.y() >= c.y() - 1 && w.y() <= c.y()), preset.key() + " 作物旁沒有水 " + c);
+                }
+                for (BRVegetation.Cell w : cells) {
+                    if (w.mat() != BRVegetation.Mat.WATER) continue;
+                    // 水的四周同高的格子不能是空的（不會流出去）：地面不比水低
+                    for (int[] d : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+                        assertTrue(reg.sy(w.x() + d[0], w.z() + d[1]) >= w.y(), preset.key() + " 水旁地面較低 " + w);
+                    }
+                }
+            }
+        }
+        assertTrue(fields > 0, "測試地圖裡一塊農田都沒有，測不到東西");
+    }
+
+    @Test
     void sitesAreFlatAndKeepAwayFromEverything() {
         for (Preset preset : BRMapPresets.all()) {
             Plan plan = BRMapLayout.rollPlan(preset, preset.seed(), 5000, 5000);

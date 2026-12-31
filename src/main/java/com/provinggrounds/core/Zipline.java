@@ -283,9 +283,55 @@ public final class Zipline {
         p.fallDistance = 0.0f;
         p.noPhysics = false;
         restoreFly(p, r);
+        if (r.land == null) relocateIfBlocked(p, r, arrived);
         COOLDOWN_UNTIL.put(p.getUUID(), p.serverLevel().getServer().getTickCount() + REGRAB_COOLDOWN);
         PGNetwork.sendTo(p, new ZiplineStatePacket(false, Vec3.ZERO, Vec3.ZERO, 0, 0, vel));
         p.level().playSound(null, p.getX(), p.getY() + 2.0, p.getZ(), SoundEvents.CHAIN_BREAK, SoundSource.PLAYERS, 0.9f, 1.2f);
+    }
+
+    /**
+     * 真人下索時身體可能卡在馬達座的柱子裡（腳在馬達座下 2.3 格、柱子就在那一格）：
+     * 到站一律改站到柱子旁邊的落腳點（順著前進方向過去那一側）；中途放手剛好在柱子裡也一樣處理。
+     */
+    private static void relocateIfBlocked(ServerPlayer p, Ride r, boolean arrived) {
+        net.minecraft.server.level.ServerLevel level = p.serverLevel();
+        Vec3 travel = r.line.dir().scale(r.dir);
+        BlockPos anchor;
+        if (arrived) {
+            anchor = r.dir > 0 ? r.line.b() : r.line.a();
+        } else {
+            if (level.noCollision(p)) return;
+            BlockPos a = r.line.a(), b = r.line.b();
+            anchor = p.position().distanceToSqr(Vec3.atCenterOf(a)) <= p.position().distanceToSqr(Vec3.atCenterOf(b)) ? a : b;
+            if (p.position().distanceToSqr(Vec3.atCenterOf(anchor)) > 4.0 * 4.0) return;
+        }
+        Vec3 land = landingBeside(level, anchor, travel);
+        if (land == null) return;
+        p.connection.teleport(land.x, land.y, land.z, p.getYRot(), p.getXRot());
+        p.setDeltaMovement(Vec3.ZERO);
+        p.fallDistance = 0.0f;
+    }
+
+    /**
+     * 馬達座柱子旁邊的落腳點（柱底那一層、四個方向挑最順著前進方向、腳下實心、身體兩格淨空的一個）；找不到回 null。
+     * 屋頂吊臂只有朝大樓那一側有地板，地面立柱的小平台四邊都有（海燈籠那一邊會被略過）。
+     */
+    @Nullable
+    public static Vec3 landingBeside(Level level, BlockPos anchor, Vec3 travel) {
+        BlockPos base = anchor.below(3);
+        net.minecraft.core.Direction[] dirs = net.minecraft.core.Direction.Plane.HORIZONTAL.stream()
+            .sorted(java.util.Comparator.comparingDouble(
+                (net.minecraft.core.Direction d) -> -(d.getStepX() * travel.x + d.getStepZ() * travel.z)))
+            .toArray(net.minecraft.core.Direction[]::new);
+        for (net.minecraft.core.Direction d : dirs) {
+            BlockPos at = base.relative(d);
+            if (!level.isLoaded(at)) continue;
+            if (level.getBlockState(at.below()).getCollisionShape(level, at.below()).isEmpty()) continue;
+            if (!level.getBlockState(at).getCollisionShape(level, at).isEmpty()
+                || !level.getBlockState(at.above()).getCollisionShape(level, at.above()).isEmpty()) continue;
+            return Vec3.atBottomCenterOf(at);
+        }
+        return null;
     }
 
     private static void restoreFly(ServerPlayer p, Ride r) {
