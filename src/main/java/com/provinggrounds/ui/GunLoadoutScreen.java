@@ -62,6 +62,8 @@ public final class GunLoadoutScreen extends Screen {
     private static int slot = LARGE;
     /** 配件分類（SCOPE／EXTENDED_MAG／GRIP／MUZZLE）：右邊一次只列一個分類，跨畫面記住。 */
     private static String attType = "";
+    /** 槍種分類（對應左邊清單的分類標題名稱）：空字串 = 全部；跨畫面記住，這把槍欄位沒有該分類就退回全部。 */
+    private static String gunCat = "";
     /** 物品圖示快取（槍、配件、投擲物的 ID 不會重複）。 */
     private static final Map<String, ItemStack> ICONS = new HashMap<>();
 
@@ -76,6 +78,8 @@ public final class GunLoadoutScreen extends Screen {
     private int panelW, panelH, left, top, bodyY, bodyH, cardY;
     private int listX, listW, midX, midW, attX, attW, attTop, attH;
     private int listScroll, attScroll;
+    /** 左邊槍清單的實際範圍（槍欄位上方多一排槍種分類鈕，投擲物則佔滿整個框）。 */
+    private int listTop, listH;
     private final List<Row> list = new ArrayList<>(), attachments = new ArrayList<>();
     private Map<String, String> installed = Map.of(); // 目前這把槍的配件（每次改動重算，畫面每幀直接讀）
     private ItemStack preview = ItemStack.EMPTY;
@@ -140,6 +144,8 @@ public final class GunLoadoutScreen extends Screen {
 
         attTop = bodyY;
         attH = bodyH;
+        listTop = bodyY;
+        listH = bodyH;
         int tx = left + 8;
         String[] tabs = domMode() ? new String[] { "大槍", "小槍" } : new String[] { "大槍", "小槍", "投擲物" };
         if (slot >= slotCount()) slot = LARGE;
@@ -199,12 +205,41 @@ public final class GunLoadoutScreen extends Screen {
                 attTop = bodyY + 4 + nRows * 17;
                 attH = Math.max(10, bodyY + bodyH - attTop);
             }
+            addGunCategoryButtons();
             addRenderableWidget(new PGButton(midX + midW / 2 - 44, bodyY + bodyH - 18, 88, 15, Component.literal("恢復預設配件"), false, false, () -> {
                 loadout.resetAttachments(current(slot));
                 changed();
             }));
         }
         rebuildRows();
+    }
+
+    /** 左邊清單上方的槍種分類鈕：全部＋這個欄位有的每一種槍（沿用 TACZ 的槍種，與清單分類標題同一份資料）。 */
+    private void addGunCategoryButtons() {
+        List<String> cats = new ArrayList<>(arsenal.guns(slot == LARGE).keySet());
+        if (!gunCat.isEmpty() && !cats.contains(gunCat)) gunCat = "";
+        cats.add(0, "");
+        int perRow = 3, gap = 2;
+        int bw = (listW - 4 - (perRow - 1) * gap) / perRow;
+        for (int i = 0; i < cats.size(); i++) {
+            final String c = cats.get(i);
+            int bx = listX + 2 + (i % perRow) * (bw + gap), by = bodyY + 2 + (i / perRow) * 17;
+            String label = c.isEmpty() ? "全部" : shortCat(c);
+            addRenderableWidget(new PGButton(bx, by, bw, 15, Component.literal(label), c.equals(gunCat), false, () -> {
+                if (!c.equals(gunCat)) { gunCat = c; listScroll = 0; rebuildWidgets(); }
+            }));
+        }
+        int rows = (cats.size() + perRow - 1) / perRow;
+        listTop = bodyY + 4 + rows * 17;
+        listH = Math.max(10, bodyY + bodyH - listTop);
+    }
+
+    private static String shortCat(String name) {
+        return switch (name) {
+            case "射手／狙擊槍" -> "狙擊槍";
+            case "短管散彈槍" -> "短散彈";
+            default -> name;
+        };
     }
 
     private void select(int s) {
@@ -222,6 +257,7 @@ public final class GunLoadoutScreen extends Screen {
             preview = icon(cur);
         } else {
             arsenal.guns(slot == LARGE).forEach((name, ids) -> {
+                if (!gunCat.isEmpty() && !gunCat.equals(name)) return;
                 list.add(new Row(null, null, name + "（" + ids.size() + "）", ItemStack.EMPTY));
                 for (String id : ids) list.add(new Row(id, null, icon(id).getHoverName().getString(), icon(id)));
             });
@@ -235,7 +271,7 @@ public final class GunLoadoutScreen extends Screen {
             installed = loadout.attachments(cur, arsenal);
             preview = arsenal.build(loadout, cur, false);
         }
-        listScroll = clampScroll(list, listScroll, bodyH);
+        listScroll = clampScroll(list, listScroll, listH);
         attScroll = clampScroll(attachments, attScroll, attH);
     }
 
@@ -311,7 +347,7 @@ public final class GunLoadoutScreen extends Screen {
         box(g, listX, listW);
         box(g, midX, midW);
         box(g, attX, attW);
-        rows(g, list, listX, listW, listScroll, bodyY, bodyH, mouseX, mouseY);
+        rows(g, list, listX, listW, listScroll, listTop, listH, mouseX, mouseY);
         if (gunSlot()) {
             if (attachments.isEmpty()) wrapped(g, "這把槍不能裝配件", attX + 6, bodyY + 6, attW - 12, DIM);
             rows(g, attachments, attX, attW, attScroll, attTop, attH, mouseX, mouseY);
@@ -322,7 +358,7 @@ public final class GunLoadoutScreen extends Screen {
         for (int i = 0; i < slotCount(); i++) renderCard(g, i, mouseX, mouseY);
         super.render(g, mouseX, mouseY, partialTick);
         if (gunSlot() && inside(mouseX, mouseY, attX, attW, attTop, attH)) tip(g, attachments, attScroll, attW, attTop, mouseX, mouseY);
-        if (inside(mouseX, mouseY, listX, listW, bodyY, bodyH)) tip(g, list, listScroll, listW, bodyY, mouseX, mouseY);
+        if (inside(mouseX, mouseY, listX, listW, listTop, listH)) tip(g, list, listScroll, listW, listTop, mouseX, mouseY);
     }
 
     private void box(GuiGraphics g, int x, int w) {
@@ -464,7 +500,7 @@ public final class GunLoadoutScreen extends Screen {
             return true;
         }
         Row r = null;
-        if (inside(mx, my, listX, listW)) r = rowAt(list, listScroll, bodyY, my);
+        if (inside(mx, my, listX, listW, listTop, listH)) r = rowAt(list, listScroll, listTop, my);
         else if (gunSlot() && inside(mx, my, attX, attW, attTop, attH)) r = rowAt(attachments, attScroll, attTop, my);
         if (r == null || r.id() == null || selected(r)) return false;
         PGButton.playClick(1.0f);
@@ -494,7 +530,7 @@ public final class GunLoadoutScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double delta) {
         int step = (int) Math.round(-delta * ROW_H * 2);
-        if (inside(mx, my, listX, listW)) listScroll = clampScroll(list, listScroll + step, bodyH);
+        if (inside(mx, my, listX, listW)) listScroll = clampScroll(list, listScroll + step, listH);
         else if (inside(mx, my, attX, attW)) attScroll = clampScroll(attachments, attScroll + step, attH);
         else if (inside(mx, my, midX, midW)) zoom = Math.max(0.5f, Math.min(3f, zoom + (float) delta * 0.1f));
         else return super.mouseScrolled(mx, my, delta);
