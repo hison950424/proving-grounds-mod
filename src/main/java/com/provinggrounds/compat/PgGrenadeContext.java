@@ -12,6 +12,7 @@ public class PgGrenadeContext extends ItemAnimationStateContext {
     private int prepareTime;
     private int stackCount;
     private boolean low;
+    private boolean sprinting;
 
     private float usingProgress;
 
@@ -24,6 +25,9 @@ public class PgGrenadeContext extends ItemAnimationStateContext {
     public int getStackCount() { return stackCount; }
     /** 目前是不是低拋姿勢（左鍵切換）。 */
     public boolean isLow() { return low; }
+    /** 是否正在衝刺（走路晃動用 run 動畫）。 */
+    public boolean isSprinting() { return sprinting; }
+    void setSprinting(boolean s) { this.sprinting = s; }
 
     void setProgress(float p) { this.usingProgress = p; }
 

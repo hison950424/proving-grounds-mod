@@ -166,7 +166,7 @@ public final class GunLoadoutScreen extends Screen {
         } else {
             if (mode == Mode.TRAINING) {
                 addRenderableWidget(new PGButton(left + 8, by, 58, 16, Component.literal("選單"), false, false, () -> {
-                    MainMenuScreen.openLobbyView();
+                    MainMenuScreen.openVenuesView(); // 訓練場的選單直接進場地選擇
                     PGNetwork.sendToServer(new MenuRequestPacket());
                     minecraft.setScreen(new MainMenuScreen());
                 }));

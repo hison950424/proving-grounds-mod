@@ -67,6 +67,7 @@ public final class PgSpecialHand {
         public void updateContext(PgGrenadeContext ctx, ItemStack stack, Player player, float pt) {
             ctx.set(using, using ? usingTick : 0, PREPARE, 1, com.provinggrounds.ui.ClientGrenadeMode.low());
             ctx.setProgress(0f);
+            ctx.setSprinting(player.isSprinting());
             ctx.setPartialTicks(pt);
         }
     }

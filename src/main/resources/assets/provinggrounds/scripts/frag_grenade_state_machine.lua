@@ -124,7 +124,37 @@ function main_track_states.after_use.transition(this, context, input)
     end
 end
 
+-- 走路晃動（混合軌道，只動 root 骨，和 TaCZ 槍的 walk 同做法）：在地面按方向鍵時播 walk（衝刺播 run），進度跟 walkDist；否則回 move_idle
+local BLENDING_TRACK_LINE = increment(track_line_top)
+local MOVE_TRACK = 0
+
+local move_state = { mode = -1 }
+function move_state.entry(this, context)
+    this.move_state.mode = -1
+end
+function move_state.update(this, context)
+    local track = context:getTrack(BLENDING_TRACK_LINE, MOVE_TRACK)
+    local st = this.move_state
+    local mode = 0
+    if context:isOnGround() and (context:isInputUp() or context:isInputDown() or context:isInputLeft() or context:isInputRight()) then
+        mode = context:isSprinting() and 2 or 1
+    end
+    if mode ~= st.mode then
+        st.mode = mode
+        if mode == 0 then
+            context:runAnimation("move_idle", track, true, LOOP, 0.35)
+        else
+            context:runAnimation(mode == 2 and "run" or "walk", track, true, LOOP, 0.35)
+            context:anchorWalkDist()
+        end
+    end
+    if mode ~= 0 then
+        context:setAnimationProgress(track, (context:getWalkDist() % 2.0) / 2.0, true)
+    end
+end
+
 local M = {
+    move_state = move_state,
     track_line_top = track_line_top,
     STATIC_TRACK_LINE = STATIC_TRACK_LINE,
     base_track_state = base_track_state,
@@ -134,12 +164,14 @@ local M = {
 function M:initialize(context)
     context:ensureTrackLineSize(track_line_top.value)
     context:ensureTracksAmount(STATIC_TRACK_LINE, static_track_top.value)
+    context:ensureTracksAmount(BLENDING_TRACK_LINE, 1)
+    self.move_state.mode = -1
 end
 
 function M:exit(context) end
 
 function M:states()
-    return { self.base_track_state, self.main_track_states.start }
+    return { self.base_track_state, self.main_track_states.start, self.move_state }
 end
 
 return M

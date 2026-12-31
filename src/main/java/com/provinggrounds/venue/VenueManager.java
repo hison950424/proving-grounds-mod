@@ -149,7 +149,7 @@ public final class VenueManager {
     }
 
     /** 創造彈藥箱只留一個：已經有（只比物品種類，不比 NBT，TaCZ 會改寫標籤）就不給，多出來的收掉。 */
-    private static void giveAmmoBox(ServerPlayer p) {
+    static void giveAmmoBox(ServerPlayer p) {
         ItemStack box = com.provinggrounds.modes.br.RespawnKit.parse(PGConfig.SERVER.venueAmmoBox.get());
         if (box.isEmpty()) return;
         Inventory inv = p.getInventory();

@@ -87,6 +87,11 @@ public class MainMenuScreen extends Screen {
         view = View.LOBBY;
     }
 
+    /** 從訓練場選槍畫面的「選單」按鈕打開時，直接顯示場地選擇頁（要換去迷你死鬥等場地）。 */
+    public static void openVenuesView() {
+        view = View.VENUES;
+    }
+
     @Override
     protected void init() {
         // 介面大小 3（1920×1080 時畫面是 640×360）：面板 500×320；小視窗時縮到畫面內，放不下的部分可以捲動

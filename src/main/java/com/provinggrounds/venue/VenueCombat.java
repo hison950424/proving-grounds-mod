@@ -540,6 +540,11 @@ public final class VenueCombat {
         Integer last = TRAINING_CLAIMED.get(p.getUUID());
         if (last != null && p.tickCount - last >= 0 && p.tickCount - last < 20) return; // 每秒最多領一次，防連點
         TRAINING_CLAIMED.put(p.getUUID(), p.tickCount);
+        // 先清空身上所有物品（背包、快捷欄、護甲、副手），再發配槍；訓練場的無限彈藥箱照場地規則補回
+        com.provinggrounds.modes.arena.AmmoReserve.forget(p.getUUID());
+        p.getInventory().clearContent();
+        Venue here = VenueManager.current(p);
+        if (here != null && here.has("ammo") && !here.has("pvp")) VenueManager.giveAmmoBox(p);
         var l = com.provinggrounds.modes.arena.GunLoadouts.get(p);
         var arsenal = com.provinggrounds.modes.arena.GunLoadouts.ARSENAL;
         for (ItemStack st : new ItemStack[] { arsenal.build(l, l.large, false), arsenal.build(l, l.small, false),
@@ -548,7 +553,7 @@ public final class VenueCombat {
             if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false); // 背包滿了就掉在腳邊
         }
         p.inventoryMenu.broadcastChanges();
-        p.displayClientMessage(net.minecraft.network.chat.Component.literal("已領取配槍（大槍、小槍、投擲物）"), true);
+        p.displayClientMessage(net.minecraft.network.chat.Component.literal("已清空身上物品並領取配槍（大槍、小槍、投擲物）"), true);
     }
 
     @SubscribeEvent
