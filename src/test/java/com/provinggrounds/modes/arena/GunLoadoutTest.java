@@ -38,23 +38,27 @@ final class GunLoadoutTest {
     }
 
     @Test
-    void throwablesNeverRepeat() {
+    void throwablesMayRepeat() {
         GunLoadout l = new GunLoadout();
         String a = l.throwA, b = l.throwB;
-        l.setThrowable(true, b);
+        l.setThrowable(true, b); // 兩格可以選一樣的：不互換、不改另一格
+        assertEquals(b, l.throwA);
+        assertEquals(b, l.throwB);
+        l.setThrowable(false, a);
         assertEquals(b, l.throwA);
         assertEquals(a, l.throwB);
         for (String x : GunLoadout.THROWABLES) for (String y : GunLoadout.THROWABLES) {
             l.throwA = x;
             l.throwB = y;
             l.sanitize(ARSENAL);
-            assertNotEquals(l.throwA, l.throwB);
+            assertEquals(x, l.throwA); // 合法的兩個都原樣保留，包含一樣的
+            assertEquals(y, l.throwB);
         }
         l.throwA = "minecraft:tnt";
         l.throwB = "provinggrounds:frag_grenade";
         l.sanitize(ARSENAL);
-        assertNotEquals(l.throwA, l.throwB);
-        assertTrue(GunLoadout.THROWABLES.contains(l.throwA));
+        assertTrue(GunLoadout.THROWABLES.contains(l.throwA)); // 不合法的退回預設
+        assertEquals("provinggrounds:frag_grenade", l.throwB);
     }
 
     @Test

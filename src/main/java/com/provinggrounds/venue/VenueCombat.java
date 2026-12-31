@@ -371,9 +371,13 @@ public final class VenueCombat {
         }
         // 訓練場狀態同步給客戶端（M 開選槍畫面；進迷你死鬥或離開就不能開），只在變動時送
         if (!(p instanceof com.provinggrounds.modes.br.ai.AiPlayer)) {
-            boolean tr = inTraining(p);
-            if (tr ? TRAINING_SYNCED.add(p.getUUID()) : TRAINING_SYNCED.remove(p.getUUID()))
-                com.provinggrounds.network.PGNetwork.sendTo(p, new com.provinggrounds.network.TrainingPacket(tr));
+            boolean tr = inTraining(p), dmNow = inDeathmatch(p);
+            int code = (tr ? 1 : 0) | (dmNow ? 2 : 0);
+            Integer was = ZONE_SYNCED.get(p.getUUID());
+            if (code != (was == null ? 0 : was)) {
+                if (code == 0) ZONE_SYNCED.remove(p.getUUID()); else ZONE_SYNCED.put(p.getUUID(), code);
+                com.provinggrounds.network.PGNetwork.sendTo(p, new com.provinggrounds.network.TrainingPacket(tr, dmNow));
+            }
         }
         boolean want = inDeathmatch(p);
         hideSoloName(p, want);
@@ -526,8 +530,8 @@ public final class VenueCombat {
         return best;
     }
 
-    /** 已經告訴客戶端「你在訓練場」的人。 */
-    private static final java.util.Set<java.util.UUID> TRAINING_SYNCED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** 已經告訴客戶端「你在訓練場／迷你死鬥」的人（值：1＝訓練場、2＝迷你死鬥）。 */
+    private static final java.util.Map<java.util.UUID, Integer> ZONE_SYNCED = new java.util.concurrent.ConcurrentHashMap<>(); // 1＝訓練場、2＝迷你死鬥（已同步給客戶端的狀態）
     private static final java.util.Map<java.util.UUID, Integer> TRAINING_CLAIMED = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** 訓練場「領取配槍」：把玩家目前的配法（大槍、小槍、兩種投擲物）發到身上；不在訓練場（例如進了迷你死鬥）一律不給。 */
@@ -550,7 +554,7 @@ public final class VenueCombat {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         IMMEDIATE.remove(event.getEntity().getUUID());
-        TRAINING_SYNCED.remove(event.getEntity().getUUID());
+        ZONE_SYNCED.remove(event.getEntity().getUUID());
         TRAINING_CLAIMED.remove(event.getEntity().getUUID());
         ARMOR_APPLIED.remove(event.getEntity().getUUID());
         if (event.getEntity() instanceof ServerPlayer sp) hideSoloName(sp, false);

@@ -481,9 +481,37 @@ public class TaczGunAdapter implements GunAdapter {
         if (id == null) return;
         int mag = magazineWithAttachments(gun);
         net.minecraft.nbt.CompoundTag tag = gun.getOrCreateTag();
+        if (isOpenBolt(id)) {
+            // 開放式槍機（雙管霰彈、AA-12、M249、PKM 等）：TACZ 算子彈只數彈匣、不算槍膛（HUD：槍膛彈只有非開放式才 +1），
+            // 所以要整個彈匣都裝滿；沿用「容量 - 1＋槍膛 1」會少一發（雙管只剩 1 發）
+            tag.putInt("GunCurrentAmmoCount", Math.max(0, mag));
+            tag.putBoolean("HasBulletInBarrel", false);
+            return;
+        }
         // 膛內一發＋彈匣（容量 - 1），同舊版資料包的寫法
         tag.putInt("GunCurrentAmmoCount", Math.max(0, mag - 1));
         tag.putBoolean("HasBulletInBarrel", true);
+    }
+
+    private static final java.util.Map<net.minecraft.resources.ResourceLocation, Boolean> OPEN_BOLT = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 這把槍是不是開放式槍機（槍包資料 bolt = open_bolt）；查不到（槍包還沒載入）就當不是，且不快取。 */
+    private static boolean isOpenBolt(net.minecraft.resources.ResourceLocation id) {
+        Boolean cached = OPEN_BOLT.get(id);
+        if (cached != null) return cached;
+        try {
+            Object opt = Class.forName("com.tacz.guns.api.TimelessAPI").getMethod("getCommonGunIndex", net.minecraft.resources.ResourceLocation.class).invoke(null, id);
+            if (opt instanceof java.util.Optional<?> o && o.isPresent()) {
+                Object data = o.get().getClass().getMethod("getGunData").invoke(o.get());
+                Object bolt = data.getClass().getMethod("getBolt").invoke(data);
+                boolean open = bolt != null && "OPEN_BOLT".equals(String.valueOf(bolt));
+                OPEN_BOLT.put(id, open);
+                return open;
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // 查不到就用一般規則
+        }
+        return false;
     }
 
     private static Method ammoWithAttachment, guiMark;

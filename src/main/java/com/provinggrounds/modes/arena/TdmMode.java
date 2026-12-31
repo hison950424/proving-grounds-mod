@@ -109,7 +109,8 @@ public final class TdmMode extends ArenaMode {
     protected void onKill(ServerPlayer killer, ArenaPlayer k, @Nullable ServerPlayer victim, ArenaPlayer v) {
         if (k.team == RED) redKills++; else blueKills++;
         if (killer.isAlive() && !killer.isSpectator()) {
-            for (Part part : kits.getOrDefault(killer.getUUID(), List.of())) if (part.onKill()) refill(killer, part);
+            List<Part> kit = kits.getOrDefault(killer.getUUID(), List.of());
+            for (Part part : kit) if (part.onKill()) refill(killer, kit, part);
             killer.inventoryMenu.broadcastChanges();
         }
         checkTarget();
@@ -190,8 +191,15 @@ public final class TdmMode extends ArenaMode {
         return same(held, template) ? n + held.getCount() : n;
     }
 
-    private static void refill(ServerPlayer p, Part part) {
-        int missing = part.item().getCount() - have(p, part.item());
+    /** 這份裝備該有幾個：同一種東西在套裝裡出現幾次就加起來（兩格投擲物選同一種時要帶 2 顆，不是各 1 顆再互相收掉）。 */
+    private static int want(List<Part> kit, ItemStack template) {
+        int n = 0;
+        for (Part part : kit) if (same(part.item(), template)) n += part.item().getCount();
+        return Math.max(n, template.getCount());
+    }
+
+    private static void refill(ServerPlayer p, List<Part> kit, Part part) {
+        int missing = want(kit, part.item()) - have(p, part.item());
         if (part.item().isEmpty() || missing <= 0) return;
         ItemStack add = part.item().copyWithCount(missing);
         if (p.getInventory().getItem(part.slot()).isEmpty()) p.getInventory().setItem(part.slot(), add);
@@ -217,7 +225,7 @@ public final class TdmMode extends ArenaMode {
             changed = true;
         }
         for (Part part : kit) {
-            int extra = have(p, part.item()) - part.item().getCount();
+            int extra = have(p, part.item()) - want(kit, part.item());
             for (int i = inv.getContainerSize() - 1; i >= 0 && extra > 0; i--) { // 從背包後面收，快捷欄的最後才動
                 ItemStack s = inv.getItem(i);
                 if (!same(s, part.item())) continue;

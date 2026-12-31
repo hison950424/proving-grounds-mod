@@ -70,7 +70,7 @@ public final class ClientWheel {
         }
         if (openTarget >= 0) {
             KeyMapping key = openedByThrowKey ? THROW_KEY : mc.options.keyHotbarSlots[openTarget];
-            if (mc.screen != null || !allowed(mc) || mc.mouseHandler.isMouseGrabbed()) { close(false); return; }
+            if (mc.screen != null || !allowed(mc, openTarget) || mc.mouseHandler.isMouseGrabbed()) { close(false); return; }
             // 輪盤開著時不能使用物品（不能邊選邊吃補品、邊丟投擲物）
             while (mc.options.keyUse.consumeClick()) { /* 丟掉 */ }
             mc.options.keyUse.setDown(false);
@@ -94,7 +94,7 @@ public final class ClientWheel {
     }
 
     private static void tryOpen(Minecraft mc, int target, boolean byThrowKey) {
-        if (openTarget >= 0 || mc.screen != null || !allowed(mc)) return;
+        if (openTarget >= 0 || mc.screen != null || !allowed(mc, target)) return;
         List<Entry> list = collect(mc.player.getInventory(), predOf(target), target);
         if (list.isEmpty()) return;
         entries = list;
@@ -108,6 +108,14 @@ public final class ClientWheel {
             mc.player.stopUsingItem();
             PGNetwork.sendToServer(new WheelSelectPacket(target, WheelSelectPacket.OPENED));
         }
+    }
+
+    /** 同 {@link #allowed(Minecraft)}；另外在迷你死鬥與訓練場（沒有大逃殺／團隊規則）只開投擲物輪盤，其餘輪盤不開。 */
+    private static boolean allowed(Minecraft mc, int target) {
+        if (allowed(mc)) return true;
+        if (target != HotbarRules.THROW || mc.player.isCreative() || mc.player.isSpectator() || !mc.player.isAlive()) return false;
+        if (com.provinggrounds.special.ActionLock.brainwashed(mc.player)) return false;
+        return com.provinggrounds.client.ClientTrainingState.deathmatch() || com.provinggrounds.client.ClientTrainingState.in();
     }
 
     /** BR 進行中自己存活（含倒地），或團隊模式中（計畫書 6 C2），而且不是創造／旁觀模式時能開。 */
@@ -139,7 +147,7 @@ public final class ClientWheel {
         ItemStack want = pendingStack;
         pendingTarget = -1;
         pendingStack = ItemStack.EMPTY;
-        if (!allowed(mc)) return;
+        if (!allowed(mc, target)) return;
         for (Entry e : collect(mc.player.getInventory(), predOf(target), target)) {
             if (ItemStack.isSameItemSameTags(e.stack(), want)) {
                 PGNetwork.sendToServer(new WheelSelectPacket(target, e.slot()));

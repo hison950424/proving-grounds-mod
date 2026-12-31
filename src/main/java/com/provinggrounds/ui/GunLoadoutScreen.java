@@ -172,7 +172,7 @@ public final class GunLoadoutScreen extends Screen {
                 }));
                 addRenderableWidget(new PGButton(left + 70, by, 72, 16, Component.literal("領取配槍"), true, false, () -> {
                     save(); // 先把改動送出去，伺服器才用最新配法發槍
-                    PGNetwork.sendToServer(new TrainingPacket(true));
+                    PGNetwork.sendToServer(new TrainingPacket(true, false));
                 }));
                 if (left + 146 + 62 <= left + panelW - 90)
                     addRenderableWidget(new PGButton(left + 146, by, 62, 16, Component.literal("HUD 設定"), false, false,
@@ -352,7 +352,7 @@ public final class GunLoadoutScreen extends Screen {
             if (attachments.isEmpty()) wrapped(g, "這把槍不能裝配件", attX + 6, bodyY + 6, attW - 12, DIM);
             rows(g, attachments, attX, attW, attScroll, attTop, attH, mouseX, mouseY);
         } else {
-            wrapped(g, "兩種投擲物各帶 1 顆，不能重複。選到另一格已經有的那種會互換。擊殺後補回用掉的。", attX + 6, bodyY + 6, attW - 12, DIM);
+            wrapped(g, "兩格投擲物各帶 1 顆，可以選一樣的。擊殺後補回用掉的。", attX + 6, bodyY + 6, attW - 12, DIM);
         }
         renderPreview(g);
         for (int i = 0; i < slotCount(); i++) renderCard(g, i, mouseX, mouseY);

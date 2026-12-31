@@ -63,22 +63,17 @@ public final class GunLoadout {
 
     public void resetAttachments(String gun) { custom.remove(gun); }
 
-    /** 選投擲物：選到另一格已經有的那種就互換，兩格永遠不同。 */
+    /** 選投擲物：兩格各自選，可以選一樣的（不限制）。 */
     public void setThrowable(boolean first, String id) {
-        if (first) {
-            if (id.equals(throwB)) throwB = throwA;
-            throwA = id;
-        } else {
-            if (id.equals(throwA)) throwA = throwB;
-            throwB = id;
-        }
+        if (first) throwA = id;
+        else throwB = id;
     }
 
     public GunLoadout sanitize(Arsenal a) {
         if (!a.large(large)) large = a.defaultLarge();
         if (!a.small(small)) small = a.defaultSmall();
-        if (!THROWABLES.contains(throwA)) throwA = DEFAULT_A.equals(throwB) ? DEFAULT_B : DEFAULT_A;
-        if (!THROWABLES.contains(throwB) || throwB.equals(throwA)) throwB = DEFAULT_B.equals(throwA) ? DEFAULT_A : DEFAULT_B;
+        if (!THROWABLES.contains(throwA)) throwA = DEFAULT_A;
+        if (!THROWABLES.contains(throwB)) throwB = DEFAULT_B;
         custom.keySet().removeIf(g -> !a.large(g) && !a.small(g));
         custom.forEach((gun, m) -> m.entrySet().removeIf(e -> !ATTACH_TYPES.contains(e.getKey()) || !a.fits(gun, e.getKey(), e.getValue())));
         return this;
