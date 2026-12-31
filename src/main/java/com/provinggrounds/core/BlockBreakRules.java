@@ -210,9 +210,9 @@ public final class BlockBreakRules {
         return catMasks.getOrDefault(c, c.defaultMask);
     }
 
-    /** 近戰打方塊的傷害倍率（相對打人的顯示傷害，預設 1/4）。 */
+    /** 近戰打方塊的傷害倍率（相對打人的顯示傷害，預設 1/2）。 */
     public static float meleeRatio() {
-        try { return (float) (double) PGConfig.SERVER.blockMeleeDamageRatio.get(); } catch (IllegalStateException | NullPointerException e) { return 0.25f; }
+        try { return (float) (double) PGConfig.SERVER.blockMeleeDamageRatio.get(); } catch (IllegalStateException | NullPointerException e) { return 0.5f; }
     }
 
     // ── 現在在哪個模式 ──

@@ -771,7 +771,7 @@ public class PGConfig {
                 () -> com.provinggrounds.core.BlockBreakRules.defaultCategoryLines(), o -> o instanceof String);
         blockBreakOverrides = builder.comment("單一方塊或標籤的例外，每行「方塊ID或#標籤=模式[:耐久]」，例 minecraft:stone=br:300、#minecraft:logs=none；耐久省略就沿用（沒有則 100）")
                 .defineListAllowEmpty(List.of("overrides_v1"), () -> List.<String>of(), o -> o instanceof String);
-        blockMeleeDamageRatio = builder.comment("近戰打方塊的傷害倍率（相對打人的顯示傷害）").defineInRange("melee_damage_ratio_v1", 0.25, 0.01, 4.0);
+        blockMeleeDamageRatio = builder.comment("近戰打方塊的傷害倍率（相對打人的顯示傷害；耐久表方塊與道具臨時掩體共用，一般玻璃不受影響）。v1 鍵已淘汰（舊設定檔存了 0.25 會蓋掉新預設）").defineInRange("melee_damage_ratio_v2", 0.5, 0.01, 4.0);
         builder.pop();
 
         builder.comment("槍王之王").push("gun_game");

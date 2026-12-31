@@ -81,11 +81,12 @@ public record MeleeGlassPacket(BlockPos pos, boolean heavy) {
                 shown = (float) (double) (heavy ? com.provinggrounds.config.PGConfig.SERVER.meleeHeavyDamage.get()
                     : com.provinggrounds.config.PGConfig.SERVER.meleeLightDamage.get());
             } catch (IllegalStateException e) { shown = heavy ? 55f : 20f; }
-            return com.provinggrounds.special.DeployedStructures.damage(level, targetPos, shown);
+            // 道具臨時掩體：與耐久表方塊同一個近戰倍率（預設 1/2）
+            return com.provinggrounds.special.DeployedStructures.damage(level, targetPos, shown * com.provinggrounds.core.BlockBreakRules.meleeRatio());
         }
         if (p.getMainHandItem().is(GunCompat.MELEE) && com.provinggrounds.core.BlockDurability.hardnessOf(state) > 0
                 && com.provinggrounds.core.BlockBreakRules.allows(level, targetPos, state)) {
-            // 子彈能打壞的方塊（方塊破壞設定表）：近戰也扣同一份累積傷害，扣的量＝打人的顯示傷害 × 1/4（block_melee_damage_ratio_v1）
+            // 子彈能打壞的方塊（方塊破壞設定表）：近戰也扣同一份累積傷害，扣的量＝打人的顯示傷害 × 1/2（block_melee_damage_ratio_v2）
             float shown;
             try {
                 shown = (float) (double) (heavy ? com.provinggrounds.config.PGConfig.SERVER.meleeHeavyDamage.get()
