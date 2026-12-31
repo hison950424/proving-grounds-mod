@@ -173,13 +173,10 @@ public final class ArmorPaperDollHud {
         };
     }
 
-    /** 畫變化段：增加段淺藍、損失段白色；位置依 bx..bx+bw 內的比例換算（update 已在呼叫前執行）。 */
+    /** 畫損失段（白色）；位置依 bx..bx+bw 內的比例換算（update 已在呼叫前執行）。 */
     private static void drawDelta(GuiGraphics g, DeltaBar d, float cur, float max, int key, int bx, int by, int bw, int bh) {
         if (max <= 0) return;
         int curX = bx + Math.round(bw * Math.min(1f, cur / max));
-        if (!Float.isNaN(d.gainFrom())) {
-            g.fill(bx + Math.round(bw * Math.min(1f, d.gainFrom() / max)), by, curX, by + bh, 0xFFC8F4FF);
-        }
         if (!Float.isNaN(d.lossTop())) {
             g.fill(curX, by, bx + Math.round(bw * Math.min(1f, d.lossTop() / max)), by + bh, 0xFFFFFFFF);
         }

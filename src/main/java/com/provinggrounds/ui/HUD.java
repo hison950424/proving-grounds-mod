@@ -312,9 +312,6 @@ public final class HUD {
         g.fill(x - 1, y - 1, x + bw + 1, y + bh + 1, HP_BG);
         g.fill(x, y, x + Math.round(bw * ratio), y + bh, color);
         DeltaBar.HP.update(hp, max, 0);
-        if (!Float.isNaN(DeltaBar.HP.gainFrom())) {
-            g.fill(x + Math.round(bw * DeltaBar.HP.gainFrom() / max), y, x + Math.round(bw * ratio), y + bh, 0xFFB8FFC8);
-        }
         if (!Float.isNaN(DeltaBar.HP.lossTop())) {
             g.fill(x + Math.round(bw * ratio), y, x + Math.round(bw * Math.min(max, DeltaBar.HP.lossTop()) / max), y + bh, 0xFFFFFFFF);
         }
