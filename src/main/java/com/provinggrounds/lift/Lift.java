@@ -171,16 +171,6 @@ public final class Lift {
         return new AABB(x0, y0, z0, x1, y1, z1);
     }
 
-    /** 樓層面板的範圍（貼著 panelSide 那一側的內緣，表面上方 0.95～1.45 格）。 */
-    @Nullable
-    public AABB panelBox(double surface) {
-        if (panelCell == null) return null;
-        double cx = panelCell.getX() + 0.5 + panelSide.getStepX() * 0.42, cz = panelCell.getZ() + 0.5 + panelSide.getStepZ() * 0.42;
-        boolean onX = panelSide.getAxis() == Direction.Axis.X;
-        double hx = onX ? 0.06 : 0.22, hz = onX ? 0.22 : 0.06;
-        return new AABB(cx - hx, surface + 0.95, cz - hz, cx + hx, surface + 1.45, cz + hz);
-    }
-
     CompoundTag write() {
         CompoundTag t = new CompoundTag();
         t.putLongArray("cells", cells.stream().map(BlockPos::asLong).toList());

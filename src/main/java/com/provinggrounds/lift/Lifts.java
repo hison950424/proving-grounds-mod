@@ -339,6 +339,13 @@ public final class Lifts {
         }
         for (Lift l : next.values()) {
             int[] s = LiftMath.sorted(stops.getOrDefault(l, List.of()));
+            if (stops.getOrDefault(l, List.of()).stream().distinct().count() > s.length) { // 超過 15 層：多的按鈕不算（只留最低的 15 層）
+                for (BlockPos b : w.buttons) {
+                    if (w.byButton.get(b) != l || java.util.Arrays.binarySearch(s, LiftMath.stopOfButton(b.getY())) >= 0) continue;
+                    w.byButton.remove(b);
+                    if (level.getBlockEntity(b) instanceof ElevatorButtonBlockEntity be) be.setLift(null);
+                }
+            }
             if (!java.util.Arrays.equals(s, l.stops)) {
                 l.stops = s;
                 l.queue.retain(s);
@@ -912,10 +919,17 @@ public final class Lifts {
         World w = SERVER.get(p.level().dimension());
         Lift l = w == null ? null : w.byButton.get(button);
         if (l == null) {
-            tell(p, "這顆按鈕水平 2 格內沒有電梯平台", ChatFormatting.YELLOW);
+            boolean over = forButton(p.level(), button) != null; // 有電梯，但這顆已超過 15 層上限（只算最低的 15 層）
+            tell(p, over ? "這部電梯最多 15 層，這顆按鈕不算" : "這顆按鈕水平 2 格內沒有電梯平台", ChatFormatting.YELLOW);
             return;
         }
         request(p, l, LiftMath.stopOfButton(button.getY()), false);
+    }
+
+    /** 在這裡放呼叫按鈕會不會超過一部電梯 15 層的上限（這一層本來就有按鈕不算超過）。 */
+    public static boolean atStopLimit(Level level, BlockPos button) {
+        Lift l = forButton(level, button);
+        return l != null && l.stops.length >= LiftMath.MAX_STOPS && !l.hasStop(LiftMath.stopOfButton(button.getY()));
     }
 
     /** 在平台的面板上選樓層。 */

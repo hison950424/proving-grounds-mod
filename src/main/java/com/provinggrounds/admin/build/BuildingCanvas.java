@@ -682,7 +682,8 @@ public final class BuildingCanvas {
      * 這裡只登記，實際施工在 finalizeShapes 一開頭，之後放的傢俱才不會擋住井道或入口。
      */
     public void elevator(int x0, int z0, int x1, int z1, Direction door, Block wall, Block light, int... floorYs) {
-        wells.add(new Well(x0, z0, x1, z1, door, wall, light, floorYs.clone(), new ArrayList<>()));
+        // 一部電梯最多停 15 層（車廂面板只有 15 顆樓層鈕）：太高的樓（例如 17 層）只停一部分，其餘樓層只有樓梯
+        wells.add(new Well(x0, z0, x1, z1, door, wall, light, com.provinggrounds.lift.LiftMath.trimFloors(floorYs), new ArrayList<>()));
     }
 
     /** 一口電梯井；buttons 是每層按鈕的世界座標（由低到高），給單元測試檢查。 */

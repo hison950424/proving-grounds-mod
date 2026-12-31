@@ -917,7 +917,7 @@ public class PGConfig {
         preciseHitbox = builder.comment("精準命中：子彈要打到人物模型（頭、身體、手、腳）才算數，不再是比模型大的方柱").define("precise_hitbox", true);
         hitboxTolerance = builder.comment("精準命中：每個部位往外放寬幾格（護甲厚度、網路延遲；0.06 約 1 像素）").defineInRange("hitbox_tolerance", 0.06, 0.0, 0.5);
         elevatorSpeed = builder.comment("電梯平台最高速度（格/秒；起步與停靠會加減速）").defineInRange("elevator_speed_v1", 6.0, 1.0, 20.0);
-        elevatorStopSeconds = builder.comment("電梯每站停靠幾秒後才會再出發").defineInRange("elevator_stop_seconds_v1", 3.0, 0.5, 10.0);
+        elevatorStopSeconds = builder.comment("電梯每站停靠幾秒後才會再出發（車門開著的時間，到了自動關門；v2 起預設 7 秒，舊鍵 v1 淘汰）").defineInRange("elevator_stop_seconds_v2", 7.0, 0.5, 15.0);
         quietWalkSpeed = builder.comment("靜走速度：一般走路速度的幾倍").defineInRange("quiet_walk_speed", 0.6, 0.1, 1.0);
         stepVolumeSprint = builder.comment("奔跑腳步聲音量倍率（大於 1 也會傳得比較遠；原版 = 1）").defineInRange("step_volume_sprint", 2.0, 0.0, 8.0);
         stepVolumeWalk = builder.comment("一般走路腳步聲音量倍率").defineInRange("step_volume_walk", 1.0, 0.0, 8.0);

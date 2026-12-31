@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.lift.Lift;
 import com.provinggrounds.lift.LiftMath;
+import com.provinggrounds.lift.LiftPanel;
 import com.provinggrounds.lift.Lifts;
 import com.provinggrounds.registry.PGBlocks;
 import net.minecraft.client.Camera;
@@ -72,6 +73,7 @@ public final class LiftRenderer {
         BakedModel slab = mc.getModelManager().getModel(PLATFORM), panel = mc.getModelManager().getModel(PANEL);
         float partial = mc.isPaused() ? 1f : event.getPartialTick();
         boolean any = false;
+        ClientLift.PanelHit hover = mc.player == null || mc.screen != null ? null : ClientLift.panelHit(mc, mc.player); // 準心正指著的按鈕（畫白色反白）
         for (Lift l : Lifts.all(mc.level)) {
             any |= doors(event, mc, l, ps, buf, cam, partial);
             double y = l.surface(partial);
@@ -87,21 +89,61 @@ public final class LiftRenderer {
                     model(mc, ps, buf, slab, light);
                     ps.popPose();
                 }
-                if (c.equals(l.panelCell()) && l.stops().length > 0) {
-                    ps.pushPose();
-                    ps.translate(c.getX() + 0.5 - cam.x, y - cam.y, c.getZ() + 0.5 - cam.z);
-                    ps.mulPose(Axis.YP.rotationDegrees(180 - l.panelSide().toYRot())); // 模型的面板靠北側、螢幕朝南
-                    ps.pushPose();
-                    ps.translate(-0.5, 0, -0.5);
-                    model(mc, ps, buf, panel, light);
-                    ps.popPose();
-                    ps.translate(0, 1.2, -0.352);
-                    text(mc.font, ps, buf, ClientLift.floorText(l), 0.018f, l.status() == Lift.Status.OK ? 0xFF7CF0FF : 0xFFFF6A5A);
-                    ps.popPose();
-                }
+                if (c.equals(l.panelCell()) && l.stops().length > 0) panel(mc, ps, buf, cam, l, c, y, light, panel, hover);
             }
         }
         if (any) buf.endBatch();
+    }
+
+    /** 面板（背貼牆；樓層字、亮燈、準心反白都在這裡畫，面板本體是靜態模型）。座標單位是 1/16 格，原點在面板左下角，見 LiftPanel。 */
+    private static void panel(Minecraft mc, PoseStack ps, MultiBufferSource buf, Vec3 cam, Lift l, BlockPos c, double y, int light,
+                              BakedModel model, ClientLift.PanelHit hover) {
+        ps.pushPose();
+        ps.translate(c.getX() + 0.5 - cam.x, y - cam.y, c.getZ() + 0.5 - cam.z);
+        ps.mulPose(Axis.YP.rotationDegrees(180 - l.panelSide().toYRot())); // 模型的面板靠北牆、面朝南
+        ps.pushPose();
+        ps.translate(-0.5, LiftPanel.BOTTOM, -0.5);
+        model(mc, ps, buf, model, light);
+        ps.popPose();
+        ps.translate(0, LiftPanel.BOTTOM, 0);
+        double face = -LiftPanel.faceOffset(); // 面板面所在的 z（朝南看得到，viewer 在 z 較大那邊）
+        VertexConsumer glow = buf.getBuffer(RenderType.debugQuads());
+        int here = l.moving() ? -1 : LiftMath.nearest(l.stops(), l.surface());
+        int n = l.stops().length;
+        for (int b = 0; b < LiftPanel.COUNT; b++) {
+            LiftPanel.Rect r = LiftPanel.rect(b);
+            boolean floor = LiftPanel.isFloor(b), exists = floor && b < n;
+            int color = 0;
+            if (exists && l.lit(l.stops()[b])) color = 0xA0FFBE28;                       // 有人按了：琥珀色
+            else if (exists && b == here) color = 0x9040FF70;                            // 電梯停在這一層：綠色
+            if (color != 0) quad(ps, glow, r, face + 0.0015, color);
+            if (ClientLift.justPressed(l, b)) quad(ps, glow, r, face + 0.0025, 0xB0FFFFFF);
+            else if (hover != null && hover.lift() == l && hover.button() == b && (exists || !floor)) quad(ps, glow, r, face + 0.0025, 0x50FFFFFF);
+        }
+        for (int b = 0; b < n; b++) { // 有這一層才寫數字；沒有的就是空按鈕
+            LiftPanel.Rect r = LiftPanel.rect(b);
+            boolean on = l.lit(l.stops()[b]) || b == here;
+            ps.pushPose();
+            ps.translate((r.cx() - LiftPanel.WIDTH / 2) / 16.0, r.cy() / 16.0, face + 0.0035);
+            text(mc.font, ps, buf, LiftPanel.label(b), 0.0145f, on ? 0xFF101418 : 0xFFFFFFFF);
+            ps.popPose();
+        }
+        LiftPanel.Rect h = LiftPanel.HEADER;
+        ps.translate((h.cx() - LiftPanel.WIDTH / 2) / 16.0, h.cy() / 16.0, face + 0.0035);
+        text(mc.font, ps, buf, ClientLift.floorText(l), 0.0175f, l.status() == Lift.Status.OK ? 0xFF7CF0FF : 0xFFFF6A5A);
+        ps.popPose();
+    }
+
+    /** 在面板面上畫一塊有顏色的方形（單位 1/16 格；z 是面板面往外多少）。 */
+    private static void quad(PoseStack ps, VertexConsumer vc, LiftPanel.Rect r, double z, int argb) {
+        var m = ps.last().pose();
+        float x0 = (float) ((r.x0() - LiftPanel.WIDTH / 2) / 16.0), x1 = (float) ((r.x1() - LiftPanel.WIDTH / 2) / 16.0);
+        float y0 = (float) (r.y0() / 16.0), y1 = (float) (r.y1() / 16.0), zz = (float) z;
+        int a = argb >>> 24 & 255, red = argb >> 16 & 255, g = argb >> 8 & 255, b = argb & 255;
+        vc.vertex(m, x0, y0, zz).color(red, g, b, a).endVertex();
+        vc.vertex(m, x1, y0, zz).color(red, g, b, a).endVertex();
+        vc.vertex(m, x1, y1, zz).color(red, g, b, a).endVertex();
+        vc.vertex(m, x0, y1, zz).color(red, g, b, a).endVertex();
     }
 
     /** 正在開關的門：左右門板各自往兩側滑進牆裡。回傳有沒有畫東西。 */

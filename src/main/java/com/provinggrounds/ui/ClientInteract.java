@@ -105,9 +105,9 @@ public final class ClientInteract {
             PGNetwork.sendToServer(new com.provinggrounds.network.PickupItemPacket(ground.getId()));
             return;
         }
-        com.provinggrounds.lift.Lift lift = ClientLift.panelTarget(mc, p);
-        if (lift != null) { // 電梯平台上的樓層面板
-            mc.setScreen(new LiftScreen(lift.master()));
+        ClientLift.PanelHit panel = ClientLift.panelHit(mc, p);
+        if (panel != null) { // 電梯車廂的面板：直接按準心指著的那顆按鈕，不開介面
+            ClientLift.press(panel);
             return;
         }
         HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
@@ -155,7 +155,7 @@ public final class ClientInteract {
             && !com.provinggrounds.special.ActionLock.brainwashed(mc.player) && !com.provinggrounds.special.ActionLock.piloting(mc.player)) {
             HitResult looked = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
             boolean ally = looked instanceof EntityHitResult eh && downedAlly(mc.player, eh.getEntity()); // 空手右鍵也能扶倒地隊友
-            if (ally || ClientLift.panelTarget(mc, mc.player) != null) {
+            if (ally || ClientLift.panelHit(mc, mc.player) != null) {
                 interact(mc, mc.player);
                 event.setCanceled(true);
                 event.setSwingHand(false);
@@ -204,7 +204,8 @@ public final class ClientInteract {
 
     @Nullable
     private static String currentHint(Minecraft mc, LocalPlayer p) {
-        if (ClientLift.panelTarget(mc, p) != null) return "選擇樓層";
+        ClientLift.PanelHit panel = ClientLift.panelHit(mc, p);
+        if (panel != null) return ClientLift.panelHint(panel); // 空按鈕沒有提示
         HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
         if (hit instanceof EntityHitResult eh) return downedAlly(p, eh.getEntity()) ? "扶起" : null;
         if (hit instanceof BlockHitResult bh && hit.getType() == HitResult.Type.BLOCK) return label(mc.level.getBlockState(bh.getBlockPos()), mc, bh.getBlockPos());

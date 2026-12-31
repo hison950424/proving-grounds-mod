@@ -57,8 +57,13 @@ public class ElevatorDoorBlock extends HorizontalDirectionalBlock {
     public static final EnumProperty<LiftDoor.Phase> PHASE = EnumProperty.create("phase", LiftDoor.Phase.class);
     public static final EnumProperty<Leaf> LEAF = EnumProperty.create("leaf", Leaf.class);
 
-    private static final VoxelShape NORTH = Block.box(0, 0, 13, 16, 16, 16), SOUTH = Block.box(0, 0, 0, 16, 16, 3),
-        WEST = Block.box(13, 0, 0, 16, 16, 16), EAST = Block.box(0, 0, 0, 3, 16, 16); // 跟井壁齊平：不留凹槽，乘客才不會被門楣卡住
+    /**
+     * 門板往牆內縮 2 像素（模型 z 11.2～13.6，碰撞與子彈擋 11～14）：門面比兩旁的牆面低，開關時門板被牆面邊緣蓋住，
+     * 看起來是滑進牆裡；車廂側多出的 2 像素是淺凹槽（碰撞箱不在那裡，人可以站進去，防夾範圍 Lifts.doorway 涵蓋它）。
+     * 模型在 tools/make_elevator_assets.py，改這裡要一起改。
+     */
+    private static final VoxelShape NORTH = Block.box(0, 0, 11, 16, 16, 14), SOUTH = Block.box(0, 0, 2, 16, 16, 5),
+        WEST = Block.box(11, 0, 0, 14, 16, 16), EAST = Block.box(2, 0, 0, 5, 16, 16);
 
     public ElevatorDoorBlock(Properties props) {
         super(props);

@@ -46,8 +46,14 @@ public class ElevatorButtonBlock extends BaseEntityBlock {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b) { b.add(FACING); }
 
+    @javax.annotation.Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+        if (Lifts.atStopLimit(ctx.getLevel(), ctx.getClickedPos())) { // 一部電梯最多 15 層
+            if (ctx.getPlayer() != null && !ctx.getLevel().isClientSide)
+                ctx.getPlayer().displayClientMessage(net.minecraft.network.chat.Component.literal("這部電梯已經有 15 層，不能再多放呼叫按鈕").withStyle(net.minecraft.ChatFormatting.RED), true);
+            return null;
+        }
         Direction face = ctx.getClickedFace();
         return defaultBlockState().setValue(FACING, face.getAxis().isHorizontal() ? face : ctx.getHorizontalDirection().getOpposite());
     }

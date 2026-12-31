@@ -17,6 +17,8 @@ public final class LiftMath {
     public static final double CRUSH_GAP = 0.35;
     /** 呼叫按鈕離平台水平最多幾格、往上最多幾格。 */
     public static final int BUTTON_REACH = 2, MAX_RISE = 128;
+    /** 一部電梯最多幾層（車廂面板的樓層鈕只有 15 顆）。 */
+    public static final int MAX_STOPS = 15;
 
     private LiftMath() {}
 
@@ -62,8 +64,17 @@ public final class LiftMath {
         return (int) Math.floorMod(h, (long) count);
     }
 
-    /** 由小到大、去掉重複。 */
+    /** 建築樓層超過 MAX_STOPS 層時挑出要停的樓層：一樓與頂層一定保留，中間平均抽掉多的（回傳新陣列，順序不變）。 */
+    public static int[] trimFloors(int[] floors) {
+        int n = floors.length;
+        if (n <= MAX_STOPS) return floors.clone();
+        int[] out = new int[MAX_STOPS];
+        for (int i = 0; i < MAX_STOPS; i++) out[i] = floors[(int) Math.round(i * (n - 1) / (double) (MAX_STOPS - 1))];
+        return out;
+    }
+
+    /** 由小到大、去掉重複；超過 MAX_STOPS 層只留最低的 15 層。 */
     public static int[] sorted(Collection<Integer> ys) {
-        return ys.stream().distinct().sorted().mapToInt(Integer::intValue).toArray();
+        return ys.stream().distinct().sorted().limit(MAX_STOPS).mapToInt(Integer::intValue).toArray();
     }
 }
