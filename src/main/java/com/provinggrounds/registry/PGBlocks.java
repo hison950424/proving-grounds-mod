@@ -386,7 +386,7 @@ public final class PGBlocks {
         RegistryObject<Block> block = BLOCKS.register("crate_airdrop", () -> new com.provinggrounds.block.AirdropCrateBlock(
             BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(2.5f).sound(SoundType.METAL).noOcclusion()
                 .isViewBlocking((s, l, p) -> false).isSuffocating((s, l, p) -> false)));
-        ITEMS.register("crate_airdrop", () -> new BlockItem(block.get(), new Item.Properties()));
+        ITEMS.register("crate_airdrop", () -> new com.provinggrounds.block.AirdropCrateItem(block.get(), new Item.Properties()));
         return block;
     }
 
