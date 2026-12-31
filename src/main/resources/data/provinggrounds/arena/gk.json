@@ -71,6 +71,9 @@
     },
     {
      "gun": "suffuse:viper2011"
+    },
+    {
+     "gun": "tacz:tec_9"
     }
    ]
   },
@@ -109,6 +112,9 @@
     },
     {
      "gun": "suffuse:ar57"
+    },
+    {
+     "gun": "tacz:hk_mp7a1"
     }
    ]
   },
@@ -144,6 +150,9 @@
     },
     {
      "gun": "suffuse:ks23m"
+    },
+    {
+     "gun": "tacz:m1897"
     }
    ]
   },
@@ -254,6 +263,33 @@
     },
     {
      "gun": "suffuse:aks74u"
+    },
+    {
+     "gun": "tacz:ak74m"
+    },
+    {
+     "gun": "tacz:ak12"
+    },
+    {
+     "gun": "tacz:mk18"
+    },
+    {
+     "gun": "tacz:urgi"
+    },
+    {
+     "gun": "tacz:qr_24"
+    },
+    {
+     "gun": "tacz:mcx_spear_lt"
+    },
+    {
+     "gun": "tacz:scar_mk20"
+    },
+    {
+     "gun": "tacz:hcar"
+    },
+    {
+     "gun": "tacz:m1866"
     }
    ]
   },
@@ -292,6 +328,9 @@
     },
     {
      "gun": "suffuse:qjb951"
+    },
+    {
+     "gun": "tacz:pkm"
     }
    ]
   },
@@ -345,6 +384,15 @@
     },
     {
      "gun": "suffuse:ptrd41"
+    },
+    {
+     "gun": "tacz:svd"
+    },
+    {
+     "gun": "tacz:mrad"
+    },
+    {
+     "gun": "tacz:hm50b"
     }
    ]
   },
