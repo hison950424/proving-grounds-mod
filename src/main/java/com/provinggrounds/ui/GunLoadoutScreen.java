@@ -5,6 +5,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.provinggrounds.client.ClientArenaState;
+import com.provinggrounds.client.ClientBRState;
+import com.provinggrounds.client.ClientTrainingState;
 import com.provinggrounds.client.ClientGunLoadout;
 import com.provinggrounds.client.ClientLobbyData;
 import com.provinggrounds.compat.GunCompat;
@@ -16,6 +18,7 @@ import com.provinggrounds.network.LobbyActionPacket;
 import com.provinggrounds.network.LobbyStatePacket;
 import com.provinggrounds.network.MenuRequestPacket;
 import com.provinggrounds.network.PGNetwork;
+import com.provinggrounds.network.TrainingPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.LightTexture;
@@ -36,13 +39,14 @@ import java.util.Map;
  * 目的: 團隊死鬥的選槍畫面。上方頁籤（大槍／小槍／投擲物），左邊清單、中間 3D 預覽、右邊相容配件，
  *       下面固定一列是目前的大槍、小槍、兩種投擲物，點了就跳到那一項。
  *   - PICK    ：大廳選單按「更改配槍」打開。
- *   - FORCED  ：全員準備後強制跳出，按「確認配槍」才進倒數。
+ *   - FORCED  ：全員準備後跳出，10 秒倒數已經在跑，一邊選槍一邊倒數，不用等全員確認（可按 Esc 關閉，大廳按 M 再開）。
+ *   - TRAINING：訓練場按 M 打開，按「領取配槍」把目前配法的槍與投擲物發到身上；進迷你死鬥或離開訓練場就關閉。
  *   - MATCH   ：對戰中按 M 打開，改的內容下次重生套用。
  *   改動每秒最多送一次給伺服器，關閉或確認時立刻送。
  */
 public final class GunLoadoutScreen extends Screen {
 
-    public enum Mode { PICK, FORCED, MATCH }
+    public enum Mode { PICK, FORCED, MATCH, TRAINING }
 
     private static final int BG = 0xEB0F141E, BORDER = 0xFF2A3344, ACCENT = 0xFFE8D060, TEXT = 0xFFFFFFFF, DIM = 0xFFA0A8B8,
         GOOD = 0xFF4CC864, SEL = 0x45E8D060, HOVER = 0x24FFFFFF, CARD = 0xA010141C;
@@ -56,6 +60,8 @@ public final class GunLoadoutScreen extends Screen {
     }
 
     private static int slot = LARGE;
+    /** 配件分類（SCOPE／EXTENDED_MAG／GRIP／MUZZLE）：右邊一次只列一個分類，跨畫面記住。 */
+    private static String attType = "";
     /** 物品圖示快取（槍、配件、投擲物的 ID 不會重複）。 */
     private static final Map<String, ItemStack> ICONS = new HashMap<>();
 
@@ -63,11 +69,12 @@ public final class GunLoadoutScreen extends Screen {
     @Nullable private final Screen parent;
     private final TdmArsenal arsenal = ClientGunLoadout.ARSENAL;
     private final GunLoadout loadout = ClientGunLoadout.copy();
-    private boolean dirty, confirmed;
+    private boolean dirty;
+    private List<String> attTypes = List.of(); // 目前這把槍有配件可選的分類
     private int age;
 
     private int panelW, panelH, left, top, bodyY, bodyH, cardY;
-    private int listX, listW, midX, midW, attX, attW;
+    private int listX, listW, midX, midW, attX, attW, attTop, attH;
     private int listScroll, attScroll;
     private final List<Row> list = new ArrayList<>(), attachments = new ArrayList<>();
     private Map<String, String> installed = Map.of(); // 目前這把槍的配件（每次改動重算，畫面每幀直接讀）
@@ -86,6 +93,7 @@ public final class GunLoadoutScreen extends Screen {
 
     /** 佔點：只有槍與配件是免費配的，投擲物要花錢買，所以沒有投擲物分頁與卡片。 */
     private boolean domMode() {
+        if (mode == Mode.TRAINING) return false; // 訓練場不花錢，投擲物也能領
         if (mode == Mode.MATCH) return ClientArenaState.get().kind() == 2;
         LobbyStatePacket lobby = ClientLobbyData.get();
         return lobby != null && lobby.gameModeOrdinal() == com.provinggrounds.core.GameManager.GameMode.DOM.ordinal();
@@ -130,6 +138,8 @@ public final class GunLoadoutScreen extends Screen {
         midX = listX + listW + 6;
         midW = attX - 6 - midX;
 
+        attTop = bodyY;
+        attH = bodyH;
         int tx = left + 8;
         String[] tabs = domMode() ? new String[] { "大槍", "小槍" } : new String[] { "大槍", "小槍", "投擲物" };
         if (slot >= slotCount()) slot = LARGE;
@@ -142,17 +152,26 @@ public final class GunLoadoutScreen extends Screen {
 
         int by = top + panelH - 21;
         if (mode == Mode.FORCED) {
-            addRenderableWidget(new PGButton(left + 8, by, 148, 16, Component.literal(confirmed ? "✔ 已確認（可修改再確認）" : "確認配槍"), !confirmed, false, () -> {
-                save();
-                PGNetwork.sendToServer(new LobbyActionPacket(LobbyManager.Action.CONFIRM_CLASS, 0));
-                confirmed = true;
-                rebuildWidgets();
-            }));
-            addRenderableWidget(new PGButton(left + panelW - 90, by, 82, 16, Component.literal("取消準備"), false, false, () -> {
+            addRenderableWidget(new PGButton(left + 8, by, 82, 16, Component.literal("取消準備"), false, false, () -> {
                 PGNetwork.sendToServer(new LobbyActionPacket(LobbyManager.Action.TOGGLE_READY, 0));
                 onClose();
             }));
+            addRenderableWidget(new PGButton(left + panelW - 84, by, 76, 16, Component.literal("先關閉"), true, false, this::onClose));
         } else {
+            if (mode == Mode.TRAINING) {
+                addRenderableWidget(new PGButton(left + 8, by, 58, 16, Component.literal("選單"), false, false, () -> {
+                    MainMenuScreen.openLobbyView();
+                    PGNetwork.sendToServer(new MenuRequestPacket());
+                    minecraft.setScreen(new MainMenuScreen());
+                }));
+                addRenderableWidget(new PGButton(left + 70, by, 72, 16, Component.literal("領取配槍"), true, false, () -> {
+                    save(); // 先把改動送出去，伺服器才用最新配法發槍
+                    PGNetwork.sendToServer(new TrainingPacket(true));
+                }));
+                if (left + 146 + 62 <= left + panelW - 90)
+                    addRenderableWidget(new PGButton(left + 146, by, 62, 16, Component.literal("HUD 設定"), false, false,
+                        () -> minecraft.setScreen(new HudEditScreen(this))));
+            }
             if (mode == Mode.MATCH) {
                 addRenderableWidget(new PGButton(left + 8, by, 58, 16, Component.literal("選單"), false, false, () -> {
                     MainMenuScreen.openLobbyView();
@@ -165,6 +184,21 @@ public final class GunLoadoutScreen extends Screen {
             addRenderableWidget(new PGButton(left + panelW - 84, by, 76, 16, Component.literal("完成"), true, false, this::onClose));
         }
         if (gunSlot()) {
+            computeAttTypes();
+            int perRow = Math.max(1, (attW - 4) / 36);
+            int nRows = (attTypes.size() + perRow - 1) / perRow;
+            if (nRows > 0) {
+                int bw = (attW - 4 - (perRow - 1) * 2) / perRow;
+                for (int i = 0; i < attTypes.size(); i++) {
+                    final String t = attTypes.get(i);
+                    int bx = attX + 2 + (i % perRow) * (bw + 2), byy = bodyY + 2 + (i / perRow) * 17;
+                    addRenderableWidget(new PGButton(bx, byy, bw, 15, Component.literal(GunLoadout.ATTACH_NAMES.get(t)), t.equals(attType), false, () -> {
+                        if (!t.equals(attType)) { attType = t; attScroll = 0; rebuildWidgets(); }
+                    }));
+                }
+                attTop = bodyY + 4 + nRows * 17;
+                attH = Math.max(10, bodyY + bodyH - attTop);
+            }
             addRenderableWidget(new PGButton(midX + midW / 2 - 44, bodyY + bodyH - 18, 88, 15, Component.literal("恢復預設配件"), false, false, () -> {
                 loadout.resetAttachments(current(slot));
                 changed();
@@ -191,32 +225,38 @@ public final class GunLoadoutScreen extends Screen {
                 list.add(new Row(null, null, name + "（" + ids.size() + "）", ItemStack.EMPTY));
                 for (String id : ids) list.add(new Row(id, null, icon(id).getHoverName().getString(), icon(id)));
             });
-            for (String type : GunLoadout.ATTACH_TYPES) {
-                List<String> fit = arsenal.attachments(cur, type);
-                if (fit.isEmpty()) continue;
-                attachments.add(new Row(null, null, GunLoadout.ATTACH_NAMES.get(type), ItemStack.EMPTY));
-                attachments.add(new Row("", type, "不裝", ItemStack.EMPTY));
-                for (String id : fit) {
+            if (!attType.isEmpty()) {
+                attachments.add(new Row("", attType, "不裝", ItemStack.EMPTY));
+                for (String id : arsenal.attachments(cur, attType)) {
                     ItemStack st = ICONS.computeIfAbsent("att:" + id, k -> GunCompat.createAttachment(id));
-                    attachments.add(new Row(id, type, st.getHoverName().getString(), st));
+                    attachments.add(new Row(id, attType, st.getHoverName().getString(), st));
                 }
             }
             installed = loadout.attachments(cur, arsenal);
             preview = arsenal.build(loadout, cur, false);
         }
-        listScroll = clampScroll(list, listScroll);
-        attScroll = clampScroll(attachments, attScroll);
+        listScroll = clampScroll(list, listScroll, bodyH);
+        attScroll = clampScroll(attachments, attScroll, attH);
     }
 
-    private int clampScroll(List<Row> rows, int v) {
+    /** 算這把槍有哪些配件分類可選，並讓目前分類落在其中（不在就改第一個）。 */
+    private void computeAttTypes() {
+        List<String> out = new ArrayList<>();
+        String cur = current(slot);
+        for (String type : GunLoadout.ATTACH_TYPES) if (!arsenal.attachments(cur, type).isEmpty()) out.add(type);
+        attTypes = out;
+        if (!out.contains(attType)) attType = out.isEmpty() ? "" : out.get(0);
+    }
+
+    private int clampScroll(List<Row> rows, int v, int h) {
         int total = 0;
         for (Row r : rows) total += r.height();
-        return Math.max(0, Math.min(Math.max(0, total - bodyH), v));
+        return Math.max(0, Math.min(Math.max(0, total - h), v));
     }
 
     private void changed() {
         dirty = true;
-        if (confirmed) { confirmed = false; }
+        if (mode == Mode.FORCED) save(); // 倒數中改的配法馬上送出，開局時伺服器才用最新的
         rebuildWidgets();
     }
 
@@ -232,13 +272,17 @@ public final class GunLoadoutScreen extends Screen {
         LobbyStatePacket lobby = ClientLobbyData.get();
         switch (mode) {
             case FORCED -> { if (lobby == null || !lobby.inLobby() || lobby.draftPhase() != LobbyManager.DRAFT_CLASS) onClose(); }
+            case TRAINING -> {
+                if (!ClientTrainingState.in() || ClientArenaState.active()
+                    || ClientBRState.get().phase() == ClientBRState.PHASE_PLANE || ClientBRState.get().phase() == ClientBRState.PHASE_ACTIVE) onClose();
+            }
             case PICK -> { if (lobby != null && !lobby.inLobby()) minecraft.setScreen(null); }
             case MATCH -> { if (!ClientArenaState.active()) onClose(); }
         }
     }
 
     @Override public void removed() { save(); }
-    @Override public boolean shouldCloseOnEsc() { return mode != Mode.FORCED; }
+    @Override public boolean shouldCloseOnEsc() { return true; }
     @Override public boolean isPauseScreen() { return false; }
 
     @Override
@@ -255,30 +299,30 @@ public final class GunLoadoutScreen extends Screen {
         g.fill(left, top, left + panelW, top + panelH, BG);
         g.drawString(font, switch (mode) {
             case PICK -> "更改配槍";
-            case FORCED -> "全員已準備：請選擇配槍";
+            case FORCED -> {
+                LobbyStatePacket l = ClientLobbyData.get();
+                int sec = l == null ? -1 : l.countdownSeconds();
+                yield sec >= 0 ? "全員已準備：" + sec + " 秒後開始，可繼續選槍" : "全員已準備：請選擇配槍";
+            }
+            case TRAINING -> "訓練場配槍（按「領取配槍」發到身上）";
             case MATCH -> domMode() ? "更改配槍（準備階段套用）" : "更改配槍（下次重生套用）";
         }, left + 8, top + 8, ACCENT, false);
-        if (mode == Mode.FORCED && ClientLobbyData.get() != null) {
-            var ps = ClientLobbyData.get().players();
-            String s = "已確認 " + ps.stream().filter(e -> !e.spectator() && e.draftDone()).count() + " / " + ps.stream().filter(e -> !e.spectator()).count() + " 人";
-            g.drawString(font, s, left + panelW - 8 - font.width(s), top + 8, GOOD, false);
-        }
 
         box(g, listX, listW);
         box(g, midX, midW);
         box(g, attX, attW);
-        rows(g, list, listX, listW, listScroll, mouseX, mouseY);
+        rows(g, list, listX, listW, listScroll, bodyY, bodyH, mouseX, mouseY);
         if (gunSlot()) {
             if (attachments.isEmpty()) wrapped(g, "這把槍不能裝配件", attX + 6, bodyY + 6, attW - 12, DIM);
-            rows(g, attachments, attX, attW, attScroll, mouseX, mouseY);
+            rows(g, attachments, attX, attW, attScroll, attTop, attH, mouseX, mouseY);
         } else {
             wrapped(g, "兩種投擲物各帶 1 顆，不能重複。選到另一格已經有的那種會互換。擊殺後補回用掉的。", attX + 6, bodyY + 6, attW - 12, DIM);
         }
         renderPreview(g);
         for (int i = 0; i < slotCount(); i++) renderCard(g, i, mouseX, mouseY);
         super.render(g, mouseX, mouseY, partialTick);
-        if (inside(mouseX, mouseY, attX, attW) && gunSlot()) tip(g, attachments, attScroll, attW, mouseX, mouseY);
-        if (inside(mouseX, mouseY, listX, listW)) tip(g, list, listScroll, listW, mouseX, mouseY);
+        if (gunSlot() && inside(mouseX, mouseY, attX, attW, attTop, attH)) tip(g, attachments, attScroll, attW, attTop, mouseX, mouseY);
+        if (inside(mouseX, mouseY, listX, listW, bodyY, bodyH)) tip(g, list, listScroll, listW, bodyY, mouseX, mouseY);
     }
 
     private void box(GuiGraphics g, int x, int w) {
@@ -291,16 +335,16 @@ public final class GunLoadoutScreen extends Screen {
         return installed.getOrDefault(r.type(), "").equals(r.id());
     }
 
-    private void rows(GuiGraphics g, List<Row> rows, int x, int w, int scroll, int mx, int my) {
-        g.enableScissor(x, bodyY, x + w, bodyY + bodyH);
-        int y = bodyY - scroll;
+    private void rows(GuiGraphics g, List<Row> rows, int x, int w, int scroll, int top, int h0, int mx, int my) {
+        g.enableScissor(x, top, x + w, top + h0);
+        int y = top - scroll;
         for (Row r : rows) {
             int h = r.height();
-            if (y + h > bodyY && y < bodyY + bodyH) {
+            if (y + h > top && y < top + h0) {
                 if (r.id() == null) {
                     g.drawString(font, r.label(), x + 4, y + 2, ACCENT, false);
                 } else {
-                    boolean on = selected(r), over = inside(mx, my, x, w) && my >= y && my < y + h;
+                    boolean on = selected(r), over = inside(mx, my, x, w, top, h0) && my >= y && my < y + h;
                     g.fill(x + 1, y, x + w - 1, y + h - 1, on ? SEL : over ? HOVER : 0x10FFFFFF);
                     if (on) g.fill(x + 1, y, x + 3, y + h - 1, ACCENT);
                     if (!r.icon().isEmpty()) g.renderItem(r.icon(), x + 5, y);
@@ -313,8 +357,8 @@ public final class GunLoadoutScreen extends Screen {
         g.disableScissor();
     }
 
-    private void tip(GuiGraphics g, List<Row> rows, int scroll, int w, int mx, int my) {
-        Row r = rowAt(rows, scroll, my);
+    private void tip(GuiGraphics g, List<Row> rows, int scroll, int w, int top, int mx, int my) {
+        Row r = rowAt(rows, scroll, top, my);
         if (r != null && r.id() != null && font.width(r.label()) > w - 28) g.renderTooltip(font, Component.literal(r.label()), mx, my);
     }
 
@@ -387,12 +431,16 @@ public final class GunLoadoutScreen extends Screen {
     // ── 操作 ────────────────────────────────────────────────────────────────
 
     private boolean inside(double mx, double my, int x, int w) {
-        return mx >= x && mx < x + w && my >= bodyY && my < bodyY + bodyH;
+        return inside(mx, my, x, w, bodyY, bodyH);
+    }
+
+    private boolean inside(double mx, double my, int x, int w, int top, int h) {
+        return mx >= x && mx < x + w && my >= top && my < top + h;
     }
 
     @Nullable
-    private Row rowAt(List<Row> rows, int scroll, double my) {
-        int y = bodyY - scroll;
+    private Row rowAt(List<Row> rows, int scroll, int top, double my) {
+        int y = top - scroll;
         for (Row r : rows) {
             if (my >= y && my < y + r.height()) return r;
             y += r.height();
@@ -416,8 +464,8 @@ public final class GunLoadoutScreen extends Screen {
             return true;
         }
         Row r = null;
-        if (inside(mx, my, listX, listW)) r = rowAt(list, listScroll, my);
-        else if (gunSlot() && inside(mx, my, attX, attW)) r = rowAt(attachments, attScroll, my);
+        if (inside(mx, my, listX, listW)) r = rowAt(list, listScroll, bodyY, my);
+        else if (gunSlot() && inside(mx, my, attX, attW, attTop, attH)) r = rowAt(attachments, attScroll, attTop, my);
         if (r == null || r.id() == null || selected(r)) return false;
         PGButton.playClick(1.0f);
         if (r.type() != null) loadout.setAttachment(current(slot), r.type(), r.id(), arsenal);
@@ -446,8 +494,8 @@ public final class GunLoadoutScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double delta) {
         int step = (int) Math.round(-delta * ROW_H * 2);
-        if (inside(mx, my, listX, listW)) listScroll = clampScroll(list, listScroll + step);
-        else if (inside(mx, my, attX, attW)) attScroll = clampScroll(attachments, attScroll + step);
+        if (inside(mx, my, listX, listW)) listScroll = clampScroll(list, listScroll + step, bodyH);
+        else if (inside(mx, my, attX, attW)) attScroll = clampScroll(attachments, attScroll + step, attH);
         else if (inside(mx, my, midX, midW)) zoom = Math.max(0.5f, Math.min(3f, zoom + (float) delta * 0.1f));
         else return super.mouseScrolled(mx, my, delta);
         return true;

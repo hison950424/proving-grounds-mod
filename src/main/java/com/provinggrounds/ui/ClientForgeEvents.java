@@ -40,7 +40,8 @@ public final class ClientForgeEvents {
         if (mc.player != null) {
             int draft = com.provinggrounds.client.ClientLobbyData.consumePendingDraft();
             var lobby = com.provinggrounds.client.ClientLobbyData.get();
-            if (draft == 0 && lobby != null && lobby.inLobby() && lobby.draftPhase() != 0 && mc.screen == null) {
+            if (draft == 0 && lobby != null && lobby.inLobby() && lobby.draftPhase() != 0 && mc.screen == null
+                && lobby.draftPhase() != com.provinggrounds.core.LobbyManager.DRAFT_CLASS) { // 配槍階段可以自己關掉，不自動重開
                 // 強制選角／選道具階段中若尚未確認且畫面空著，自動重新顯示
                 for (var e : lobby.players()) {
                     if (e.id().equals(mc.player.getUUID()) && !e.spectator() && !e.draftDone()) {
@@ -76,6 +77,15 @@ public final class ClientForgeEvents {
             } else if (phase == ClientBRState.PHASE_PLANE || phase == ClientBRState.PHASE_ACTIVE) {
                 // 遊戲中：M 開大地圖（大地圖左上有「選單」按鈕）
                 mc.setScreen(new BigMapScreen());
+            } else if (com.provinggrounds.client.ClientLobbyData.get() != null && com.provinggrounds.client.ClientLobbyData.get().inLobby()
+                    && com.provinggrounds.client.ClientLobbyData.get().draftPhase() == com.provinggrounds.core.LobbyManager.DRAFT_CLASS
+                    && (com.provinggrounds.client.ClientLobbyData.get().gameModeOrdinal() == com.provinggrounds.core.GameManager.GameMode.TDM.ordinal()
+                        || com.provinggrounds.client.ClientLobbyData.get().gameModeOrdinal() == com.provinggrounds.core.GameManager.GameMode.DOM.ordinal())) {
+                // 全員已準備、倒數中：M 重新打開配槍畫面（主選單按「取消準備」前不用回去）
+                mc.setScreen(new GunLoadoutScreen(GunLoadoutScreen.Mode.FORCED, null));
+            } else if (com.provinggrounds.client.ClientTrainingState.in()) {
+                // 訓練場：M 開和團隊死鬥相同的選槍畫面（左下「選單」鈕才是主選單）；進迷你死鬥後 in() 為 false，就不會開
+                mc.setScreen(new GunLoadoutScreen(GunLoadoutScreen.Mode.TRAINING, null));
             } else {
                 // 大廳（含開局前的準備倒數、結算）：M 開主選單
                 PGNetwork.sendToServer(new MenuRequestPacket());
@@ -296,6 +306,7 @@ public final class ClientForgeEvents {
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientMenuData.clear();
         com.provinggrounds.network.VenueBoardPacket.clear();
+        com.provinggrounds.client.ClientTrainingState.clear();
         ClientRankResult.clear();
         ClientAchievementToast.clear();
         AchievementScreen.clear();

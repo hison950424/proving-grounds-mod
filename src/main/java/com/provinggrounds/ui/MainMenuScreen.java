@@ -1205,7 +1205,8 @@ public class MainMenuScreen extends Screen {
     @Nullable
     private String lobbyHint(@Nullable LobbyStatePacket lobby, @Nullable MenuDataPacket menu) {
         if (lobby == null || menu == null) return Tr.t("lobby.loading");
-        if (lobby.draftPhase() == LobbyManager.DRAFT_CLASS) return "全員已準備：正在選擇配槍中…";
+        if (lobby.draftPhase() == LobbyManager.DRAFT_CLASS)
+            return lobby.countdownSeconds() >= 0 ? "全員已準備：" + lobby.countdownSeconds() + " 秒後開始（按 M 可繼續選槍）" : "全員已準備：正在選擇配槍中…";
         if (lobby.draftPhase() == LobbyManager.DRAFT_SPECIAL) return "全員已選完職業：正在選擇佔點特殊道具中…";
         if (lobby.countdownSeconds() >= 0) return Tr.t("lobby.countdown", lobby.countdownSeconds());
         if (!lobby.inLobby()) return Tr.t("lobby.in_game", menu.status());

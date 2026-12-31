@@ -369,6 +369,12 @@ public final class VenueCombat {
                 if (negative(e.getEffect())) p.removeEffect(e.getEffect());
             }
         }
+        // 訓練場狀態同步給客戶端（M 開選槍畫面；進迷你死鬥或離開就不能開），只在變動時送
+        if (!(p instanceof com.provinggrounds.modes.br.ai.AiPlayer)) {
+            boolean tr = inTraining(p);
+            if (tr ? TRAINING_SYNCED.add(p.getUUID()) : TRAINING_SYNCED.remove(p.getUUID()))
+                com.provinggrounds.network.PGNetwork.sendTo(p, new com.provinggrounds.network.TrainingPacket(tr));
+        }
         boolean want = inDeathmatch(p);
         hideSoloName(p, want);
         if (want) keepKnifeSlot(p);
@@ -520,9 +526,32 @@ public final class VenueCombat {
         return best;
     }
 
+    /** 已經告訴客戶端「你在訓練場」的人。 */
+    private static final java.util.Set<java.util.UUID> TRAINING_SYNCED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Map<java.util.UUID, Integer> TRAINING_CLAIMED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 訓練場「領取配槍」：把玩家目前的配法（大槍、小槍、兩種投擲物）發到身上；不在訓練場（例如進了迷你死鬥）一律不給。 */
+    public static void claimTrainingGear(ServerPlayer p) {
+        if (!p.isAlive() || p instanceof com.provinggrounds.modes.br.ai.AiPlayer || !inTraining(p)) return;
+        Integer last = TRAINING_CLAIMED.get(p.getUUID());
+        if (last != null && p.tickCount - last >= 0 && p.tickCount - last < 20) return; // 每秒最多領一次，防連點
+        TRAINING_CLAIMED.put(p.getUUID(), p.tickCount);
+        var l = com.provinggrounds.modes.arena.GunLoadouts.get(p);
+        var arsenal = com.provinggrounds.modes.arena.GunLoadouts.ARSENAL;
+        for (ItemStack st : new ItemStack[] { arsenal.build(l, l.large, false), arsenal.build(l, l.small, false),
+                com.provinggrounds.modes.br.RespawnKit.parse(l.throwA), com.provinggrounds.modes.br.RespawnKit.parse(l.throwB) }) {
+            if (st.isEmpty()) continue;
+            if (!p.getInventory().add(st) && !st.isEmpty()) p.drop(st, false); // 背包滿了就掉在腳邊
+        }
+        p.inventoryMenu.broadcastChanges();
+        p.displayClientMessage(net.minecraft.network.chat.Component.literal("已領取配槍（大槍、小槍、投擲物）"), true);
+    }
+
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         IMMEDIATE.remove(event.getEntity().getUUID());
+        TRAINING_SYNCED.remove(event.getEntity().getUUID());
+        TRAINING_CLAIMED.remove(event.getEntity().getUUID());
         ARMOR_APPLIED.remove(event.getEntity().getUUID());
         if (event.getEntity() instanceof ServerPlayer sp) hideSoloName(sp, false);
         LOADOUT.remove(event.getEntity().getUUID());

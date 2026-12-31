@@ -269,6 +269,7 @@ public final class LobbyManager {
 
     /** 推進強制選角／選道具階段：全部選完後進下一階段或進入 10 秒大廳倒數。 */
     private void checkDraftAdvance(MinecraftServer server) {
+        if (draftPhase == DRAFT_CLASS) return; // 配槍階段不再等全員確認：倒數與選槍同時進行，開局時用各人存好的配法
         if (draftPhase == DRAFT_NONE || !allDraftDone(server)) return;
         draftPhase = DRAFT_NONE;
         draftDone.clear();
@@ -303,9 +304,11 @@ public final class LobbyManager {
                         broadcastChat(server, Component.literal("[PG] 無法開始：" + balance).withStyle(ChatFormatting.RED));
                         ready.clear();
                     } else {
+                        // 一邊選槍一邊倒數：配槍畫面跳出的同時倒數就開始，不等全員確認；開局用各人當下存好的配法
                         draftPhase = DRAFT_CLASS;
                         draftDone.clear();
-                        broadcastChat(server, Component.literal("[PG] 全員已準備！請選擇" + "配槍" + "，全員選完後開始 10 秒倒數。").withStyle(ChatFormatting.AQUA));
+                        countdownTicks = ALL_READY_SECONDS * 20;
+                        broadcastChat(server, Component.literal("[PG] 全員已準備，" + ALL_READY_SECONDS + " 秒後開始遊戲！倒數期間可以繼續選槍。").withStyle(ChatFormatting.AQUA));
                     }
                 } else {
                     countdownTicks = ALL_READY_SECONDS * 20;
