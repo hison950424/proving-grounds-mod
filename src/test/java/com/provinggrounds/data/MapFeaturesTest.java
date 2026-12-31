@@ -126,6 +126,17 @@ class MapFeaturesTest {
     }
 
     @Test
+    void landmarksOnlyForSpecificMaps() {
+        var neon = MapFeatures.landmarks("霓虹深城", 6.0, 7.0);
+        assertEquals(2, neon.size());
+        assertTrue(neon.get(0).title().contains("滑索"));
+        assertTrue(neon.get(1).text().contains("6 格／秒") && neon.get(1).text().contains("停 7 秒"));
+        assertEquals(1, MapFeatures.landmarks("焦土廢城", 6.0, 7.0).size());
+        assertTrue(MapFeatures.landmarks("經典", 6.0, 7.0).isEmpty());
+        assertTrue(MapFeatures.landmarks(null, 6.0, 7.0).isEmpty());
+    }
+
+    @Test
     void numberFormatting() {
         assertEquals("65%", MapFeatures.pct(0.65));
         assertEquals("2.5%", MapFeatures.pct(0.025));

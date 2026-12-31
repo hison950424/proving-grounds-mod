@@ -41,7 +41,7 @@ public final class MapFeatures {
     public static List<Item> of(MapRegistry.BRMap map) {
         PGConfig c = PGConfig.SERVER;
         List<HotZones.Zone> hot = map.hotZones();
-        return describe(new Facts(
+        List<Item> items = describe(new Facts(
             map.name, map.radius, map.planeHeight(),
             MapHazards.kindOf(map.name) == MapHazards.Kind.CASTLE && map.castleSeed == 0 ? MapHazards.Kind.NONE : MapHazards.kindOf(map.name), c.hazardsEnabled.get(),
             c.hazardToxicWaterDamage.get(),
@@ -58,6 +58,30 @@ public final class MapFeatures {
             c.lootSpawnChance.get(), map.isWasteland(), c.wastelandSpawnMultiplier.get(),
             c.lootWeightLow.get(), c.lootWeightMid.get(), c.lootWeightHigh.get(),
             hot.size(), hot.isEmpty() ? 0 : hot.get(0).r(), map.hotSpawnMultiplier(), c.hotHighWeightMultiplier.get(), map.hotPointRatio()));
+        // 地圖限定的建築與移動機制（霓虹滑索等）：放在環境機制之後、出箱率之前
+        items.addAll(2, landmarks(map.name, c.elevatorSpeed.get(), c.elevatorStopSeconds.get()));
+        return items;
+    }
+
+    /** 只有特定地圖才有的設施與移動機制（不屬於 {@link MapHazards.Kind} 的環境機制）；純文字，可單測。 */
+    public static List<Item> landmarks(String mapName, double liftSpeed, double liftStopSeconds) {
+        List<Item> out = new ArrayList<>();
+        String n = mapName == null ? "" : mapName.trim();
+        switch (n) {
+            case "霓虹深城" -> {
+                out.add(new Item("滑索（本地圖限定）", "屋頂與屋頂之間、屋頂與地面立柱之間架有約 20 條電動滑索，兩端是馬達座。"
+                    + "跳起後在空中再按一次跳，手能搆到線（線下約 1.8 格內）就掛上去；看向哪一端就往哪一端滑，速度固定約 12 格／秒。"
+                    + "按 S 反向，跳或蹲放手，到端點自動放手並落在柱子旁。放手後約 0.6 秒內不能立刻再掛。"
+                    + "騎乘時雙手舉過頭，視同空手：所有物品與武器都不能用，別人看得到你舉手。AI 也會搭滑索。"));
+                out.add(new Item("天橋與大樓電梯", "較高的大樓之間有三層玻璃天橋（高度約 15／30／45 格）。"
+                    + "每棟大樓有兩部封閉式電梯，每層都有滑門：在井旁按呼叫鈕，車廂內的大面板（最多 15 層）用互動鍵或空手右鍵按樓層與開關門。"
+                    + "平台最高速約 " + num(liftSpeed) + " 格／秒，每站開門停 " + num(liftStopSeconds) + " 秒；平台下方有人時會停在頭上，持續擠壓傷人，可從井內開門逃出。"
+                    + "大樓的樓梯只有 1 格寬。AI 不會搭電梯。"));
+            }
+            case "焦土廢城" -> out.add(new Item("高價值據點", "廢墟物資稀少，只有「地堡金庫」（只有一道正門、內部迴廊與庫房）與「輻射觀測站」（三層、雷達盤）物資集中，是主要的搶點。"));
+            default -> { }
+        }
+        return out;
     }
 
     public static List<Item> describe(Facts f) {

@@ -75,6 +75,12 @@ public class BigMapScreen extends Screen {
     private boolean featDock, featOverlay, featOverlayOpen;
     private int featX, featY, featW, featH;
     private int featScroll, featMaxScroll;
+    /** 左欄（地圖選擇＋標題＋特色說明）：側欄靠左時才有；寬度與左邊界。 */
+    private int leftX, leftW;
+    /** 地圖下拉按鈕的 y 與高（點在按鈕上＝收起選單用）。 */
+    private int dropBtnY = 5, dropBtnH = 18;
+    /** 這個畫面開啟後是否已依「目前所在位置」自動挑過預覽地圖。 */
+    private boolean autoPicked;
 
     public BigMapScreen() {
         this(-1);
@@ -97,6 +103,10 @@ public class BigMapScreen extends Screen {
         else { mapSize = avail; featOverlay = true; }
         mapX = (width - mapSize) / 2;
         mapY = 28;
+        leftW = featDock ? Math.max(0, Math.min(230, mapX - 18)) : 0;
+        leftX = mapX - 10 - leftW;
+        if (featDock && leftW < 60) featDock = false; // 左邊放不下：退回浮層
+        if (!featDock && !featOverlay) featOverlay = true;
         ctxOpen = false;
         mapDropOpen = false;
         // 每次打開都要一次最新資料：上次可能預覽過別張地圖，要換回大廳選定那張的俯視圖
@@ -104,6 +114,7 @@ public class BigMapScreen extends Screen {
             PGNetwork.sendToServer(new MenuRequestPacket());
         }
         requested = true;
+        autoPickCurrentMap(); // 在某張地圖範圍內就先預覽那一張（排在選單請求之後送，後到的圖才是最後顯示的）
         seenMenuVer = ClientMenuData.version();
         computeFull();
         if (span <= 0) resetView();
@@ -117,10 +128,24 @@ public class BigMapScreen extends Screen {
         addRenderableWidget(new PGButton(mapX + 66, 5, 64, 18, Component.literal("HUD 設定"), false, false,
             () -> Minecraft.getInstance().setScreen(new HudEditScreen(this))));
 
-        // 非對局中所有玩家都可以在上方工具列切換預覽任意一張大逃殺地圖
+        // 非對局中所有玩家都可以切換預覽任意一張大逃殺地圖：側欄靠左時放在左欄最上面，否則放上方工具列
         if (!isInActiveBR()) {
             MenuDataPacket menu = ClientMenuData.get();
-            if (menu != null && !menu.maps().isEmpty()) {
+            if (menu != null && !menu.maps().isEmpty() && featDock) {
+                MenuDataPacket.MapEntry cur = currentLobbyMap();
+                String curName = cur == null ? "選擇地圖"
+                    : "#" + cur.id() + " " + (cur.name().isBlank() ? "地圖" : cur.name());
+                dropW = leftW;
+                dropX = leftX;
+                dropBtnY = mapY;
+                dropBtnH = 18;
+                dropY = mapY + 20;
+                String btnText = font.plainSubstrByWidth(curName, dropW - 18) + " ▾";
+                addRenderableWidget(new PGButton(dropX, dropBtnY, dropW, dropBtnH, Component.literal(btnText), mapDropOpen, false, () -> {
+                    ctxOpen = false;
+                    mapDropOpen = !mapDropOpen;
+                }));
+            } else if (menu != null && !menu.maps().isEmpty()) {
                 int availW = (mapX + mapSize - 66 - 66) - (mapX + 136); // 右邊留給「清除標點」與「關閉」
                 if (availW >= 72) {
                     MenuDataPacket.MapEntry cur = currentLobbyMap();
@@ -129,6 +154,8 @@ public class BigMapScreen extends Screen {
                     dropW = Math.min(180, availW);
                     dropX = mapX + 136 + (availW - dropW) / 2;
                     dropY = 25;
+                    dropBtnY = 5;
+                    dropBtnH = 18;
                     String btnText = font.plainSubstrByWidth(curName, dropW - 18) + " ▾";
                     addRenderableWidget(new PGButton(dropX, 5, dropW, 18, Component.literal(btnText), mapDropOpen, false, () -> {
                         ctxOpen = false;
@@ -296,7 +323,7 @@ public class BigMapScreen extends Screen {
             }
             mapDropOpen = false;
             // 點在下拉按鈕本身＝關閉選單；不往下傳，否則按鈕會再把選單打開
-            if (mx >= dropX && mx < dropX + dropW && my >= 5 && my < 23) return true;
+            if (mx >= dropX && mx < dropX + dropW && my >= dropBtnY && my < dropBtnY + dropBtnH) return true;
             super.mouseClicked(mx, my, button);
             return true;
         }
@@ -478,7 +505,13 @@ public class BigMapScreen extends Screen {
         // 標題、座標、說明
         String mainTitle = !activeBR && lobbyMap != null ? Tr.t("map.preview_title", lobbyMap.name()) : Tr.t("map.title");
         String noImgNote = curImg == null ? Tr.t("map.no_image").trim() : null;
-        renderMapTitle(g, mainTitle, noImgNote);
+        int leftBottom = 0;
+        if (featDock) {
+            boolean hasSel = !activeBR && ClientMenuData.get() != null && !ClientMenuData.get().maps().isEmpty();
+            leftBottom = renderLeftTitle(g, mainTitle, noImgNote, mapY + (hasSel ? 22 : 0));
+        } else {
+            renderMapTitle(g, mainTitle, noImgNote);
+        }
         String keyLabel = ClientModEvents.OPEN_MENU.getTranslatedKeyMessage().getString();
         String help = Tr.t(isAdmin() ? "map.help_admin" : "map.help", keyLabel);
         if (inMap(mouseX, mouseY)) {
@@ -493,10 +526,10 @@ public class BigMapScreen extends Screen {
         }
         g.drawString(font, help, helpX, mapY + mapSize + 5, TEXT_DIM, false);
         if (featDock) {
-            featX = mapX + mapSize + 10;
-            featW = Math.min(width - featX - 8, 230);
-            featY = mapY;
-            featH = mapSize;
+            featX = leftX;
+            featW = leftW;
+            featY = leftBottom + 6;
+            featH = mapY + mapSize - featY;
         } else if (featOverlay && featOverlayOpen) {
             featX = mapX + 8;
             featY = mapY + 8;
@@ -580,6 +613,48 @@ public class BigMapScreen extends Screen {
             g.fill(dropX + dropW - 3, dropY + 2, dropX + dropW - 1, dropY + dropH - 2, 0x35FFFFFF);
             g.fill(dropX + dropW - 3, barY, dropX + dropW - 1, barY + barH, ACCENT);
         }
+    }
+
+    /** 左欄的地圖標題框（在地圖選擇按鈕下面）；回傳框底的 y，特色說明接在它下面。 */
+    private int renderLeftTitle(GuiGraphics g, String mainTitle, @Nullable String subTitle, int y) {
+        int maxTextW = leftW - 12;
+        List<FormattedCharSequence> mainLines = font.split(Component.literal(mainTitle), maxTextW);
+        List<FormattedCharSequence> subLines = (subTitle != null && !subTitle.isEmpty())
+            ? font.split(Component.literal(subTitle), maxTextW) : List.of();
+        int boxH = (mainLines.size() + subLines.size()) * 11 + 8;
+        g.fill(leftX - 1, y - 1, leftX + leftW + 1, y + boxH + 1, BORDER);
+        g.fill(leftX, y, leftX + leftW, y + boxH, BG);
+        int ty = y + 5;
+        for (FormattedCharSequence line : mainLines) {
+            g.drawString(font, line, leftX + 6, ty, ACCENT, false);
+            ty += 11;
+        }
+        for (FormattedCharSequence line : subLines) {
+            g.drawString(font, line, leftX + 6, ty, TEXT_DIM, false);
+            ty += 11;
+        }
+        return y + boxH;
+    }
+
+    /** 玩家所在位置落在某張大逃殺地圖範圍內（水平距離不超過半徑、主世界）就預覽那一張；重疊時取最靠中心的。選單資料還沒到就等下次。 */
+    private void autoPickCurrentMap() {
+        if (autoPicked || forcedPreviewMapId >= 0 || isInActiveBR()) return;
+        MenuDataPacket menu = ClientMenuData.get();
+        if (menu == null) return;
+        autoPicked = true;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || mc.level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return;
+        int best = -1;
+        double bestRatio = 2.0;
+        for (MenuDataPacket.MapEntry m : menu.maps()) {
+            if (m.radius() <= 0) continue;
+            double ratio = Math.hypot(mc.player.getX() - m.cx(), mc.player.getZ() - m.cz()) / m.radius();
+            if (ratio <= 1.0 && ratio < bestRatio) { bestRatio = ratio; best = m.id(); }
+        }
+        if (best < 0) return;
+        forcedPreviewMapId = best;
+        seenMapId = Integer.MIN_VALUE;
+        PGNetwork.sendToServer(new com.provinggrounds.network.MapPreviewPacket(best));
     }
 
     private void renderMapTitle(GuiGraphics g, String mainTitle, @Nullable String subTitle) {
