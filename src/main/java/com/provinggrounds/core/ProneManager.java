@@ -99,14 +99,15 @@ public final class ProneManager {
         }
         long now = p.level().getGameTime();
         UUID id = p.getUUID();
+        boolean creative = p.isCreative(); // 創造模式：不受「落地才能站起」與起身／再趴下冷卻限制（方便測試身法）
         if (PRONE.contains(id)) {
             // AH-02 第一段：沒完全接觸地面（空中）不能站起；落地後要等起身冷卻
-            if (!(p.onGround() || p.isInWater() || p.onClimbable()) || AIR_PRONE.contains(id)) {
+            if (!creative && (!(p.onGround() || p.isInWater() || p.onClimbable()) || AIR_PRONE.contains(id))) {
                 actionBar(p, "落地後才能站起來");
                 return;
             }
             Long standAt = STAND_AT.get(id);
-            if (standAt != null && now < standAt) {
+            if (!creative && standAt != null && now < standAt) {
                 actionBar(p, "動作冷卻中…");
                 return;
             }
@@ -117,13 +118,18 @@ public final class ProneManager {
             PRONE.remove(id);
             DIVING.remove(id);
             STAND_AT.remove(id);
+            AIR_PRONE.remove(id);
             p.setForcedPose(null);
-            STANDING_UP.put(id, now); // AH-02 第二段：站穩前凍結再趴下冷卻
+            if (creative) {
+                STANDING_UP.remove(id);
+            } else {
+                STANDING_UP.put(id, now); // AH-02 第二段：站穩前凍結再趴下冷卻
+            }
             REPRONE_AT.remove(id);
         } else {
             // AH-02 第二段：還沒完全站起來、或再趴下冷卻沒過 → 不能趴下（地面或空中都一樣）
             Long rp = REPRONE_AT.get(id);
-            if (STANDING_UP.containsKey(id) || (rp != null && now < rp)) {
+            if (!creative && (STANDING_UP.containsKey(id) || (rp != null && now < rp))) {
                 actionBar(p, "動作冷卻中…");
                 return;
             }
@@ -137,10 +143,12 @@ public final class ProneManager {
             p.setForcedPose(Pose.SWIMMING);
             p.setSprinting(false);
             if (inAir) {
-                AIR_PRONE.add(id);          // 落地當 tick 才開始倒數起身冷卻
-                STAND_AT.put(id, now + cooldownTicks()); // 0.89.5：起身冷卻從趴下（飛撲）那刻起算，空中時間也計入；站起還要等落地
+                if (!creative) {
+                    AIR_PRONE.add(id);          // 落地當 tick 才開始倒數起身冷卻
+                    STAND_AT.put(id, now + cooldownTicks()); // 0.89.5：起身冷卻從趴下（飛撲）那刻起算，空中時間也計入；站起還要等落地
+                }
                 tryStartDive(p, now, hint);
-            } else {
+            } else if (!creative) {
                 STAND_AT.put(id, now + cooldownTicks());
             }
         }

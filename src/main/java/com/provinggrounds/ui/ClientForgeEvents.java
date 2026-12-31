@@ -146,6 +146,33 @@ public final class ClientForgeEvents {
         }
     }
 
+    /**
+     * 創造模式飛行限制：只有「沒按任何方向鍵」時連按兩次跳躍才會進入飛行，按著方向鍵時雙擊跳躍不起飛（創造也能測身法）。
+     * 原版切換飛行的判斷在輸入更新（本事件）之後、同一 tick 的 aiStep 內，且要 mayfly；
+     * 所以按著方向鍵（且還沒在飛）時，這一 tick 暫時把 mayfly 關掉（連第一下跳躍的計時都不會啟動），tick 結束再還原。
+     * 飛行中雙擊跳躍關閉飛行維持原版（任何時候都可以）。
+     */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void onCreativeFlyGate(net.minecraftforge.client.event.MovementInputUpdateEvent event) {
+        if (!(event.getEntity() instanceof net.minecraft.client.player.LocalPlayer p) || !p.isAlive() || !p.isCreative()) return;
+        var ab = p.getAbilities();
+        if (!ab.mayfly || ab.flying) return;
+        var in = event.getInput();
+        if (in.up || in.down || in.left || in.right) {
+            ab.mayfly = false;
+            flyGateSuspended = true;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onCreativeFlyGateRestore(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !flyGateSuspended) return;
+        flyGateSuspended = false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && mc.player.isCreative()) mc.player.getAbilities().mayfly = true;
+    }
+
+    private static boolean flyGateSuspended;
     private static boolean sneakWasDown, jumpWasDown;
     private static long lastProneRequest = 0;
 
