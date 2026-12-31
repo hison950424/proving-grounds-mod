@@ -849,7 +849,7 @@ public class PGConfig {
         autoTtk = builder.comment("半自動狙擊（射手步槍）與未分類槍種的目標 TTK（秒）").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
         pistolTtk = builder.comment("手槍的目標 TTK（秒）").defineInRange("pistol_ttk_v2", 2.6, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.4）
         pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數），讓初始手槍最弱、商店手槍一把比一把強；沒列到的手槍照 pistol_ttk")
-            .defineList("pistol_shots_v2", java.util.List.of("tacz:cz75=15", "tacz:glock_17=13", "tacz:rhino357=5", "tacz:p320=8", "tacz:b93r=14", "tacz:deagle=4"),
+            .defineList("pistol_shots_v3", java.util.List.of("tacz:cz75=15", "tacz:glock_17=13", "tacz:rhino357=5", "tacz:p320=8", "tacz:b93r=14", "tacz:deagle=4", "tacz:tec_9=28"),
                 o -> o instanceof String);
         cz75HipSpread = builder.comment("CZ75 腰射（站、走、蹲、趴）散布倍率；1 = 原本，越大越不準").defineInRange("cz75_hip_spread_v1", 1.3, 0.1, 10.0);
         cz75AimSpread = builder.comment("CZ75 開鏡散布倍率；1 = 原本，越大越不準").defineInRange("cz75_aim_spread_v1", 1.5, 0.1, 10.0);
