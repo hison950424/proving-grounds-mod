@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
 public class ClientSettingsScreen extends Screen {
     private static final int BG = 0xEB0F141E, BORDER = 0xFF2A3344, ACCENT = 0xFFE8D060, TEXT_DIM = 0xFFA0A8B8;
     @Nullable private final Screen parent;
-    private PGButton flashBtn, gunBtn;
+    private PGButton flashBtn, gunBtn, styleBtn;
     private int panelW, panelH, left, top;
 
     public ClientSettingsScreen(@Nullable Screen parent) {
@@ -43,11 +43,20 @@ public class ClientSettingsScreen extends Screen {
             gunBtn.setMessage(gunLabel());
         });
         addRenderableWidget(gunBtn);
+        styleBtn = new PGButton(x, top + 144, w, 18, styleLabel(), false, false, () -> {
+            ClientNearbyOpen.setPubgStyle(!ClientNearbyOpen.pubgStyle());
+            styleBtn.setMessage(styleLabel());
+        });
+        addRenderableWidget(styleBtn);
         addRenderableWidget(new PGButton(left + 12, top + panelH - 23, 72, 16, Component.literal("返回"), false, false, this::onClose));
     }
 
     private static Component gunLabel() {
         return Component.literal("缺槍（不到兩把）時附近清單槍置頂：" + (PGClientConfig.CLIENT.nearGunFirst.get() ? "開" : "關"));
+    }
+
+    private static Component styleLabel() {
+        return Component.literal("背包畫面樣式：" + (ClientNearbyOpen.pubgStyle() ? "PUBG 式" : "原版"));
     }
 
     private static Component label() {
@@ -68,6 +77,7 @@ public class ClientSettingsScreen extends Screen {
         g.fill(left + 10, top + 24, left + panelW - 10, top + 25, BORDER);
         g.drawString(font, "點按鈕切換；被閃光彈閃到時畫面是白色或黑色。", left + 14, top + 34, TEXT_DIM, false);
         g.drawString(font, "背包畫面：身上槍不到兩把時，左側清單把槍排第一、子彈第二。", left + 14, top + 84, TEXT_DIM, false);
+        g.drawString(font, "按背包鍵時開哪種背包（所有模式通用）；背包畫面與原版物品欄角落的按鈕也能切換。", left + 14, top + 128, TEXT_DIM, false);
         super.render(g, mouseX, mouseY, partialTick);
     }
 }

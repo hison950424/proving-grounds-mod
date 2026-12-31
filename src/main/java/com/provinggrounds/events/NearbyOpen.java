@@ -6,7 +6,6 @@ import com.provinggrounds.block.PackMenu;
 import com.provinggrounds.block.TombstoneBlock;
 import com.provinggrounds.block.TombstoneBlockEntity;
 import com.provinggrounds.modes.BattleRoyaleMode;
-import com.provinggrounds.modes.br.HotbarRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -40,7 +39,8 @@ public final class NearbyOpen {
 
     /** 回傳 true＝已處理（開畫面、觸發或提示）；false＝附近什麼都沒有，客戶端要開物品欄。 */
     public static boolean tryOpen(ServerPlayer p) {
-        if (!(HotbarRules.active(p) || (p.isCreative() && !p.isSpectator())) || !(p.level() instanceof ServerLevel level)) return false; // 大逃殺、團隊模式與創造模式共用同一個背包畫面
+        // 所有模式（大逃殺、團隊模式、創造模式、大廳、迷你死鬥、訓練場）共用同一個 PUBG 式背包畫面；要不要用由玩家客戶端設定決定（不想用的客戶端根本不會送這個封包）。旁觀者不開，照原版。
+        if (p.isSpectator() || !(p.level() instanceof ServerLevel level)) return false;
         double reach = Math.min(4.5, p.getAttributeValue(net.minecraftforge.common.ForgeMod.BLOCK_REACH.get()) + 0.5);
         Vec3 eye = p.getEyePosition();
         // 準心指著的是墓碑或假箱：照舊

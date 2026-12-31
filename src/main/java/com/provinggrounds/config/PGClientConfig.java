@@ -36,7 +36,7 @@ public final class PGClientConfig {
     public final ForgeConfigSpec.DoubleValue groundItemScale, handItemScale;
     public final ForgeConfigSpec.BooleanValue fovLock;
     public final ForgeConfigSpec.ConfigValue<String> packOrder, nearOrder;
-    public final ForgeConfigSpec.BooleanValue nearGunFirst;
+    public final ForgeConfigSpec.BooleanValue nearGunFirst, packPubg;
     public final ForgeConfigSpec.ConfigValue<String> flashColor;
     public final ForgeConfigSpec.BooleanValue compassEnabled;
     public final ForgeConfigSpec.DoubleValue compassScale;
@@ -76,6 +76,8 @@ public final class PGClientConfig {
             .define("pack_section_order", "0,1,2,3,4");
         nearOrder = builder.comment("背包畫面：左側附近清單各分區的排列順序（0槍 1彈藥 2回復 3投擲物 4配件 5其他）")
             .define("near_section_order", "0,1,2,3,4,5");
+        packPubg = builder.comment("背包畫面樣式（所有模式通用）：true＝PUBG 式三欄背包（預設），false＝原版物品欄；背包畫面與遊戲設定裡都能切換")
+            .define("pack_style_pubg", true);
         nearGunFirst = builder.comment("背包畫面左側附近清單：身上槍不到兩把時，槍置頂、子彈第二")
             .define("near_gun_first_when_short", true);
         handItemScale = builder.comment("手上拿的一般物品（不含槍、近戰、投擲物）第一人稱的大小倍率；1.0＝原版大小")

@@ -257,6 +257,16 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         return mx >= leftPos + CX + CW - 66 && mx < leftPos + CX + CW - 4 && my >= topPos + 4 && my < topPos + 18;
     }
 
+    /** 「原版背包」鈕（切成原版物品欄並記住）：創造模式排在「創造物品」左邊，其他模式放在右上角。 */
+    private int vanillaBtnLeft() {
+        return CX + CW - (minecraft.player != null && minecraft.player.isCreative() ? 120 : 66);
+    }
+
+    private boolean vanillaBtnHas(double mx, double my) {
+        int l = leftPos + vanillaBtnLeft();
+        return mx >= l && mx < l + 52 + (minecraft.player != null && minecraft.player.isCreative() ? 0 : 10) && my >= topPos + 4 && my < topPos + 18;
+    }
+
     private int filterAt(double mx, double my) {
         if (nearHidden()) return -1;
         if (my < topPos + 4 || my >= topPos + 18) return -1;
@@ -572,6 +582,12 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
             }
         }
         drawHints(g, mx, my);
+        { // 切成原版物品欄（記住選擇，所有模式都有）
+            boolean over = vanillaBtnHas(mx, my);
+            int l = leftPos + vanillaBtnLeft(), w = 52 + (minecraft.player.isCreative() ? 0 : 10);
+            g.fill(l, topPos + 4, l + w, topPos + 18, over ? 0xB0E8D060 : 0x60FFFFFF);
+            g.drawCenteredString(font, "原版背包", l + w / 2, topPos + 7, over ? 0xFF101010 : 0xFFFFFFFF);
+        }
         if (minecraft.player.isCreative()) { // 創造模式：切換到原版創造物品清單
             boolean over = creativeBtnHas(mx, my);
             g.fill(leftPos + CX + CW - 66, topPos + 4, leftPos + CX + CW - 4, topPos + 18, over ? 0xB0E8D060 : 0x60FFFFFF);
@@ -761,6 +777,10 @@ public class PackScreen extends AbstractContainerScreen<PackMenu> {
         mx = (mx - ox) / sc;
         my = (my - oy) / sc;
         if (dialogCell != null) return dialogClick(mx, my);
+        if (button == 0 && minecraft.player != null && vanillaBtnHas(mx, my)) {
+            ClientNearbyOpen.switchToVanilla();
+            return true;
+        }
         if (button == 0 && minecraft.player != null && minecraft.player.isCreative() && creativeBtnHas(mx, my)) {
             ClientNearbyOpen.openCreative();
             return true;
