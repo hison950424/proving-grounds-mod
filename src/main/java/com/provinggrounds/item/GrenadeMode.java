@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Mod.EventBusSubscriber(modid = com.provinggrounds.ProvingGroundsMod.MOD_ID)
 public final class GrenadeMode {
     /** 低拋出手速度為高拋的 65%（原 50%，+30%）。 */
-    public static final float LOW_SPEED_FACTOR = 0.65f;
+    public static final float LOW_SPEED_FACTOR = com.provinggrounds.core.ThrowPhysics.LOW_FACTOR;
 
     private static final Set<UUID> LOW = ConcurrentHashMap.newKeySet();
 

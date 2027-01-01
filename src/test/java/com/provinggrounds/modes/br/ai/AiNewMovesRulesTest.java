@@ -49,15 +49,16 @@ class AiNewMovesRulesTest {
     void thrownGadgetsLandOnTheTarget() {
         for (SpecialType type : SpecialType.values()) {
             if (!AiGadgets.lobbed(type)) continue;
-            double speed = SpecialPreviewSpec.throwSpeed(type), dy = -1.2;
+            // 與手榴彈同一套出手（ThrowPhysics）：高拋初速、出手時往上多 0.08、重力 0.07
+            double speed = com.provinggrounds.core.ThrowPhysics.HIGH_SPEED, dy = -1.2;
             for (double h = 4; h <= 28; h += 4) {
                 double a = -Math.toRadians(AiGadgets.pitch(type, h, dy));
-                double x = 0, y = 0, vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
+                double x = 0, y = 0, vx = Math.cos(a) * speed, vy = Math.sin(a) * speed + 0.08;
                 while (x + vx < h && y > -40) {
                     x += vx;
                     y += vy;
-                    vx *= 0.99;
-                    vy = vy * 0.99 - 0.03;
+                    vx *= com.provinggrounds.core.ThrowPhysics.DRAG;
+                    vy = vy * com.provinggrounds.core.ThrowPhysics.DRAG - com.provinggrounds.core.ThrowPhysics.GRAVITY;
                 }
                 assertEquals(dy, y + vy * ((h - x) / vx), 0.5, type + " " + h + " 格");
             }

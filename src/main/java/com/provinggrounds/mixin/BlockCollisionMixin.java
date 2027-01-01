@@ -105,6 +105,12 @@ public abstract class BlockCollisionMixin {
 
         if (!((Object) this instanceof BlockState state)) return;
 
+        // 投擲物（手榴彈、丟出類特殊道具、拋繩梯與它們的瞄準射線）穿過所有原版樹葉；迷宮樹葉不在樹葉標籤內，照樣擋
+        if (state.is(BlockTags.LEAVES) && com.provinggrounds.core.GapShapes.passesLeaves(ctx)) {
+            cir.setReturnValue(Shapes.empty());
+            return;
+        }
+
         // 0.89.4：投擲物與丟出類道具（含瞄準射線）穿過鏤空處，形狀同子彈
         if (com.provinggrounds.core.GapShapes.passes(ctx)) {
             VoxelShape gap = com.provinggrounds.core.BulletShapes.shape(state);

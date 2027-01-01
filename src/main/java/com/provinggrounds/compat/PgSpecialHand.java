@@ -112,6 +112,27 @@ public final class PgSpecialHand {
         using = false;
     }
 
+    /**
+     * 拿起特殊道具時，主手本來拿的是 TaCZ 動畫物品（手榴彈、電池、核心、拋繩梯）：先讓它播完收起動畫。
+     * 特殊道具不是靠換主手，TaCZ 不知道要收起原本的物品，所以這裡替它呼叫 tryExit。
+     * 回傳收起要花的毫秒數（0＝主手不是這類物品，直接拿起）；這段時間內 SpecialPreviewClient 不接管畫面，交給 TaCZ 畫收起。
+     * 收起完 TaCZ 的狀態機已退出，特殊道具收起後主手物品會重新播取出。
+     */
+    public static long swapOut(ItemStack held) {
+        if (held.isEmpty() || !EquipLock.tacz(held)) return 0;
+        try {
+            var custom = net.minecraftforge.client.extensions.common.IClientItemExtensions.of(held).getCustomRenderer();
+            if (custom instanceof com.tacz.guns.client.renderer.item.AnimateGeoItemRenderer<?, ?> r) {
+                long ms = r.getPutAwayTime(held);
+                r.tryExit(held, ms);
+                return ms;
+            }
+        } catch (Throwable t) {
+            ProvingGroundsMod.LOGGER.warn("收起主手物品動畫失敗：{}", t.toString());
+        }
+        return 0;
+    }
+
     /** 整段結束後把狀態機收乾淨（下次拿起重新播取出）。 */
     public static void reset(ItemStack stack) {
         using = false; usingTick = 0;

@@ -55,10 +55,15 @@ public class SpecialProjectile extends ThrowableItemProjectile {
         e.setOwner(owner);
         e.setPos(owner.getX(), owner.getEyeY() - 0.1, owner.getZ());
         e.setItem(new ItemStack(SpecialRegistry.item(kind)));
-        // 拿在手上丟的丟出類：照手榴彈的高拋／低拋（低拋速度 ×0.65）；AI 與直接丟的不受影響
-        if (com.provinggrounds.special.SpecialPreviewManager.isPreviewing(owner) && com.provinggrounds.item.GrenadeMode.isLow(owner)
-            && com.provinggrounds.special.SpecialPreviewSpec.isThrowable(kind)) speed *= com.provinggrounds.item.GrenadeMode.LOW_SPEED_FACTOR;
-        e.shootFromRotation(owner, owner.getXRot(), owner.getYRot(), 0, speed, 0.5f);
+        if (SpecialPreviewSpec.grenadeFlight(kind)) {
+            // 與手榴彈同一套出手（core/ThrowPhysics）：拿在手上丟的照左鍵高拋／低拋；AI 與直接丟的一律高拋
+            boolean low = SpecialPreviewManager.isPreviewing(owner) && com.provinggrounds.item.GrenadeMode.isLow(owner);
+            Vec3 o = com.provinggrounds.core.ThrowPhysics.origin(owner.getX(), owner.getEyeY(), owner.getZ(), low);
+            e.setPos(o.x, o.y, o.z);
+            e.setDeltaMovement(com.provinggrounds.core.ThrowPhysics.velocity(owner.getLookAngle(), low));
+        } else {
+            e.shootFromRotation(owner, owner.getXRot(), owner.getYRot(), 0, speed, 0.5f); // 傳送珠、火焰鑽頭、黑洞：各自的飛行方式
+        }
         e.start = e.position();
         owner.level().addFreshEntity(e);
         return e;
@@ -97,7 +102,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
     @Override
     protected float getGravity() {
         SpecialType k = kind();
-        return k == SpecialType.WARP_PEARL || k == SpecialType.FIRE_DRILL || k == SpecialType.BLACK_HOLE ? 0f : 0.03f;
+        return k == SpecialType.WARP_PEARL || k == SpecialType.FIRE_DRILL || k == SpecialType.BLACK_HOLE ? 0f : (float) com.provinggrounds.core.ThrowPhysics.GRAVITY; // 其餘與手榴彈同重力
     }
 
     /** 飛行拖尾的顏色（-1 = 沒有）。 */
@@ -239,9 +244,7 @@ public class SpecialProjectile extends ThrowableItemProjectile {
             if (face != Direction.UP && (bounces < 1 || k0.bouncesUntilLanding())) {
                 bounces++;
                 Vec3 n = Vec3.atLowerCornerOf(face.getNormal());
-                Vec3 vel = getDeltaMovement();
-                double dot = vel.dot(n);
-                Vec3 refl = vel.subtract(n.scale(2.0 * dot)).scale(0.72);
+                Vec3 refl = com.provinggrounds.core.ThrowPhysics.bounce(getDeltaMovement(), face); // 與手榴彈同樣的反彈力度
                 Vec3 pos = bh.getLocation().add(n.scale(0.15));
                 setPos(pos.x, pos.y, pos.z);
                 setDeltaMovement(refl);

@@ -26,6 +26,15 @@ public final class GapShapes {
         return e instanceof com.provinggrounds.item.GrenadeEntity || e instanceof com.provinggrounds.special.entity.SpecialProjectile;
     }
 
+    /**
+     * 這次碰撞查詢要不要穿過原版樹葉（樹葉標籤內的方塊；迷宮樹葉不在標籤內，照樣擋）：
+     * 手榴彈、特殊道具丟出物、拋繩梯與它們的瞄準射線都穿過。
+     */
+    public static boolean passesLeaves(CollisionContext ctx) {
+        if (passes(ctx)) return true;
+        return ctx instanceof EntityCollisionContext ecc && ecc.getEntity() instanceof com.provinggrounds.item.RopeLadderProjectile;
+    }
+
     /** 瞄準用射線：穿過鏤空處。 */
     public static BlockHitResult clip(Level level, ClipContext ctx) {
         ACTIVE.set(true);

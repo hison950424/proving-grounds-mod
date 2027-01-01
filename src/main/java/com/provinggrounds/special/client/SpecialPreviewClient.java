@@ -147,15 +147,19 @@ public final class SpecialPreviewClient {
         if (SpecialPreviewSpec.isThrowable(type)) com.provinggrounds.compat.PgSpecialHand.reset(new ItemStack(SpecialRegistry.item(type)));
         animType = null;
         heldSlot = p.getInventory().selected;
-        heldSince = System.currentTimeMillis();
+        // 主手是手榴彈等 TaCZ 動畫物品時先播完它的收起動畫，特殊道具才升上來（提早 60 毫秒接手，避免收完那一幀 TaCZ 先重播它的取出）
+        long out = com.provinggrounds.compat.PgSpecialHand.swapOut(p.getMainHandItem());
+        heldSince = System.currentTimeMillis() + Math.max(0L, out - 60L);
         localType = type;
         send(SpecialUsePacket.HOLD);
     }
 
     private static void stow() {
         if (localType == null) return;
-        if (taczHand(localType)) com.provinggrounds.compat.PgSpecialHand.exit(new ItemStack(SpecialRegistry.item(localType)));
-        startAnim(localType, false);
+        if (System.currentTimeMillis() >= heldSince) { // 還在等主手物品收起時（特殊道具根本沒升上來）不必播收起
+            if (taczHand(localType)) com.provinggrounds.compat.PgSpecialHand.exit(new ItemStack(SpecialRegistry.item(localType)));
+            startAnim(localType, false);
+        }
         drop();
         if (Minecraft.getInstance().getConnection() != null) send(SpecialUsePacket.CANCEL);
     }
@@ -279,6 +283,7 @@ public final class SpecialPreviewClient {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) return;
+        if (localType != null && System.currentTimeMillis() < heldSince) return; // 主手物品還在播收起動畫：交給 TaCZ 畫
         SpecialType shown = localType;
         float animT = animType == null ? 1f : (System.currentTimeMillis() - animSince) / tailMs(animType, animThrow);
         if (shown == null) { // 已經收起／丟出：把剩下的動畫畫完
@@ -442,12 +447,11 @@ public final class SpecialPreviewClient {
         return com.provinggrounds.core.GapShapes.clip(p.level(), new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
     }
 
-    /** 照 SpecialProjectile 的規則推算球的落點：重力 0.03、阻力 0.99、撞牆反彈（速度剩 72%）、碰地板觸發。 */
+    /** 照 SpecialProjectile 的規則推算球的落點：與手榴彈同一套（core/ThrowPhysics：初速、出手點、重力 0.07、阻力 0.99、反彈），碰地板觸發。 */
     private static Vec3 landing(LocalPlayer p, SpecialType type, Vec3 eye, Vec3 look) {
-        Vec3 pos = eye.subtract(0, 0.1, 0);
-        Vec3 own = p.getDeltaMovement();
-        float speed = SpecialPreviewSpec.throwSpeed(type) * (com.provinggrounds.ui.ClientGrenadeMode.low() ? com.provinggrounds.item.GrenadeMode.LOW_SPEED_FACTOR : 1f);
-        Vec3 vel = look.scale(speed).add(own.x, p.onGround() ? 0 : own.y, own.z);
+        boolean low = com.provinggrounds.ui.ClientGrenadeMode.low();
+        Vec3 pos = com.provinggrounds.core.ThrowPhysics.origin(eye.x, eye.y, eye.z, low);
+        Vec3 vel = com.provinggrounds.core.ThrowPhysics.velocity(look, low);
         int bounces = 0;
         for (int t = 0; t < SIM_TICKS; t++) {
             BlockHitResult hit = clip(p, pos, pos.add(vel));
@@ -456,11 +460,11 @@ public final class SpecialPreviewClient {
                 if (face == Direction.UP || SpecialPreviewSpec.stopsOnHit(type) || (bounces >= 1 && !type.bouncesUntilLanding())) return hit.getLocation();
                 bounces++;
                 Vec3 n = Vec3.atLowerCornerOf(face.getNormal());
-                vel = vel.subtract(n.scale(2 * vel.dot(n))).scale(0.72);
+                vel = com.provinggrounds.core.ThrowPhysics.bounce(vel, face);
                 pos = hit.getLocation().add(n.scale(0.15));
             }
             pos = pos.add(vel);
-            vel = vel.scale(0.99).add(0, -0.03, 0);
+            vel = vel.scale(com.provinggrounds.core.ThrowPhysics.DRAG).add(0, -com.provinggrounds.core.ThrowPhysics.GRAVITY, 0);
         }
         return pos;
     }

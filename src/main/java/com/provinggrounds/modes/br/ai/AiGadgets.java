@@ -21,8 +21,8 @@ import java.util.Set;
  */
 final class AiGadgets {
 
-    /** 投擲物每 tick 的重力（SpecialProjectile.getGravity）。 */
-    private static final double GRAVITY = 0.03;
+    /** 投擲物每 tick 的重力（與手榴彈同，core/ThrowPhysics）。 */
+    private static final double GRAVITY = com.provinggrounds.core.ThrowPhysics.GRAVITY;
     /** 穿牆術：牆要在這個距離內、厚度上限（同 PlanGSpecials.tunnel）。 */
     private static final double TUNNEL_NEAR = 2.8, TUNNEL_THICK = 12;
     /** 通道只開 8 秒：最多花這麼久穿過去。 */
@@ -43,14 +43,29 @@ final class AiGadgets {
 
     /** 會依重力下墜、需要抬高角度的投擲道具。 */
     static boolean lobbed(SpecialType type) {
-        return SpecialPreviewSpec.throwSpeed(type) > 0 && type != SpecialType.BLACK_HOLE && type != SpecialType.FIRE_DRILL;
+        return SpecialPreviewSpec.grenadeFlight(type);
+    }
+
+    /**
+     * 丟出類特殊道具出手時的速度＝視線方向×初速再往上加 0.08（ThrowPhysics.velocity，AI 一律高拋）。
+     * 回傳要把視線抬到幾度（弧度，往上為正），讓整個速度向量剛好是打到目標所需的仰角。
+     */
+    static double launchAngle(double h, double dy) {
+        double s = com.provinggrounds.core.ThrowPhysics.HIGH_SPEED, lift = 0.08;
+        double phi = AiBallistics.angle(h, dy, s, GRAVITY);
+        for (int i = 0; i < 6; i++) { // 不動點迭代：實際速度大小與仰角都會被上抬量改變
+            double vx = s * Math.cos(phi), vy = s * Math.sin(phi) + lift;
+            double need = AiBallistics.angle(h, dy, Math.sqrt(vx * vx + vy * vy), GRAVITY);
+            phi += need - Math.atan2(vy, vx);
+        }
+        return phi;
     }
 
     /** 瞄向水平 h 格、高低差 dy 的俯仰角（度，往上為負）；投擲類照初速與重力抬高。 */
     static float pitch(SpecialType type, double h, double dy) {
         double straight = Math.atan2(dy, h);
         if (h < 1.5 || !lobbed(type)) return (float) -Math.toDegrees(straight);
-        return (float) -Math.toDegrees(AiBallistics.angle(h, dy, SpecialPreviewSpec.throwSpeed(type), GRAVITY));
+        return (float) -Math.toDegrees(launchAngle(h, dy));
     }
 
     /** 落在目標點、不分敵我的效果半徑（格）；0＝不會傷到自己人。 */

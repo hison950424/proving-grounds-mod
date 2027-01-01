@@ -33,7 +33,12 @@ public final class ClientGrenadeMode {
         PGNetwork.sendToServer(new GrenadeModePacket(low));
     }
 
+    /**
+     * 主手是手榴彈或繩梯。手上拿著特殊道具（按 E 拿起）時不算：左鍵由 SpecialPreviewClient 處理
+     * （丟出類切高低拋）。否則兩邊各切一次會互相抵消，手榴彈切到特殊道具後就切不動高低拋。
+     */
     private static boolean holding(Minecraft mc) {
+        if (com.provinggrounds.special.client.SpecialPreviewClient.localType() != null) return false;
         return mc.player != null && (mc.player.getMainHandItem().getItem() instanceof GrenadeItem || mc.player.getMainHandItem().getItem() instanceof com.provinggrounds.item.RopeLadderItem);
     }
 

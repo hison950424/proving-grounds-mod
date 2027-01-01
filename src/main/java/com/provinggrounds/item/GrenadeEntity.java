@@ -40,8 +40,9 @@ public class GrenadeEntity extends ThrowableItemProjectile {
         e.setOwner(owner);
         e.setItem(stack.copyWithCount(1));
         e.fuse = fuse;
-        e.setPos(owner.getX(), owner.getEyeY() - (low ? 0.65 : 0.12), owner.getZ());
-        if (speed > 0) e.setDeltaMovement(owner.getLookAngle().scale(speed).add(0.0, low ? 0.20 : 0.08, 0.0));
+        Vec3 o = com.provinggrounds.core.ThrowPhysics.origin(owner.getX(), owner.getEyeY(), owner.getZ(), low);
+        e.setPos(o.x, o.y, o.z);
+        if (speed > 0) e.setDeltaMovement(owner.getLookAngle().scale(speed).add(0.0, low ? 0.20 : 0.08, 0.0)); // 速度由呼叫端決定（掐雷手上爆用 throwSpeed），上拋量同 ThrowPhysics.velocity
         level.addFreshEntity(e);
         return e;
     }

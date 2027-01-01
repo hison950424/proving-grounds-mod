@@ -68,14 +68,15 @@ public abstract class GrenadeItem extends Item {
     public boolean impactDetonate() { return false; }
 
     /** 出手速度（高拋）；低拋再乘 {@link GrenadeMode#LOW_SPEED_FACTOR}。1.54＝最初 1.1 的 1.4 倍（使用者指示，計畫書 49）。 */
-    public float throwSpeed() { return 1.54f; }
+    public float throwSpeed() { return com.provinggrounds.core.ThrowPhysics.BASE_SPEED; }
     /** 高拋出手初速（使用者指定 2.0）；低拋仍是 throwSpeed()×0.65（約 1.0），兩者互不影響。 */
-    public static final float HIGH_THROW_SPEED = 2.0f;
+    public static final float HIGH_THROW_SPEED = com.provinggrounds.core.ThrowPhysics.HIGH_SPEED;
 
-    public float gravity() { return 0.07f; }
+    /** 重力、反彈比例與特殊道具丟出類共用（core/ThrowPhysics）。 */
+    public float gravity() { return (float) com.provinggrounds.core.ThrowPhysics.GRAVITY; }
 
     /** 反彈後保留的速度比例。 */
-    public float bounce() { return 0.7f; }
+    public float bounce() { return (float) com.provinggrounds.core.ThrowPhysics.BOUNCE; }
 
     /** 引信燒完時的爆炸（伺服器端）。 */
     public abstract void explode(ServerLevel level, GrenadeEntity grenade);

@@ -49,6 +49,14 @@ public final class SpecialPreviewSpec {
             || type == SpecialType.PHASE_TUNNEL || type == SpecialType.FOLD_COVER || type == SpecialType.SKY_BRIDGE;
     }
 
+    /**
+     * 飛行規則與手榴彈完全相同的丟出類（初速、出手點、重力、空氣阻力、反彈力度都用 core/ThrowPhysics，拋法跟著左鍵的高拋／低拋）。
+     * 例外（飛行方式是道具本身的特色）：傳送珠、火焰鑽頭、微型黑洞不受重力。
+     */
+    public static boolean grenadeFlight(@Nullable SpecialType type) {
+        return isThrowable(type) && type != SpecialType.WARP_PEARL && type != SpecialType.FIRE_DRILL && type != SpecialType.BLACK_HOLE;
+    }
+
     /** 碰到方塊就停住或觸發、完全不反彈的投擲物。 */
     public static boolean stopsOnHit(SpecialType type) {
         return type == SpecialType.SONIC_BOMB || type == SpecialType.BOMB_PACK || type.isStructureThrow() || type.isTripwire();
