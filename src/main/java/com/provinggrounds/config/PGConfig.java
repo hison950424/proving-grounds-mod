@@ -846,7 +846,7 @@ public class PGConfig {
         rifleTtk = builder.comment("步槍的目標 TTK（秒）").defineInRange("rifle_ttk_v3", 1.5, 0.2, 20.0);
         smgTtk = builder.comment("衝鋒槍的目標 TTK（秒）").defineInRange("smg_ttk_v3", 1.3, 0.2, 20.0);
         mgTtk = builder.comment("機槍的目標 TTK（秒）").defineInRange("mg_ttk_v3", 1.55, 0.2, 20.0);
-        autoTtk = builder.comment("半自動狙擊（射手步槍）與未分類槍種的目標 TTK（秒）").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
+        autoTtk = builder.comment("射手步槍（TACZ dmr）、半自動狙擊槍與未分類槍種的目標 TTK（秒）").defineInRange("auto_ttk_v2", 2.2, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.0）
         pistolTtk = builder.comment("手槍的目標 TTK（秒）").defineInRange("pistol_ttk_v2", 2.6, 0.2, 20.0); // 防彈減半後重新平衡（原本 2.4）
         pistolShots = builder.comment("指定手槍「沒穿甲打身體幾發死」（槍ID=發數），讓初始手槍最弱、商店手槍一把比一把強；沒列到的手槍照 pistol_ttk")
             .defineList("pistol_shots_v3", java.util.List.of("tacz:cz75=15", "tacz:glock_17=13", "tacz:rhino357=5", "tacz:p320=8", "tacz:b93r=14", "tacz:deagle=4", "tacz:tec_9=28"),
@@ -854,7 +854,7 @@ public class PGConfig {
         cz75HipSpread = builder.comment("CZ75 腰射（站、走、蹲、趴）散布倍率；1 = 原本，越大越不準").defineInRange("cz75_hip_spread_v1", 1.3, 0.1, 10.0);
         cz75AimSpread = builder.comment("CZ75 開鏡散布倍率；1 = 原本，越大越不準").defineInRange("cz75_aim_spread_v1", 1.5, 0.1, 10.0);
         shotgunShotDamage = builder.comment("霰彈槍每一發（所有彈丸加起來、近距離）的傷害；50 = 近距離 2 發").defineInRange("shotgun_shot_damage", 50.0, 1.0, 1000.0);
-        sniperBoltRpm = builder.comment("射速不超過這個值的狙擊槍算栓動狙擊（其餘照步槍算）").defineInRange("sniper_bolt_rpm", 200, 1, 2000);
+        sniperBoltRpm = builder.comment("（已不使用：現在照 TACZ 分類，sniper 且 bolt＝manual_action 才算栓動狙擊）").defineInRange("sniper_bolt_rpm", 200, 1, 2000);
         sniperBodyShots = builder.comment("栓動狙擊打身體幾發死（沒穿甲）").defineInRange("sniper_body_shots", 2, 1, 20);
         sniperHeadMultiplier = builder.comment("栓動狙擊的爆頭倍率至少多少（2.0 = 沒穿甲一發爆頭）").defineInRange("sniper_head_multiplier", 2.0, 1.0, 10.0);
         // 槍械有效距離（計劃書 42）：不限最遠射程，全額距離內 100%，之後線性遞減到結束距離，再遠維持最低比例。狙擊槍、爆炸性不遞減。

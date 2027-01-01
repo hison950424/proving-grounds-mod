@@ -15,14 +15,14 @@ import java.util.function.BooleanSupplier;
 /**
  * 檔案: TdmArsenal.java
  * 目的: 團隊死鬥可以選的槍與配件（資料都從 TACZ 槍械包讀，新增槍包不用改這裡）。
- *   大槍＝步槍、衝鋒槍、機槍、長管散彈、射手／狙擊；小槍＝手槍＋短管散彈（SHORT_SHOTGUNS）。
+ *   大槍＝步槍、射手步槍（dmr）、衝鋒槍、機槍、長管散彈、狙擊槍（sniper）；小槍＝手槍＋短管散彈（SHORT_SHOTGUNS）。
  *   重武器（榴彈、火箭）預設不開放，設定 [arena.tdm] allow_heavy_weapons 可以打開（歸在大槍）。
  */
 public final class TdmArsenal implements GunLoadout.Arsenal {
 
     /** TACZ 沒有分長短管，短管散彈在這裡列。 */
     private static final Set<String> SHORT_SHOTGUNS = Set.of("tacz:db_short");
-    private static final List<String> LARGE_TYPES = List.of("rifle", "smg", "mg", "shotgun", "sniper");
+    private static final List<String> LARGE_TYPES = List.of("rifle", "dmr", "smg", "mg", "shotgun", "sniper");
     private static final List<String> SMALL_TYPES = List.of("pistol", "shotgun");
 
     private static final String LARGE_FIRST = "tacz:hk416d", SMALL_FIRST = "tacz:glock_17";
@@ -61,10 +61,11 @@ public final class TdmArsenal implements GunLoadout.Arsenal {
     private static String typeName(String type, boolean largeSlot) {
         return switch (type) {
             case "rifle" -> "步槍";
+            case "dmr" -> "射手步槍";
             case "smg" -> "衝鋒槍";
             case "mg" -> "機槍";
             case "shotgun" -> largeSlot ? "散彈槍" : "短管散彈槍";
-            case "sniper" -> "射手／狙擊槍";
+            case "sniper" -> "狙擊槍";
             case "rpg" -> "重武器";
             default -> "手槍";
         };

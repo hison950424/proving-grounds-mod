@@ -12,12 +12,12 @@ import java.util.Set;
 public enum ArenaClass {
     FREELANCER("自由人", 100, Kits.STARTER_PISTOL, "SEMI",
         "商店九折，沒有限定槍械，什麼都能買",
-        Set.of("手槍", "衝鋒槍", "散彈槍", "步槍", "機槍", "狙擊槍", "重武器"),
+        Set.of("手槍", "衝鋒槍", "散彈槍", "步槍", "射手步槍", "機槍", "狙擊槍", "重武器"),
         List.of(), 0.0, 0.0, 0),
 
     ASSAULT("突擊兵", 90, Kits.STARTER_PISTOL, "SEMI",
         "移動速度 +12%，擊殺回復 20 HP",
-        Set.of("手槍", "步槍"),
+        Set.of("手槍", "步槍", "射手步槍"),
         List.of(), 0.12, 0.0, 0),
 
     HEAVY("重裝兵", 125, Kits.STARTER_PISTOL, "SEMI",
@@ -27,7 +27,7 @@ public enum ArenaClass {
 
     SNIPER("狙擊手", 80, Kits.STARTER_PISTOL, "SEMI",
         "擊殺／助攻／擊倒獲得金錢 +30%（發育更快）",
-        Set.of("手槍", "狙擊槍"),
+        Set.of("手槍", "射手步槍", "狙擊槍"),
         List.of(), 0.0, 0.0, 0),
 
     ENGINEER("工兵", 100, Kits.STARTER_PISTOL, "SEMI",
@@ -37,7 +37,7 @@ public enum ArenaClass {
 
     RECON("偵察兵", 100, Kits.STARTER_PISTOL, "SEMI",
         "移動速度 +10%，擊中敵人發光 0.5 秒；每 15 秒發光最近敵人 1 秒",
-        Set.of("手槍", "衝鋒槍", "步槍"),
+        Set.of("手槍", "衝鋒槍", "步槍", "射手步槍"),
         List.of(), 0.10, 0.0, 0),
 
     SUPPORT("支援兵", 100, Kits.STARTER_PISTOL, "SEMI",
@@ -100,6 +100,7 @@ public enum ArenaClass {
             case "smg" -> "衝鋒槍";
             case "shotgun" -> "散彈槍";
             case "rifle" -> "步槍";
+            case "dmr" -> "射手步槍";
             case "mg" -> "機槍";
             case "sniper" -> "狙擊槍";
             case "rpg" -> "重武器";
@@ -114,8 +115,8 @@ public enum ArenaClass {
         return String.join("、", allowedGunCats.stream().sorted((a, b) -> Integer.compare(GUN_ORDER.indexOf(a), GUN_ORDER.indexOf(b))).toList());
     }
 
-    public static final List<String> GUN_ORDER = List.of("步槍", "衝鋒槍", "散彈槍", "機槍", "狙擊槍", "重武器", "手槍");
-    public static final Set<String> ALL_GUN_CATS = Set.of("手槍", "衝鋒槍", "散彈槍", "步槍", "機槍", "狙擊槍", "重武器", "其他槍械");
+    public static final List<String> GUN_ORDER = List.of("步槍", "射手步槍", "衝鋒槍", "散彈槍", "機槍", "狙擊槍", "重武器", "手槍");
+    public static final Set<String> ALL_GUN_CATS = Set.of("手槍", "衝鋒槍", "散彈槍", "步槍", "射手步槍", "機槍", "狙擊槍", "重武器", "其他槍械");
 
     public static ArenaClass byOrdinal(int i) {
         ArenaClass[] v = values();

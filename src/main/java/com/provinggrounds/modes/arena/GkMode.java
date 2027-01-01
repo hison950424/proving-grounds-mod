@@ -23,8 +23,8 @@ import java.util.*;
 /**
  * 檔案: GkMode.java
  * 目的: 槍王之王（照舊版 gamemode/gk）。所有隊伍（含孤狼）都能參加，沒有商店、沒有職業。
- *   開局排出 9 個階段並打亂順序（所有隊伍一樣）：手槍、衝鋒槍、散彈槍、步槍、機槍、狙擊槍、重武器、特殊道具各一階，
- *   再從這 8 類隨機多抽一階（槍類不會抽到這場已用過的同一把；特殊道具可以重複）。沒有投擲物與近戰階。
+ *   開局排出 10 個階段並打亂順序（所有隊伍一樣）：手槍、衝鋒槍、散彈槍、步槍、射手步槍、機槍、狙擊槍、重武器、特殊道具各一階（步槍／射手步槍／狙擊槍照 TACZ 分類），
+ *   再從這 9 類隨機多抽一階（槍類不會抽到這場已用過的同一把；特殊道具可以重複）。沒有投擲物與近戰階。
  *   每個槍階段也先選好 6 類配件各 2 個。特殊道具階段：不管大廳特殊道具開關，都給 1 個特殊道具與 1 把刀，
  *   身上沒有特殊道具 3 秒後再給，丟棄即銷毀。
  *   隊伍累積擊殺「人數 × 倍率」就整隊換下一階段的武器；最後一階段完成就獲勝。
@@ -248,6 +248,49 @@ public final class GkMode extends ArenaMode {
     /** 槍類分類（有槍可抽）。 */
     private static boolean isGunCategory(ArenaData.GkCategory c) { return c.takesAttachments(); }
 
+    private static final String CAT_RIFLE = "步槍", CAT_DMR = "射手步槍", CAT_SNIPER = "狙擊槍";
+
+    /**
+     * 步槍／射手步槍／狙擊槍三類一律照 TACZ 槍包的分類重新分組（dmr＝射手步槍、sniper＝狙擊槍、rifle＝步槍），
+     * 不看 gk.json 手寫的分類；查不到槍種（槍包沒載入、其他槍包）的槍維持在 gk.json 原本的分類。其他分類不動。
+     * 射手步槍分類沒有任何槍時不會出現。純規則，typeOf 傳入槍 ID → TACZ 槍種（查不到回 null）。
+     */
+    static List<ArenaData.GkCategory> regroupMarksman(List<ArenaData.GkCategory> cats, java.util.function.Function<String, String> typeOf) {
+        Map<String, List<ArenaData.GkEntry>> bucket = new LinkedHashMap<>();
+        bucket.put(CAT_RIFLE, new ArrayList<>());
+        bucket.put(CAT_DMR, new ArrayList<>());
+        bucket.put(CAT_SNIPER, new ArrayList<>());
+        List<ArenaData.GkCategory> out = new ArrayList<>();
+        int at = -1;
+        for (ArenaData.GkCategory c : cats) {
+            if (!bucket.containsKey(c.name())) { out.add(c); continue; }
+            if (at < 0) at = out.size();
+            for (ArenaData.GkEntry e : c.items()) {
+                String type = e.gun() == null ? null : typeOf.apply(e.gun());
+                String cat = "dmr".equals(type) ? CAT_DMR : "sniper".equals(type) ? CAT_SNIPER : "rifle".equals(type) ? CAT_RIFLE : c.name();
+                bucket.get(cat).add(e);
+            }
+        }
+        if (at < 0) return cats;
+        List<ArenaData.GkCategory> merged = new ArrayList<>();
+        for (Map.Entry<String, List<ArenaData.GkEntry>> b : bucket.entrySet()) {
+            if (!b.getValue().isEmpty()) merged.add(new ArenaData.GkCategory(b.getKey(), List.copyOf(b.getValue())));
+        }
+        out.addAll(at, merged);
+        return out;
+    }
+
+    private static List<ArenaData.GkCategory> effectiveCategories() {
+        java.util.Set<String> dmr = idsOf("dmr"), sniper = idsOf("sniper"), rifle = idsOf("rifle");
+        return regroupMarksman(ArenaData.gkCategories(), id -> dmr.contains(id) ? "dmr" : sniper.contains(id) ? "sniper" : rifle.contains(id) ? "rifle" : null);
+    }
+
+    private static java.util.Set<String> idsOf(String type) {
+        java.util.Set<String> s = new HashSet<>();
+        for (net.minecraft.resources.ResourceLocation id : com.provinggrounds.compat.GunCompat.gunsOfType(type)) s.add(id.toString());
+        return s;
+    }
+
     /** 過濾掉 TACZ 沒有的槍（槍包沒裝或改名）：略過並寫 log，不要崩潰（計畫書 5 的 C6）。 */
     private static List<ArenaData.GkEntry> usableEntries(ArenaData.GkCategory c, java.util.Set<String> known) {
         List<ArenaData.GkEntry> ok = new ArrayList<>();
@@ -278,7 +321,7 @@ public final class GkMode extends ArenaMode {
 
         // 刀：特殊道具階段用（從原「近戰」分類隨機抽一把；找不到分類就給最基本的 lrtactical 近戰）
         List<ArenaData.GkEntry> knives = new ArrayList<>();
-        for (ArenaData.GkCategory c : ArenaData.gkCategories()) if (isMeleeCategory(c)) knives.addAll(c.items());
+        for (ArenaData.GkCategory c : effectiveCategories()) if (isMeleeCategory(c)) knives.addAll(c.items());
         if (knives.isEmpty()) {
             com.provinggrounds.ProvingGroundsMod.LOGGER.warn("GK: no melee category in gk.json, special stage uses the default knife.");
             knives.add(new ArenaData.GkEntry(null, "lrtactical:melee", 1));
@@ -288,7 +331,7 @@ public final class GkMode extends ArenaMode {
         List<Stage> base = new ArrayList<>();
         Map<ArenaData.GkCategory, List<ArenaData.GkEntry>> usable = new LinkedHashMap<>();
         java.util.Set<String> usedGuns = new HashSet<>();
-        for (ArenaData.GkCategory c : ArenaData.gkCategories()) {
+        for (ArenaData.GkCategory c : effectiveCategories()) {
             if (!isGunCategory(c)) continue; // 投擲物、近戰階段已拿掉
             List<ArenaData.GkEntry> ok = usableEntries(c, known);
             if (ok.isEmpty()) {

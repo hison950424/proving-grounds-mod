@@ -234,6 +234,7 @@ final class AiCombat {
                 case "smg" -> 0;
                 case "shotgun" -> dist < 10 ? 2 : 8;
                 case "rifle" -> AiItems.scoped(gun) ? 18 : 5;
+                case "dmr" -> 22;
                 case "mg" -> 10;
                 case "pistol" -> 12;
                 case "sniper" -> 40;
@@ -243,6 +244,7 @@ final class AiCombat {
         if (dist > 35) {
             return switch (type) {
                 case "sniper" -> 0;
+                case "dmr" -> 2;
                 case "rifle" -> AiItems.scoped(gun) ? 3 : 12;
                 case "mg" -> 16;
                 case "smg" -> 30;

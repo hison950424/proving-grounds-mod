@@ -73,6 +73,7 @@ final class AiItems {
             case "pistol" -> 12;
             case "smg" -> 13;
             case "sniper" -> 50;
+            case "dmr" -> 40;
             case "rpg" -> 24;
             case "mg" -> 24;
             default -> 28;
@@ -95,7 +96,7 @@ final class AiItems {
         if (now.isEmpty()) return true;
         if (type.equals("SCOPE")) {
             String kind = gunType(gun);
-            return (kind.equals("rifle") || kind.equals("sniper")) && id.contains("scope") && !now.contains("scope");
+            return (kind.equals("rifle") || kind.equals("dmr") || kind.equals("sniper")) && id.contains("scope") && !now.contains("scope");
         }
         return type.equals("EXTENDED_MAG") && magLevel(id) > magLevel(now);
     }

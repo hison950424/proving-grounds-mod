@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *     全自動／半自動槍：沒穿甲時 TTK = 類型目標（步槍、衝鋒槍、機槍 auto_ttk；手槍 pistol_ttk）
  *       → 需要的發數 n = floor(TTK × 每秒發數) + 1，每發傷害 = 最大血量 ÷ n（多一點點，確保 n 發剛好打死）。
  *       所以射速快的槍每發傷害低、射速慢的每發高，但同類型打死人的時間差不多；手感差異（射速、後座、彈匣）保留。
- *     栓動狙擊槍（射速 ≤ sniper_bolt_rpm）：打身體 sniper_body_shots 發（預設 2），爆頭倍率至少 sniper_head_multiplier（一發爆頭）。
+ *     狙擊槍（TACZ 分類 sniper 且 bolt＝manual_action 的拉栓槍）：打身體 sniper_body_shots 發（預設 2），爆頭倍率至少 sniper_head_multiplier（一發爆頭）。
  *     霰彈槍：每一發（所有彈丸加起來）shotgun_shot_damage，近距離 2 發。
  *   距離減傷（使用者回饋：只有兩段；槍械包自己的減傷先還原）：門檻內全額，超過門檻固定一個比例。
  *     步槍、機槍：rifle_falloff_start 格內全額，到 rifle_falloff_end 格降到 rifle_falloff_min，之後維持。
@@ -28,7 +28,7 @@ public final class GunBalance {
 
     /** 槍的原始數值（由槍械適配層讀出）。 */
     public record Stats(String type, int rpm, float damage, int bulletAmount, float headMultiplier,
-                        List<float[]> falloff, int magazine) {}
+                        List<float[]> falloff, int magazine, boolean manualBolt) {}
 
     /** 一把槍算好的結果：每發（每顆彈丸）的倍率、爆頭倍率（0 = 不改）、距離減傷類型。 */
     private record Plan(double multiplier, float headMultiplier, String falloffKind, List<float[]> taczFalloff, float rawDamage) {}
@@ -76,12 +76,13 @@ public final class GunBalance {
                 target = c.shotgunShotDamage.get();
                 kind = "shotgun";
             }
-            case "sniper" -> {
-                if (rpm <= c.sniperBoltRpm.get()) {
+            case "sniper", "dmr" -> {
+                if ("sniper".equals(type) && s.manualBolt()) {
+                    // TACZ 分類為狙擊槍且是手動拉栓（bolt＝manual_action）：打身體 sniper_body_shots 發、一發爆頭
                     target = hp / c.sniperBodyShots.get() + 0.5;
                     head = (float) Math.max(s.headMultiplier(), Math.max(c.sniperHeadMultiplier.get(), c.boltHeadMultiplier.get()));
                 } else {
-                    // 半自動狙擊（射手步槍）：照步槍算再加成，爆頭給高倍率
+                    // 射手步槍（TACZ 分類 dmr）與半自動狙擊槍（sniper 但不是拉栓，如 SVD、M107）：目標 TTK auto_ttk 再加成，爆頭給高倍率
                     target = perShot(hp, c.autoTtk.get(), rpm, s.magazine()) * c.dmrDamageMultiplier.get();
                     head = (float) Math.max(s.headMultiplier(), c.dmrHeadMultiplier.get());
                 }

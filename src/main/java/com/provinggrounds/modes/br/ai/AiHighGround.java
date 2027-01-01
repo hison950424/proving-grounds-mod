@@ -101,7 +101,7 @@ final class AiHighGround {
             ItemStack s = self.getInventory().getItem(slot);
             if (!AiItems.isGun(s)) continue;
             String type = AiItems.gunType(s);
-            int need = switch (type) { case "shotgun" -> 12; case "sniper" -> 15; case "pistol", "rpg" -> Integer.MAX_VALUE; default -> 60; };
+            int need = switch (type) { case "shotgun" -> 12; case "sniper" -> 15; case "dmr" -> 30; case "pistol", "rpg" -> Integer.MAX_VALUE; default -> 60; };
             if (TaczBot.loaded(s) + AiItems.reserve(self, s) >= need) gun = true;
         }
         return gun && armored(EquipmentSlot.CHEST, 5) && armored(EquipmentSlot.HEAD, 2)

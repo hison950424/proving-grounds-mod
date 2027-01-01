@@ -302,7 +302,7 @@ public class TaczGunAdapter implements GunAdapter {
             Object opt = api.getMethod("getCommonGunIndex", net.minecraft.resources.ResourceLocation.class).invoke(null, gunId);
             if (!(opt instanceof java.util.Optional<?> o) || o.isEmpty()) return java.util.Optional.empty();
             Object index = o.get();
-            String type = normalizeType(String.valueOf(index.getClass().getMethod("getType").invoke(index)));
+            String type = String.valueOf(index.getClass().getMethod("getType").invoke(index));
             Object gunData = index.getClass().getMethod("getGunData").invoke(index);
             int rpm = ((Number) gunData.getClass().getMethod("getRoundsPerMinute").invoke(gunData)).intValue();
             int mag = ((Number) gunData.getClass().getMethod("getAmmoAmount").invoke(gunData)).intValue();
@@ -323,7 +323,9 @@ public class TaczGunAdapter implements GunAdapter {
                     }
                 }
             }
-            return java.util.Optional.of(new com.provinggrounds.core.GunBalance.Stats(type, rpm, damage, amount, head, falloff, mag));
+            Object bolt = gunData.getClass().getMethod("getBolt").invoke(gunData);
+            boolean manual = bolt != null && "MANUAL_ACTION".equals(String.valueOf(bolt));
+            return java.util.Optional.of(new com.provinggrounds.core.GunBalance.Stats(type, rpm, damage, amount, head, falloff, mag, manual));
         } catch (ReflectiveOperationException | RuntimeException e) {
             return java.util.Optional.empty();
         }
@@ -378,13 +380,7 @@ public class TaczGunAdapter implements GunAdapter {
         return s == null ? null : s.type();
     }
 
-    /**
-     * 槍種名稱正規化：TACZ 1.2.0 新增「dmr」（射手步槍）類別，把 MK14、戰術 SKS、SPR-15HB 等從 rifle 移過去；
-     * 我們的平衡數值、AI、槍械模式、團隊選槍都是照舊版的 rifle 調的，所以一律當成 rifle，行為和 1.1.8 時完全一樣。
-     */
-    static String normalizeType(String type) {
-        return "dmr".equals(type) ? "rifle" : type;
-    }
+    // 槍種一律照 TACZ 槍包 index 的 type（pistol／smg／rifle／dmr／sniper／mg／shotgun／rpg），不再把 dmr 併進 rifle
 
     private volatile java.util.Map<String, java.util.List<net.minecraft.resources.ResourceLocation>> byType;
 
@@ -404,7 +400,7 @@ public class TaczGunAdapter implements GunAdapter {
                 for (Object o : (java.util.Set<?>) set) {
                     java.util.Map.Entry<?, ?> e = (java.util.Map.Entry<?, ?>) o;
                     if (!(e.getKey() instanceof net.minecraft.resources.ResourceLocation id)) continue;
-                    String t = normalizeType(String.valueOf(e.getValue().getClass().getMethod("getType").invoke(e.getValue())));
+                    String t = String.valueOf(e.getValue().getClass().getMethod("getType").invoke(e.getValue()));
                     map.computeIfAbsent(t, k -> new java.util.ArrayList<>()).add(id);
                 }
             } catch (ReflectiveOperationException | RuntimeException ex) {

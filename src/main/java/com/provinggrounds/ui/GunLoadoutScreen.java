@@ -236,7 +236,6 @@ public final class GunLoadoutScreen extends Screen {
 
     private static String shortCat(String name) {
         return switch (name) {
-            case "射手／狙擊槍" -> "狙擊槍";
             case "短管散彈槍" -> "短散彈";
             default -> name;
         };

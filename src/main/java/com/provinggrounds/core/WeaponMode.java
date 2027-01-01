@@ -14,7 +14,7 @@ import java.util.List;
  * 目的: 槍械模式（大廳設定，可以和特殊物品模式同時開）：這一場只出現某一類的槍。
  *   箱子、空投生成內容時，以及祭壇復活的基礎裝備，不是這一類的槍換成同類隨機一把（子彈照常自動配）。
  *   投擲物模式：槍全部換成投擲物（設定 weapon_mode_throwables 的清單），箱子裡的子彈與槍械配件拿掉。
- *   槍的類型來自槍械包（pistol、shotgun、smg、rifle、mg、sniper、rpg）；「爆炸性」= rpg（火箭筒、榴彈發射器）。
+ *   槍的類型來自槍械包（pistol、shotgun、smg、rifle、dmr＝精確射手步槍、mg、sniper、rpg）；「爆炸性」= rpg（火箭筒、榴彈發射器）。
  */
 public enum WeaponMode {
     ALL("全部", null),
@@ -22,6 +22,7 @@ public enum WeaponMode {
     SHOTGUN("霰彈槍", "shotgun"),
     SMG("衝鋒槍", "smg"),
     RIFLE("步槍", "rifle"),
+    DMR("射手步槍", "dmr"),
     MG("機槍", "mg"),
     SNIPER("狙擊槍", "sniper"),
     EXPLOSIVE("爆炸性", "rpg"),
