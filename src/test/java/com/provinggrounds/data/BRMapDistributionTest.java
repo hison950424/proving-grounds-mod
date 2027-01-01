@@ -60,6 +60,7 @@ class BRMapDistributionTest {
     @Test
     void districtsVaryInPlaceAndSizeButKeepEveryBuilding() {
         for (Preset base : BRMapPresets.all()) {
+            if (base.key().equals("neon")) continue; // 霓虹深城是固定棋盤街廓（NeonGrid），城區位置與大小不隨種子變
             java.util.Set<String> places = new java.util.HashSet<>();
             int want = base.districts().stream().mapToInt(d -> d.buildingIds().size()).sum();
             for (int s = 0; s < SEEDS; s++) {
@@ -80,7 +81,7 @@ class BRMapDistributionTest {
     void differentSeedsGiveDifferentLayouts() {
         for (Preset base : BRMapPresets.all()) {
             Plan a = BRMapLayout.rollPlan(base, 1, 0, 0), b = BRMapLayout.rollPlan(base, 2, 0, 0);
-            assertNotEquals(a.compounds, b.compounds);
+            if (!base.key().equals("neon")) assertNotEquals(a.compounds, b.compounds); // 霓虹深城沒有小房區
             assertNotEquals(a.microPois, b.microPois);
         }
     }
@@ -103,7 +104,7 @@ class BRMapDistributionTest {
 
             BRMapLayout.Rebuild r = BRMapLayout.rebuildLayers(back, false, true, false, false, 99);
             Plan now = r.plan();
-            assertNotEquals(old.compounds, now.compounds);
+            if (!base.key().equals("neon")) assertNotEquals(old.compounds, now.compounds);
             assertEquals(old.buildings, now.buildings);
             assertEquals(old.altars, now.altars);
             assertEquals(old.microPois, now.microPois);
@@ -154,6 +155,7 @@ class BRMapDistributionTest {
     @Test
     void movingAltarsLeavesEverythingElseAlone() {
         for (Preset base : BRMapPresets.all()) {
+            if (base.key().equals("neon")) continue; // 霓虹深城祭壇固定在四個角落廣場
             for (int s = 0; s < 6; s++) {
                 Plan old = BRMapLayout.rollPlan(base, 42 + s, 4992, 4992);
                 BRMapLayout.Rebuild r = BRMapLayout.relocateAltars(old, 99 + s);

@@ -77,7 +77,7 @@ class BRMapLayoutTest {
                 preset.key() + " 小房區建物過少: " + plan.smallBuildings.size());
             assertTrue(plan.microPois.size() >= (preset.radius() <= 250 ? 1 : 3),
                 preset.key() + " 野區微據點過少: " + plan.microPois.size());
-            assertTrue(plan.covers.size() >= minCovers[idx],
+            assertTrue(plan.covers.size() >= (preset.key().equals("neon") ? 30 : minCovers[idx]), // 霓虹深城城區緊湊，野外只剩外圍空地
                 preset.key() + " 野外掩體過少: " + plan.covers.size());
 
             // 驗證建築朝向具備多方向變化，不再全部朝同一側

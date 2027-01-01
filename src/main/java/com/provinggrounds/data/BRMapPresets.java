@@ -98,6 +98,7 @@ public final class BRMapPresets {
     /** 抽骨架、方位、微調，再把同風格的建築從小鎮搬到主城，讓大區域有大有小。 */
     private static Preset arrange(Preset def, long seed) {
         if (def.theme == Theme.GORGE) return arrangeGorge(def, seed);
+        if (def.theme == Theme.NEON) return arrangeNeon(def, seed);
         Skeleton sk = def.skeletons.get((int) (hash01(1, 0, seed ^ 0x5CE1L) * def.skeletons.size()));
         int turn = (int) (hash01(2, 0, seed ^ 0x7012L) * 8);
         int n = def.districts.size();
@@ -137,6 +138,30 @@ public final class BRMapPresets {
         }
         return new Preset(def.key, def.displayName, def.radius, def.theme, seed, def.waterLevel, List.copyOf(placed),
             def.altarCount, def.skeletons, turn, sk.lakeX * def.radius, sk.lakeZ * def.radius);
+    }
+
+    /**
+     * 霓虹深城：9 個城區放進 3×3 的大街區（每區 2×2 格，見 NeonGrid）。只有 3 棟樓的城區放四個角落（各留一格做祭壇廣場），
+     * 4 棟的五個城區放中央與四邊；城區內的樓、朝向都由 NeonGrid 再決定。座標 −85／0／85 只是大街區的大概位置（決定地面風格與地區）。
+     */
+    private static Preset arrangeNeon(Preset def, long seed) {
+        List<Integer> corner = new ArrayList<>(), rest = new ArrayList<>();
+        for (int i = 0; i < def.districts.size(); i++) (def.districts.get(i).buildingIds().size() < 4 ? corner : rest).add(i);
+        corner.sort(Comparator.comparingDouble(i -> hash01(i, 7, seed ^ 0x6E01L)));
+        rest.sort(Comparator.comparingDouble(i -> hash01(i, 8, seed ^ 0x6E02L)));
+        // 3×3 大街區，由左到右、由上到下：四個角落、中央、四邊
+        int[][] corners = { { 0, 0 }, { 2, 0 }, { 0, 2 }, { 2, 2 } };
+        int[][] others = { { 1, 1 }, { 1, 0 }, { 0, 1 }, { 2, 1 }, { 1, 2 } };
+        int[][] at = new int[def.districts.size()][];
+        for (int k = 0; k < corner.size(); k++) at[corner.get(k)] = corners[k];
+        for (int k = 0; k < rest.size(); k++) at[rest.get(k)] = others[k];
+        List<DistrictDef> placed = new ArrayList<>();
+        for (int i = 0; i < def.districts.size(); i++) {
+            DistrictDef d = def.districts.get(i);
+            placed.add(new DistrictDef(d.name(), (at[i][0] - 1) * 85, (at[i][1] - 1) * 85, 0, d.biome(), d.buildingIds()));
+        }
+        return new Preset(def.key, def.displayName, def.radius, def.theme, seed, def.waterLevel, List.copyOf(placed),
+            def.altarCount, def.skeletons, 0, 9999, 9999);
     }
 
     /** 山吹城：城區綁在河谷、山道與城牆上，不搬建築也不套骨架，只跟著種子微調位置與方位。 */
@@ -320,7 +345,8 @@ public final class BRMapPresets {
             ), 0, 9, 9
         ),
 
-        // 6. 200 格（第 26 批由 300 縮小）：霓虹深城（8 大高樓街區・32 棟可進入的高樓・4 座祭壇；沒有水、沒有林地）
+        // 6. 200 格（第 26 批由 300 縮小）：霓虹深城（現代城市棋盤街廓：9 個城區・32 棟可進入的高樓・4 座祭壇；沒有水、沒有林地）
+        //    佈局由 NeonGrid 決定：6×6 街廓，四個角落的城區各 3 棟樓、外側留一格做祭壇廣場，其餘城區 4 棟樓
         new Preset(
             "neon", "霓虹深城", 200, Theme.NEON, 600301L, 62,
             List.of(
@@ -336,17 +362,20 @@ public final class BRMapPresets {
                 new DistrictDef("再生醫療園區", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
                     "cy_clinic_c", "cy_capsule_m", "cy_market_g", "cy_arcade_a"
                 )),
+                new DistrictDef("高架商圈", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
+                    "cy_vault_m", "cy_nexus_a", "cy_clinic_a", "cy_arcade_m"
+                )),
                 new DistrictDef("膠囊旅館街", 0, 0, 0, RegionBiome.NEON_SLUM, List.of(
-                    "cy_capsule_c", "cy_block_m", "cy_market_a", "cy_vault_m"
+                    "cy_capsule_c", "cy_block_m", "cy_market_a"
                 )),
                 new DistrictDef("巨構住宅群", 0, 0, 0, RegionBiome.NEON_SLUM, List.of(
-                    "cy_block_c", "cy_arcade_g", "cy_spire_g", "cy_nexus_a"
+                    "cy_block_c", "cy_arcade_g", "cy_spire_g"
                 )),
                 new DistrictDef("企業尖塔群", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
-                    "cy_spire_m", "cy_nexus_g", "cy_vault_c", "cy_clinic_a"
+                    "cy_spire_m", "cy_nexus_g", "cy_vault_c"
                 )),
                 new DistrictDef("黑市高架區", 0, 0, 0, RegionBiome.NEON_CITY, List.of(
-                    "cy_market_c", "cy_block_a", "cy_capsule_g", "cy_arcade_m"
+                    "cy_market_c", "cy_block_a", "cy_capsule_g"
                 ))
             ),
             4,

@@ -21,12 +21,15 @@ class BRMapPreviewTest {
         Assumptions.assumeTrue(System.getenv("PG_MAP_PREVIEW") != null, "未設定 PG_MAP_PREVIEW，略過俯視圖");
         File dir = new File("build/map-preview");
         dir.mkdirs();
+        String only = System.getenv("PG_MAP_ONLY"); // 只畫某一張（預設 key，例如 neon）
+        int scaleEnv = System.getenv("PG_MAP_SCALE") == null ? 2 : Math.max(1, Integer.parseInt(System.getenv("PG_MAP_SCALE")));
         for (Preset preset : BRMapPresets.all()) {
+            if (only != null && !only.equals(preset.key())) continue;
             long t0 = System.currentTimeMillis();
             Plan plan = BRMapLayout.rollPlan(preset, preset.seed(), 5000, 5000);
             long t1 = System.currentTimeMillis();
             int r = preset.radius();
-            int scale = 2;
+            int scale = scaleEnv;
             int size = (2 * r + 40) / scale;
             BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
             int cx = plan.centerX, cz = plan.centerZ;

@@ -585,6 +585,7 @@ public final class BRMapLayout {
 
     /** 依預設計算完整三層密集建築、道路支線、祭壇、微據點與高密度野外掩體配置。 */
     public static Plan buildPlan(Preset preset, int centerX, int centerZ) {
+        if (preset.theme() == Theme.NEON) return buildNeonPlan(preset, centerX, centerZ);
         List<PlacedBuilding> placed = new ArrayList<>();
         List<DistrictBox> districtBoxes = new ArrayList<>();
 
@@ -652,6 +653,26 @@ public final class BRMapLayout {
         List<CoverSpot> covers = placeOutdoorCovers(preset, preset.seed(), centerX, centerZ, placed, smallBuildings, microPois, altars, preCover);
 
         return new Plan(preset, centerX, centerZ, placed, smallBuildings, districtBoxes, compounds, roads, altars, microPois, covers);
+    }
+
+    /**
+     * 霓虹深城（現代城市）：大樓、街道、祭壇廣場都由 {@link NeonGrid} 的棋盤街廓決定，沒有小房區與獸徑；
+     * 城外的空地照常放微據點與野外掩體。
+     */
+    private static Plan buildNeonPlan(Preset preset, int cx, int cz) {
+        int y = districtElevation(preset, preset.districts().get(0));
+        List<PlacedBuilding> placed = NeonGrid.buildings(preset, cx, cz, y);
+        List<DistrictBox> boxes = NeonGrid.districts(preset, cx, cz, y);
+        List<RoadSeg> roads = buildMainRoads(preset, cx, cz);
+        List<SmallBuilding> smalls = new ArrayList<>();
+        List<CompoundBox> compounds = new ArrayList<>();
+        Plan preAltar = new Plan(preset, cx, cz, placed, smalls, boxes, compounds, roads, List.of(), List.of(), List.of());
+        List<BlockPos> altars = placeAltars(preset, preset.seed(), cx, cz, preAltar);
+        Plan preMicro = new Plan(preset, cx, cz, placed, smalls, boxes, compounds, roads, altars, List.of(), List.of());
+        List<MicroPoi> micros = placeMicroPois(preset, preset.seed(), cx, cz, placed, smalls, altars, preMicro);
+        Plan preCover = new Plan(preset, cx, cz, placed, smalls, boxes, compounds, roads, altars, micros, List.of());
+        List<CoverSpot> covers = placeOutdoorCovers(preset, preset.seed(), cx, cz, placed, smalls, micros, altars, preCover);
+        return new Plan(preset, cx, cz, placed, smalls, boxes, compounds, roads, altars, micros, covers);
     }
 
     /** 用新種子產生佈局；極少數種子會擠不下全部建築，就換下一個種子再試。 */
@@ -909,6 +930,7 @@ public final class BRMapLayout {
                                            List<PlacedBuilding> majors, List<DistrictBox> districts,
                                            List<BlockPos> keepAltars, List<MicroPoi> keepMicros,
                                            List<RoadSeg> roads, List<SmallBuilding> outSmall, List<CompoundBox> outCompounds) {
+        if (preset.theme() == Theme.NEON) return; // 霓虹深城是整片街廓，沒有小房區
         int lim = preset.radius() - 36;
         int maxCompounds = maxCompounds(preset.radius());
         double maxCornerR = preset.radius() - CIRCLE_MARGIN;
@@ -1276,6 +1298,7 @@ public final class BRMapLayout {
     /** 道路：先用最短的路把所有城區連起來，再補幾條短的替代路線；路面帶彎，不再是放射加環狀。 */
     private static List<RoadSeg> buildMainRoads(Preset preset, int cx, int cz) {
         if (CastleGorge.is(preset)) return new ArrayList<>(CastleGorge.mainRoads(preset, cx, cz));
+        if (preset.theme() == Theme.NEON) return NeonGrid.roads(preset, cx, cz); // 棋盤式街道
         List<RoadSeg> segs = new ArrayList<>();
         List<DistrictDef> ds = preset.districts();
         int n = ds.size();
@@ -1340,6 +1363,11 @@ public final class BRMapLayout {
      * 並盡量讓「離最近祭壇最遠的地方」最近。彼此至少隔 minAltarGap；真的擠不下時取間距最大的一組。
      */
     private static List<BlockPos> placeAltars(Preset preset, long seed, int mapCx, int mapCz, Plan terrain) {
+        if (preset.theme() == Theme.NEON) { // 霓虹深城：祭壇固定放在四個角落街區的廣場中央
+            List<BlockPos> fixed = new ArrayList<>();
+            for (int[] a : NeonGrid.altarSpots(preset, mapCx, mapCz)) fixed.add(new BlockPos(a[0], terrain.surfaceY(a[0], a[1]) + 1, a[1]));
+            return fixed;
+        }
         int n = preset.altarCount();
         double lim = preset.radius() * 0.88;
         List<int[]> spots = new ArrayList<>();

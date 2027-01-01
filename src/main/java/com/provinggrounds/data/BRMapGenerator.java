@@ -665,7 +665,8 @@ public final class BRMapGenerator {
         double dSigned = BRFloors.districtSigned(plan, wx, wz);
         double cSigned = BRFloors.compoundSigned(plan, wx, wz);
         // 道路與支線停止於城區／小房區廣場外緣，不直接插進區內地板
-        boolean road = roadDist <= 0.0 && dSigned > 1.0 && cSigned > 0.5;
+        boolean neonGrid = plan.preset.theme() == BRMapPresets.Theme.NEON; // 霓虹深城：街道穿過城區，照畫
+        boolean road = roadDist <= 0.0 && (dSigned > 1.0 || neonGrid) && cSigned > 0.5;
         if (road && nearRoad.kind() != BRRoadNet.MAIN) {
             // 獸徑時有時無；小路不鋪進野外據點的建築範圍
             if (nearRoad.kind() == BRRoadNet.TRAIL && BRRoadNet.trailBroken(wx, wz, seed)) road = false;
@@ -700,7 +701,9 @@ public final class BRMapGenerator {
             top = BRFloors.pathBlock(kind, biome, roadDist, naturalTopBlock(biome, sy, wx, wz, seed), wx, wz, seed);
             sub = kind == BRRoadNet.BRANCH ? Blocks.COBBLESTONE.defaultBlockState() : naturalSubBlock(biome);
         } else if (road) {
-            boolean centerLine = roadDist <= -2.1 && Math.abs((wx + wz) % 6) < 3;
+            // 霓虹深城：半寬 3 以上的大道與環道畫中線（線寬固定 1～2 格），次要街道不畫
+            boolean centerLine = neonGrid ? nearRoad.halfWidth() >= 3 && roadDist <= -(nearRoad.halfWidth() - 0.9) && Math.abs((wx + wz) % 6) < 3
+                : roadDist <= -2.1 && Math.abs((wx + wz) % 6) < 3;
             top = centerLine
                 ? Blocks.WHITE_CONCRETE.defaultBlockState()
                 : (roadEdge ? Blocks.SMOOTH_STONE.defaultBlockState() : BRFloors.asphalt(wx, wz, seed));
@@ -936,7 +939,8 @@ public final class BRMapGenerator {
         if (job.preset.theme() == BRMapPresets.Theme.NEON && job.hasLayer(LAYER_MAJOR)) {
             if (job.ziplines == null) {
                 job.ziplines = CyberZiplines.plan(job.plan.buildings.stream().toList(), job.bridges == null ? List.of() : job.bridges,
-                    job.plan.altars, job.plan.centerX, job.plan.centerZ, job.preset.radius() - 14.0, (x, z) -> job.plan.surfaceY(x, z));
+                    job.plan.altars, job.plan.centerX, job.plan.centerZ, job.preset.radius() - 14.0, (x, z) -> job.plan.surfaceY(x, z),
+                    (x, z) -> job.plan.roadDistance(x, z) < 5.0);
             }
             if (job.zipIdx == 0 && !job.ziplines.isEmpty()) ProvingGroundsMod.LOGGER.info("Neon ziplines planned: {} (bridges {})", job.ziplines.size(), job.bridges == null ? 0 : job.bridges.size());
             if (job.zipIdx < job.ziplines.size()) {
@@ -1081,7 +1085,7 @@ public final class BRMapGenerator {
             : CyberSkybridges.plan(job.plan.buildings.stream().toList(), job.plan.centerX, job.plan.centerZ, job.preset.radius() - 14.0);
         List<CyberZiplines.Line> lines = job.ziplines != null ? job.ziplines
             : CyberZiplines.plan(job.plan.buildings.stream().toList(), bridges, job.plan.altars, job.plan.centerX, job.plan.centerZ,
-                job.preset.radius() - 14.0, (x, z) -> job.plan.surfaceY(x, z));
+                job.preset.radius() - 14.0, (x, z) -> job.plan.surfaceY(x, z), (x, z) -> job.plan.roadDistance(x, z) < 5.0);
         List<int[]> out = new ArrayList<>();
         for (CyberSkybridges.Bridge br : bridges) for (CyberSkybridges.Gate g : br.gates()) {
             out.add(g.alongX() ? opening(g.wallX(), br.deckY(), g.wallZ(), g.out(), 0) : opening(g.wallX(), br.deckY(), g.wallZ(), 0, g.out()));

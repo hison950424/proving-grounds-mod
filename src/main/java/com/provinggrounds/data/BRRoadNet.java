@@ -50,7 +50,8 @@ final class BRRoadNet {
     static double effHalf(RoadSeg s, int wx, int wz, long seed) {
         double n = BRMapPresets.noise2D(wx * 0.11 + 3.0, wz * 0.11 - 7.0, seed ^ 0x6A9L);
         return switch (s.kind()) {
-            case MAIN -> s.halfWidth() + (n - 0.5) * 0.8;
+            // 筆直的橫向或縱向路段（霓虹深城的棋盤街道）路寬固定，才整齊；其餘主幹道維持寬窄起伏
+            case MAIN -> (s.x0() == s.x1() || s.z0() == s.z1()) ? s.halfWidth() : s.halfWidth() + (n - 0.5) * 0.8;
             case BRANCH -> 1.2 + (n - 0.4) * 1.2;
             case LANE -> 0.95 + (n - 0.5) * 0.7;
             default -> 0.75 + (n - 0.5) * 0.4;
@@ -648,7 +649,7 @@ final class BRRoadNet {
     /** 通往野外據點的獸徑與野地裡的死路岔路；只回傳新增的路，不改 roads。 */
     static List<RoadSeg> buildTrails(Preset preset, long seed, int mapCx, int mapCz, List<DistrictBox> districts,
                                      List<CompoundBox> compounds, List<BlockPos> altars, List<MicroPoi> micros, List<RoadSeg> roads) {
-        if (roads.isEmpty()) return List.of();
+        if (roads.isEmpty() || preset.theme() == BRMapPresets.Theme.NEON) return List.of(); // 霓虹深城是棋盤街道，沒有獸徑
         Ctx c = new Ctx(preset, seed, mapCx, mapCz, roads);
         for (DistrictBox d : districts) c.addBox(d.minX(), d.maxX(), d.minZ(), d.maxZ(), 10);
         for (CompoundBox cb : compounds) c.addBox(cb.minX(), cb.maxX(), cb.minZ(), cb.maxZ(), 5);
