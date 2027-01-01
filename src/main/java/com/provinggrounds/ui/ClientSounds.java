@@ -28,7 +28,8 @@ public final class ClientSounds {
 
     private ClientSounds() {}
 
-    @SubscribeEvent
+    // LOW：排在 lrtactical 等 NORMAL 監聽之後，避免我們把聲音設成 null 後它們拿到 null 報 NPE
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOW)
     public static void onPlaySound(PlaySoundEvent event) {
         SoundInstance s = event.getSound();
         if (s == null) return;

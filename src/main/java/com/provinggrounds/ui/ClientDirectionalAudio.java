@@ -39,6 +39,7 @@ public final class ClientDirectionalAudio {
 
     private static Field fx, fy, fz, fpitch;
     private static boolean broken, inited;
+    private static int failures;
     private static final Set<SoundInstance> DONE = Collections.newSetFromMap(new WeakHashMap<>());
 
     private ClientDirectionalAudio() {}
@@ -113,12 +114,12 @@ public final class ClientDirectionalAudio {
             Vec3 out = eye.add(new Vec3(nf * fxv + nl * lxv, rel.y * vert, nf * fzv + nl * lzv).scale(scale));
             if (tint > 0 && fpitch != null && dist > 1.5) {
                 double e = Math.max(-1.0, Math.min(1.0, rel.y / dist));
-                fpitch.setFloat(s, (float) (s.getPitch() * (1.0 + tint * e)));
+                fpitch.setFloat(s, (float) (fpitch.getFloat(s) * (1.0 + tint * e))); // 讀欄位原值：getPitch() 要先解析過聲音，未解析時會 NPE
             }
             fx.setDouble(s, out.x); fy.setDouble(s, out.y); fz.setDouble(s, out.z);
         } catch (Throwable t) {
-            broken = true;
-            ProvingGroundsMod.LOGGER.warn("方向感強化出錯，已關閉：{}", t.toString());
+            // 單一聲音處理失敗只略過這一個，不關掉整個功能（只有取不到欄位時才整個關，見 init）；只記前 3 次避免洗版
+            if (failures++ < 3) ProvingGroundsMod.LOGGER.warn("方向感強化略過一個聲音：{}", t.toString());
         }
     }
 }
