@@ -72,7 +72,8 @@
     "TaczHitMarkMixin",
     "TaczHideArmorIgnoreMixin",
     "TaczHideArmorIgnoreModifierMixin",
-    "TaczHideArmorIgnoreTextMixin"
+    "TaczHideArmorIgnoreTextMixin",
+    "GameNarratorMixin"
   ],
   "injectors": {
     "defaultRequire": 0
