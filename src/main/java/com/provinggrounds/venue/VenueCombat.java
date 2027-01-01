@@ -506,21 +506,29 @@ public final class VenueCombat {
         }
     }
 
-    /** 進場身上沒有槍：隨機給兩把不同的長槍（彈匣裝滿），放快捷欄第 1、2 格。 */
+    /**
+     * 進場身上沒有槍：隨機給一大一小（彈匣裝滿）。大槍放快捷欄第 1 格、小槍放第 2 格。
+     * 大＝步槍／衝鋒槍／機槍／長管散彈／射手與狙擊；小＝手槍＋短管散彈（與選槍畫面同一份清單 TdmArsenal.guns）。
+     */
     private static void giveTwoRandomGuns(ServerPlayer p) {
-        List<String> ids = new ArrayList<>(com.provinggrounds.compat.GunCompat.allGunIds());
+        var arsenal = com.provinggrounds.modes.arena.GunLoadouts.ARSENAL;
+        giveRandomFrom(p, arsenal.guns(true), com.provinggrounds.modes.br.HotbarRules.LARGE_A);
+        giveRandomFrom(p, arsenal.guns(false), com.provinggrounds.modes.br.HotbarRules.LARGE_B);
+        p.inventoryMenu.broadcastChanges();
+    }
+
+    private static void giveRandomFrom(ServerPlayer p, java.util.Map<String, List<String>> pool, int slot) {
+        List<String> ids = new ArrayList<>();
+        for (List<String> l : pool.values()) ids.addAll(l);
         java.util.Collections.shuffle(ids, new java.util.Random(p.getRandom().nextLong()));
-        int slot = 0;
         for (String id : ids) {
-            if (slot >= 2) break;
             ItemStack g = com.provinggrounds.compat.GunCompat.createLoadedGun(new net.minecraft.resources.ResourceLocation(id), null);
-            if (g.isEmpty() || com.provinggrounds.compat.GunCompat.classify(g) != com.provinggrounds.compat.GunClass.LARGE) continue;
+            if (g.isEmpty()) continue;
             ItemStack old = p.getInventory().getItem(slot);
             p.getInventory().setItem(slot, g);
             if (!old.isEmpty() && !p.getInventory().add(old)) p.drop(old, false);
-            slot++;
+            return;
         }
-        p.inventoryMenu.broadcastChanges();
     }
 
     private static final String MDM_PREFIX = "pgmdm_";

@@ -825,8 +825,8 @@ public class GuideBookScreen extends Screen {
             "決賽圈必備，可囤積足夠煙霧彈、手榴彈與醫療包。",
             List.of("最大容量", "高階物資")));
         String[][] meds = {
-            { "ai2", "小型醫療用品（AI-2 急救包）", "AI-2", "讀條 5 秒回復 30 HP，單次消耗，最多疊 4 個。" },
-            { "surv12", "大型醫療用品（Surv12 戰術手術包）", "Surv12 Field Surgical Kit", "讀條 8 秒補滿血量，單次消耗，不可堆疊。" } };
+            { "ai2", "小型醫療用品", "AI-2", "讀條 5 秒回復 30 HP，單次消耗，最多疊 4 個。" },
+            { "surv12", "大型醫療用品", "Surv12 Field Surgical Kit", "讀條 8 秒補滿血量，單次消耗，不可堆疊。" } };
         for (String[] m : meds) {
             out.add(new ItemEntry("med_" + m[0], m[1], m[2], Category.GEAR,
                 com.provinggrounds.modes.br.RespawnKit.parse("lrtactical:consumable{ConsumableId:\"lrtactical:" + m[0] + "\"}"), 0xFF58E098,
@@ -877,18 +877,18 @@ public class GuideBookScreen extends Screen {
             "頂級物資箱，落地時有顯眼標記並顯示於大地圖，內含頂配武器與高階防具。",
             "先丟煙霧彈掩護再舔空投最安全。",
             List.of("空投", "頂級物資")));
-        out.add(new ItemEntry("armor_battery", "護甲電池（小型）", "Armor Battery", Category.GEAR,
+        out.add(new ItemEntry("armor_battery", "小型護甲電池", "Armor Battery", Category.GEAR,
             new ItemStack(PGBlocks.ARMOR_BATTERY.get()), 0xFF58E098,
             "大逃殺物資箱與空投",
-            "讀條 3 秒補 15 點護盾；單擊右鍵自動開始，讀條到時間才生效，受傷不中斷。護盾已滿時不能用，最多疊 4 個。",
+            "讀條 2 秒補 30 點護盾；單擊右鍵自動開始，讀條到時間才生效，受傷不中斷。護盾已滿時不能用，最多疊 4 個。",
             "再按右鍵或換格可取消；護盾要升級請用進化核心。",
-            List.of("補護盾", "讀條 3 秒")));
-        out.add(new ItemEntry("armor_battery_large", "護甲電池（大型）", "Large Armor Battery", Category.GEAR,
+            List.of("補護盾", "讀條 2 秒")));
+        out.add(new ItemEntry("armor_battery_large", "大型護甲電池", "Large Armor Battery", Category.GEAR,
             new ItemStack(PGBlocks.ARMOR_BATTERY_LARGE.get()), 0xFF58E098,
             "大逃殺物資箱與空投（較稀有）",
-            "讀條 5 秒把護盾補滿，最多疊 2 個。",
+            "讀條 4 秒把護盾補滿，最多疊 2 個。",
             "較重（20），決賽圈前先補滿再進圈。",
-            List.of("補護盾", "讀條 5 秒")));
+            List.of("補護盾", "讀條 4 秒")));
         out.add(new ItemEntry("evolution_core", "進化核心", "Evolution Core", Category.GEAR,
             new ItemStack(PGBlocks.EVOLUTION_CORE.get()), 0xFFB070FF,
             "大逃殺物資箱（稀有）與空投（必有一個）",
