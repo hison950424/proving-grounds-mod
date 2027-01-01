@@ -92,6 +92,10 @@ public final class ClientInteract {
         }
         giveUpTicks = 0;
         while (INTERACT.consumeClick()) {
+            if (p != null && mc.screen == null && ClientZipline.riding()) { // 掛在滑索上：互動鍵＝下索（不觸發撿東西與開箱）
+                ClientZipline.pressInteract();
+                continue;
+            }
             if (p != null && mc.screen == null && mc.gameMode != null
                 && !com.provinggrounds.special.ActionLock.brainwashed(p)
                 && !com.provinggrounds.special.ActionLock.piloting(p)) interact(mc, p); // 洗腦中不能互動（計畫書 6 E1）
@@ -111,6 +115,10 @@ public final class ClientInteract {
             return;
         }
         HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
+        if (ClientZipline.canBoard(p) && !hasOtherTarget(mc, hit)) { // 站在滑索固定架下、準心沒有別的互動目標：上索
+            ClientZipline.tryBoard();
+            return;
+        }
         PGNetwork.sendToServer(InteractKeyPacket.mark());
         InteractionResult res = InteractionResult.PASS;
         int entityId = -1;
@@ -133,6 +141,13 @@ public final class ClientInteract {
         }
         if (res.shouldSwing()) p.swing(InteractionHand.MAIN_HAND);
         PGNetwork.sendToServer(new InteractKeyPacket(true, res.consumesAction(), entityId));
+    }
+
+    /** 準心指著的是不是另一個可互動的目標（實體、或有互動提示的方塊）；有的話 F 讓給它，不上索。 */
+    private static boolean hasOtherTarget(Minecraft mc, HitResult hit) {
+        if (hit instanceof EntityHitResult) return true;
+        return hit instanceof BlockHitResult bh && hit.getType() == HitResult.Type.BLOCK
+            && label(mc.level.getBlockState(bh.getBlockPos()), mc, bh.getBlockPos()) != null;
     }
 
     /** 拿槍時右鍵（使用鍵）不和方塊、實體互動，只開鏡；副手一律不用。 */
@@ -207,8 +222,12 @@ public final class ClientInteract {
         ClientLift.PanelHit panel = ClientLift.panelHit(mc, p);
         if (panel != null) return ClientLift.panelHint(panel); // 空按鈕沒有提示
         HitResult hit = com.provinggrounds.special.client.ClientPrank.ownHit(mc);
-        if (hit instanceof EntityHitResult eh) return downedAlly(p, eh.getEntity()) ? "扶起" : null;
-        if (hit instanceof BlockHitResult bh && hit.getType() == HitResult.Type.BLOCK) return label(mc.level.getBlockState(bh.getBlockPos()), mc, bh.getBlockPos());
+        String other = null;
+        if (hit instanceof EntityHitResult eh) other = downedAlly(p, eh.getEntity()) ? "扶起" : null;
+        else if (hit instanceof BlockHitResult bh && hit.getType() == HitResult.Type.BLOCK) other = label(mc.level.getBlockState(bh.getBlockPos()), mc, bh.getBlockPos());
+        if (other != null) return other;
+        if (ClientZipline.riding()) return "_下索";
+        if (!hasOtherTarget(mc, hit) && ClientGroundItems.target(mc, p) == null && ClientZipline.canBoard(p)) return "_上索";
         return null;
     }
 
@@ -221,7 +240,8 @@ public final class ClientInteract {
         if (gun && ClientGunAim.aiming()) return; // 開鏡時不顯示（按 F 仍然有效）
         String hint = currentHint(mc, p);
         if (hint == null) return;
-        hint = keyText(p) + " " + hint;
+        if (hint.startsWith("_")) hint = INTERACT.getTranslatedKeyMessage().getString() + " " + hint.substring(1); // 滑索只有互動鍵
+        else hint = keyText(p) + " " + hint;
         float scale = (float) (0.8 * PGClientConfig.CLIENT.hudScale.get());
         int tw = mc.font.width(hint);
         HudLayout.apply(g, HudLayout.El.INTERACT, w, h); // 自訂位置、大小（開關 = interact_hint，只影響空手）

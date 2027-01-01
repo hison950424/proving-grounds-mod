@@ -34,7 +34,9 @@ import java.util.WeakHashMap;
  * 檔案: Zipline.java（第 26 批）
  * 目的: 滑索（霓虹深城）的共用規則與伺服器邏輯。
  *   - 滑索＝兩個馬達座方塊（ZiplineAnchorBlock）之間的直線；馬達座載入時登記在這裡（每個 Level 物件各一份，伺服器與客戶端分開）。
- *   - 上索：玩家跳起後在空中「再按一次跳」，手（腳上 2.2 格）離線不到 {@link #GRAB} 格就掛上去（客戶端先檢查才送 ZiplineJumpPacket，伺服器再驗一次）。
+ *   - 上索（2027-01-01 改版）：站在固定架（馬達座）正下方按互動鍵（預設 F）。客戶端先用 {@link #boardable} 檢查才送 ZiplineBoardPacket，
+ *     伺服器再驗一次；上索從馬達座那一端開始、方向固定往另一端。騎乘中再按一次互動鍵（ZiplineInputPacket 0）就下索，
+ *     下索與到站都保留前進方向的衝量（{@link #exitVelocity}）。AI 走原本的 {@link #board}（手搆得到線就上索，地面或空中都行）。
  *   - 騎乘：電動、等速 {@link #SPEED} 格／tick，方向依上索時的視線（看向哪一端就往哪一端，上下都行）；
  *     人掛在線下 {@link #HANG} 格、雙手舉過頭（姿勢同步給所有人），雙手視為空手（DiveLock.locked 為真，所有物品與武器都不能用）；
  *     S 鍵＝反向、跳或蹲＝放手（ZiplineInputPacket）；到端點自動放手。
@@ -46,8 +48,12 @@ public final class Zipline {
 
     /** 每 tick 前進的格數（12 格／秒）。 */
     public static final double SPEED = 0.6;
-    /** 腳在線下幾格（手舉過頭抓得到線）。 */
-    public static final double HANG = 2.3;
+    /** 腳在線下幾格：固定架的馬達座在地板上第 3 格、線中心在 3.5，腳剛好站在地板面上（第 1 格底）。 */
+    public static final double HANG = 2.5;
+    /** 站立的地板方塊在馬達座下方幾格（馬達座 y − 2 ＝ 腳所在的那一格）。 */
+    public static final int STAND_BELOW = 2;
+    /** 上索：站在馬達座正下方水平幾格內、腳離站立面的高度誤差。 */
+    public static final double BOARD_RADIUS = 2.2, BOARD_Y_BELOW = 0.6, BOARD_Y_ABOVE = 0.9;
     /** 上索：手（腳上 2.2 格）離線的最大距離。 */
     public static final double GRAB = 1.8;
     public static final double HAND = 2.2;
@@ -214,17 +220,43 @@ public final class Zipline {
         return ZiplineSyncPacket.isRiding(e.getId());
     }
 
-    /** 客戶端按了空中跳：能上索就上。 */
-    public static void tryAttach(ServerPlayer p) {
-        if (!canAttach(p)) return;
-        Line l = grabbable(p.level(), p.position());
-        if (l == null || l.length() < 2.0) return;
-        attach(p, l, p.getLookAngle().dot(l.dir()) >= 0.0 ? 1 : -1, null);
+    /** 固定架上可以上索的位置：這條線、從哪一端出發（fromA）。 */
+    public record Station(Line line, boolean fromA) {}
+
+    /**
+     * 腳的位置在哪個固定架底下（水平 {@link #BOARD_RADIUS} 格內、高度對得上站立面）；沒有就 null。伺服器與客戶端共用。
+     * 走到馬達座正下方或旁邊一點都行，不需要精準站位。
+     */
+    @Nullable
+    public static Station boardable(Level level, Vec3 feet) {
+        Station best = null;
+        double bestD = Double.MAX_VALUE;
+        for (Line l : linesNear(level, feet.add(0.0, HAND, 0.0), BOARD_RADIUS + HAND)) {
+            for (int side = 0; side < 2; side++) {
+                BlockPos anchor = side == 0 ? l.a() : l.b();
+                double dy = feet.y - (anchor.getY() - STAND_BELOW);
+                if (dy < -BOARD_Y_BELOW || dy > BOARD_Y_ABOVE) continue;
+                double d = Math.hypot(feet.x - (anchor.getX() + 0.5), feet.z - (anchor.getZ() + 0.5));
+                if (d > BOARD_RADIUS || d >= bestD) continue;
+                bestD = d;
+                best = new Station(l, side == 0);
+            }
+        }
+        return best;
+    }
+
+    /** 客戶端按了互動鍵：站在固定架下就上索（從這一端往另一端）。 */
+    public static void tryBoard(ServerPlayer p) {
+        if (!canAttach(p, true) || !p.onGround()) return;
+        Station st = boardable(p.level(), p.position());
+        if (st == null || st.line().length() < 2.0) return;
+        p.stopUsingItem();
+        attachAt(p, st.line(), st.fromA() ? 0.0 : st.line().length(), st.fromA() ? 1 : -1, null);
     }
 
     /** AI 上索（條件與真人相同：在空中、手搆得到這條線）；toB＝往 b 端，land＝到站後站的位置。回傳有沒有掛上。 */
     public static boolean board(ServerPlayer p, Line l, boolean toB, Vec3 land) {
-        if (!canAttach(p) || !valid(p.level(), l) || l.length() < 2.0
+        if (!canAttach(p, true) || !valid(p.level(), l) || l.length() < 2.0
             || distToSegment(p.position().add(0.0, HAND, 0.0), l.pa(), l.pb()) > GRAB) return false;
         p.stopUsingItem();
         attach(p, l, toB ? 1 : -1, land);
@@ -240,9 +272,9 @@ public final class Zipline {
     /** 強制放手（AI 在線上被擊倒）。 */
     public static void release(ServerPlayer p) { end(p, false); }
 
-    private static boolean canAttach(ServerPlayer p) {
+    private static boolean canAttach(ServerPlayer p, boolean allowGround) {
         if (RIDES.containsKey(p.getUUID()) || !p.isAlive() || p.isSpectator() || p.isPassenger() || p.isSleeping()
-            || p.onGround() || p.isInWater() || p.onClimbable() || p.isFallFlying() || p.getAbilities().flying) return false;
+            || (!allowGround && p.onGround()) || p.isInWater() || p.onClimbable() || p.isFallFlying() || p.getAbilities().flying) return false;
         Integer until = COOLDOWN_UNTIL.get(p.getUUID());
         if (until != null && p.serverLevel().getServer().getTickCount() < until) return false;
         return !DiveLock.locked(p) && !com.provinggrounds.special.ActionLock.piloting(p)
@@ -250,7 +282,10 @@ public final class Zipline {
     }
 
     private static void attach(ServerPlayer p, Line l, int dir, @Nullable Vec3 land) {
-        double t = Math.max(1.0, Math.min(l.length() - 1.0, projection(p.position().add(0.0, HAND, 0.0), l)));
+        attachAt(p, l, Math.max(1.0, Math.min(l.length() - 1.0, projection(p.position().add(0.0, HAND, 0.0), l))), dir, land);
+    }
+
+    private static void attachAt(ServerPlayer p, Line l, double t, int dir, @Nullable Vec3 land) {
         Ride ride = new Ride(l, t, dir);
         if (land != null) {
             ride.from = p.position();
@@ -274,32 +309,35 @@ public final class Zipline {
         else if (action == 1) r.dir = -r.dir;
     }
 
-    /** 結束騎乘；arrived＝到了端點（放手時沒有衝量）。 */
+    /** 下索（放手或到站）的速度：保留前進方向的衝量＝水平速度維持滑索速度，垂直限制在 −0.3～0.42（不會被線的斜率甩上天或砸下地）。 */
+    public static Vec3 exitVelocity(Vec3 travelDir) {
+        Vec3 v = travelDir.scale(SPEED);
+        return new Vec3(v.x, Math.max(-0.3, Math.min(0.42, v.y)), v.z);
+    }
+
+    /** 結束騎乘；arrived＝到了端點。 */
     private static void end(ServerPlayer p, boolean arrived) {
         Ride r = RIDES.remove(p.getUUID());
         if (r == null) return;
-        Vec3 vel = arrived ? Vec3.ZERO : r.line.dir().scale(r.dir * SPEED * 0.6);
-        if (r.land != null) p.setDeltaMovement(vel); // AI 沒有客戶端套用放手速度
+        Vec3 vel = exitVelocity(r.line.dir().scale(r.dir));
+        if (r.land != null) p.setDeltaMovement(arrived ? Vec3.ZERO : vel); // AI 沒有客戶端套用放手速度；AI 到站直接站定
         p.fallDistance = 0.0f;
         p.noPhysics = false;
         restoreFly(p, r);
-        if (r.land == null) relocateIfBlocked(p, r, arrived);
+        if (r.land == null && !arrived) relocateIfBlocked(p, r); // 到站腳正好在站立面上，不用搬
         COOLDOWN_UNTIL.put(p.getUUID(), p.serverLevel().getServer().getTickCount() + REGRAB_COOLDOWN);
         PGNetwork.sendTo(p, new ZiplineStatePacket(false, Vec3.ZERO, Vec3.ZERO, 0, 0, vel));
         p.level().playSound(null, p.getX(), p.getY() + 2.0, p.getZ(), SoundEvents.CHAIN_BREAK, SoundSource.PLAYERS, 0.9f, 1.2f);
     }
 
     /**
-     * 真人下索時身體可能卡在馬達座的柱子裡（腳在馬達座下 2.3 格、柱子就在那一格）：
-     * 到站一律改站到柱子旁邊的落腳點（順著前進方向過去那一側）；中途放手剛好在柱子裡也一樣處理。
+     * 中途放手時身體萬一卡在方塊裡（例如貼著固定架的柱子）才搬到旁邊的落腳點；到站停在固定架正下方，本來就是空的。
      */
-    private static void relocateIfBlocked(ServerPlayer p, Ride r, boolean arrived) {
+    private static void relocateIfBlocked(ServerPlayer p, Ride r) {
         net.minecraft.server.level.ServerLevel level = p.serverLevel();
         Vec3 travel = r.line.dir().scale(r.dir);
         BlockPos anchor;
-        if (arrived) {
-            anchor = r.dir > 0 ? r.line.b() : r.line.a();
-        } else {
+        {
             if (level.noCollision(p)) return;
             BlockPos a = r.line.a(), b = r.line.b();
             anchor = p.position().distanceToSqr(Vec3.atCenterOf(a)) <= p.position().distanceToSqr(Vec3.atCenterOf(b)) ? a : b;
@@ -313,12 +351,11 @@ public final class Zipline {
     }
 
     /**
-     * 馬達座柱子旁邊的落腳點（柱底那一層、四個方向挑最順著前進方向、腳下實心、身體兩格淨空的一個）；找不到回 null。
-     * 屋頂吊臂只有朝大樓那一側有地板，地面立柱的小平台四邊都有（海燈籠那一邊會被略過）。
+     * 固定架旁邊的落腳點（站立那一層、四個方向挑最順著前進方向、腳下實心、身體兩格淨空的一個）；找不到回 null。
      */
     @Nullable
     public static Vec3 landingBeside(Level level, BlockPos anchor, Vec3 travel) {
-        BlockPos base = anchor.below(3);
+        BlockPos base = anchor.below(STAND_BELOW);
         net.minecraft.core.Direction[] dirs = net.minecraft.core.Direction.Plane.HORIZONTAL.stream()
             .sorted(java.util.Comparator.comparingDouble(
                 (net.minecraft.core.Direction d) -> -(d.getStepX() * travel.x + d.getStepZ() * travel.z)))

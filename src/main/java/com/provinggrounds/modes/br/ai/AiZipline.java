@@ -2,7 +2,6 @@ package com.provinggrounds.modes.br.ai;
 
 import com.provinggrounds.core.Zipline;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
@@ -13,8 +12,8 @@ import java.util.List;
 /**
  * 檔案: AiZipline.java
  * 目的: 霓虹深城滑索的 AI 走法（第 30 批）：平靜趕路時，附近有滑索而且比走路明顯省時間就走過去搭。
- *   屋頂的吊臂只有 1 格寬、兩旁懸空，所以最後兩格蹲著走（蹲著不會走出邊緣），站定後原地跳起上索；
- *   到站直接站回屋頂邊緣或地面平台。騎乘位置由 {@link Zipline} 在伺服器端推進（AI 沒有客戶端）。
+ *   2027-01-01 起滑索兩端是門型固定架（3 格寬平台、兩側有柱子）：走到馬達座正下方站定，面向另一端就直接上索（不必再跳起）；
+ *   到站直接站在另一端的固定架下。騎乘位置由 {@link Zipline} 在伺服器端推進（AI 沒有客戶端）。
  *   看得到敵人、有警報、打藥中都不搭（掛在線上不能開槍）。
  */
 final class AiZipline {
@@ -117,7 +116,12 @@ final class AiZipline {
         brain.move = Vec3.ZERO;
         Vec3 far = p.toB() ? p.line().pb() : p.line().pa();
         brain.lookAt(far);
-        brain.jump = brain.angleTo(far) < 30;
+        brain.jump = false;
+        if (brain.angleTo(far) < 30 && Zipline.board(self, p.line(), p.toB(), p.land())) { // 站在固定架下直接上索（與真人按互動鍵同一條規則）
+            plan = null;
+            nextUse = now + 300;
+            brain.nav.stop();
+        }
         return true;
     }
 
@@ -159,7 +163,7 @@ final class AiZipline {
             for (int side = 0; side < 2; side++) {
                 boolean toB = side == 0;
                 BlockPos from = toB ? line.a() : line.b(), to = toB ? line.b() : line.a();
-                if (Math.abs(from.getY() - 3 - me.y) > SAME_LEVEL || flat(Vec3.atCenterOf(from)) > SEARCH) continue;
+                if (Math.abs(from.getY() - Zipline.STAND_BELOW - me.y) > SAME_LEVEL || flat(Vec3.atCenterOf(from)) > SEARCH) continue;
                 End board = end(level, from, me), land = end(level, to, goal);
                 if (board == null || land == null) continue;
                 Vec3 out = land.narrow() ? land.gate() : land.stand();
@@ -195,29 +199,13 @@ final class AiZipline {
         return true;
     }
 
-    /** 馬達座旁邊能站的位置（馬達座下方第 3 格高，柱子四邊挑離 near 最近的）；沒有回傳 null。 */
+    /** 固定架下能站的位置（馬達座正下方、腳在站立面上，兩旁有柱子不會走出邊緣）；不能站回傳 null。near 不再需要挑邊。 */
     @Nullable
     private static End end(ServerLevel level, BlockPos anchor, Vec3 near) {
-        End best = null;
-        double bestDist = Double.MAX_VALUE;
-        for (Direction d : Direction.Plane.HORIZONTAL) {
-            BlockPos at = anchor.below(3).relative(d);
-            if (!standable(level, at)) continue;
-            boolean narrow = !standable(level, at.relative(d.getClockWise())) && !standable(level, at.relative(d.getCounterClockWise()));
-            BlockPos gate = at;
-            if (narrow) { // 沿吊臂往回找到不再懸空的地方（屋頂邊緣）；中間斷掉就不能用
-                int k = 1;
-                while (k <= MAX_BOOM && standable(level, at.relative(d, k)) && !standable(level, at.relative(d, k).relative(d.getClockWise()))) k++;
-                gate = at.relative(d, k);
-                if (k > MAX_BOOM || !standable(level, gate)) continue;
-            }
-            Vec3 stand = Vec3.atBottomCenterOf(at);
-            double dist = stand.distanceToSqr(near);
-            if (dist >= bestDist) continue;
-            bestDist = dist;
-            best = new End(stand, Vec3.atBottomCenterOf(gate), narrow);
-        }
-        return best;
+        BlockPos at = anchor.below(Zipline.STAND_BELOW);
+        if (!standable(level, at)) return null;
+        Vec3 stand = Vec3.atBottomCenterOf(at);
+        return new End(stand, stand, false);
     }
 
     private static boolean standable(ServerLevel level, BlockPos at) {

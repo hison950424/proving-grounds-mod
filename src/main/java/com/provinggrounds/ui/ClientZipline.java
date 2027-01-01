@@ -4,7 +4,7 @@ import com.provinggrounds.ProvingGroundsMod;
 import com.provinggrounds.core.Zipline;
 import com.provinggrounds.network.PGNetwork;
 import com.provinggrounds.network.ZiplineInputPacket;
-import com.provinggrounds.network.ZiplineJumpPacket;
+import com.provinggrounds.network.ZiplineBoardPacket;
 import com.provinggrounds.network.ZiplineStatePacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -20,10 +20,10 @@ import net.minecraftforge.fml.common.Mod;
 /**
  * 檔案: ClientZipline.java（第 26 批，只在客戶端）
  * 目的: 滑索的本機端：
- *   - 空中「再按一次跳」：離上次地面後的上升沿，附近有滑索（{@link Zipline#grabbable}）就送 ZiplineJumpPacket；
+ *   - 上索：站在固定架下按互動鍵（ClientInteract 呼叫 {@link #tryBoard}，送 ZiplineBoardPacket）；騎乘中再按互動鍵＝下索（{@link #pressInteract}）；
  *   - 騎乘中位置由本機照 {@link Zipline#feetAt} 算（與伺服器同一條公式、同樣的 SPEED），在每 tick 的玩家 tick 尾端設定，
  *     並清掉速度；開始的前幾 tick 從原位置漸漸拉到線上（避免瞬移）；
- *   - 跳或蹲＝放手、S＝反向（送 ZiplineInputPacket，伺服器確認後才真正結束）；
+ *   - 互動鍵、跳或蹲＝放手、S＝反向（送 ZiplineInputPacket，伺服器確認後才真正結束）；
  *   - 第一人稱不畫手（雙手舉在頭上看不到）。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
@@ -79,6 +79,26 @@ public final class ClientZipline {
 
     public static boolean riding() { return riding; }
 
+    /** 騎乘中按互動鍵：下索（和跳、蹲一樣送放手；上索後至少過幾 tick 才算，避免同一下按鍵立刻放掉）。 */
+    public static void pressInteract() {
+        if (!riding || age < Zipline.MIN_RIDE_TICKS || releaseSent) return;
+        releaseSent = true;
+        PGNetwork.sendToServer(new ZiplineInputPacket(0));
+    }
+
+    /** 這個位置能不能上索（在固定架下、站在地上、沒被鎖住）；提示與按互動鍵共用。 */
+    public static boolean canBoard(LocalPlayer p) {
+        if (riding || !p.onGround() || p.isInWater() || p.isPassenger() || p.isSpectator() || p.getAbilities().flying
+            || p.hasEffect(com.provinggrounds.special.SpecialRegistry.DOWNED_MARK.get())
+            || com.provinggrounds.core.DiveLock.locked(p) || com.provinggrounds.special.ActionLock.piloting(p)) return false;
+        return Zipline.boardable(p.level(), p.position()) != null;
+    }
+
+    /** 送出上索請求（伺服器會再驗證）。 */
+    public static void tryBoard() {
+        PGNetwork.sendToServer(new ZiplineBoardPacket());
+    }
+
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (!(event.player instanceof LocalPlayer p) || !p.level().isClientSide()) return;
@@ -100,10 +120,6 @@ public final class ClientZipline {
         boolean back = noScreen && mc.options.keyDown.isDown();
         if (!riding) {
             p.setNoGravity(false);
-            if (jump && !prevJump && !p.onGround() && !p.isInWater() && !p.onClimbable() && !p.isPassenger()
-                && !p.getAbilities().flying && !p.isSpectator() && Zipline.grabbable(p.level(), p.position()) != null) {
-                PGNetwork.sendToServer(new ZiplineJumpPacket());
-            }
         } else {
             age++;
             t = Math.max(0.0, Math.min(len, t + dir * Zipline.SPEED));

@@ -12,14 +12,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 
 /**
  * 檔案: CyberZiplines.java（第 26 批）
  * 目的: 霓虹深城的滑索（電動，往上往下都行）規劃與施工。完全由「已擺好的大建築與天橋」決定性算出，不存進佈局紀錄：
- *   - 每棟樓屋頂四面外牆正中央各有一個「吊臂」位置：屋頂地板往外伸 3 格，盡頭立 3 格高的柱子，柱頂是滑索馬達座（方塊）；
- *     在屋頂邊緣把女兒牆開一個口，人可以走出去；吊臂完全在大樓外面，所以滑索往外走時人不會碰到屋簷與牆。
+ *   - 每棟樓屋頂四面外牆正中央各有一個「吊臂」位置：屋頂地板往外伸 3 格（3 格寬），盡頭是一座「門型固定架」：
+ *     左右各一根 3 格高的柱子（相隔 5 格）、頂上橫樑，橫樑正中央是滑索馬達座（方塊）；柱子之間淨空 3 格寬 × 2 格高，
+ *     玩家站在馬達座正下方按互動鍵上索，下索也落在同一個位置，身體不會進到方塊裡。
+ *     在屋頂邊緣把女兒牆開一個 3 格寬的口，人可以走出去；吊臂完全在大樓外面，所以滑索往外走時人不會碰到屋簷與牆。
  *   - 第一種：樓頂對樓頂（兩棟樓互相面對、水平距離 16～90 格，高度差不限，電動所以往高往低都行）。
- *   - 第二種：樓頂對地面（吊臂往外 16～32 格的地面立柱，柱頂也是馬達座，離地約 4.5 格）。
+ *   - 第二種：樓頂對地面（吊臂往外 16～32 格的地面固定架：5×3 小平台加同樣的門型架，避開道路）。
  *   - 線的兩端是兩個馬達座方塊，各自記著對方的位置（ZiplineAnchorBlockEntity）；線本身是畫出來的，沒有碰撞。
  *   - 檢查：線上每個取樣點的「吊掛人體」（線下 2.6 格到線上 0.7 格、半徑 0.6）不碰任何大樓（含屋頂天線／看板）與天橋走廊；
  *     地面立柱離大樓、天橋、祭壇、其他立柱夠遠。
@@ -31,8 +34,10 @@ public final class CyberZiplines {
 
     /** 馬達座在佔地盒外幾格；吊臂從真正的外牆（比佔地盒內縮 1～2 格）一路接過去。 */
     public static final int BOOM = 3;
-    /** 馬達座在站立面以上第幾格（柱高 3、馬達座在第 4 格）。 */
-    public static final int POLE = 4;
+    /** 馬達座在站立面（地板方塊）以上第幾格：柱高 3、橫樑與馬達座在第 3 格，腳站第 1 格，頭頂與橫樑之間留 0.2 格。 */
+    public static final int POLE = 3;
+    /** 固定架左右柱子離中線幾格（柱子相隔 5 格，中間淨空 3 格寬）。 */
+    public static final int POST = 2;
     /** 吊掛的人：腳在線下幾格（與 Zipline.HANG 一致）。 */
     private static final double BODY_BELOW = 2.6, BODY_ABOVE = 0.7, BODY_R = 0.6;
     private static final int MIN_LEN = 16, MAX_LEN = 90, MAX_ROOF_LINES = 12, MAX_GROUND_LINES = 10;
@@ -143,18 +148,22 @@ public final class CyberZiplines {
             if (o == self) continue;
             if (e.x() >= o.minX() - 1 && e.x() <= o.maxX() + 1 && e.z() >= o.minZ() - 1 && e.z() <= o.maxZ() + 1
                 && e.baseY() <= roofY(o) + propsHeight(o)) return false;
-            // 吊臂中間兩格
-            for (int k = 1; k < e.boom(); k++) {
-                int x = e.edgeX() + e.nx() * k, z = e.edgeZ() + e.nz() * k;
-                if (x >= o.minX() - 1 && x <= o.maxX() + 1 && z >= o.minZ() - 1 && z <= o.maxZ() + 1) return false;
+            // 吊臂中間幾格（3 格寬）與尾端固定架（5 格寬）
+            for (int k = 1; k <= e.boom(); k++) {
+                int reach = k == e.boom() ? POST : 1;
+                for (int lat = -reach; lat <= reach; lat++) {
+                    int x = e.edgeX() + e.nx() * k - e.nz() * lat, z = e.edgeZ() + e.nz() * k + e.nx() * lat;
+                    if (x >= o.minX() - 1 && x <= o.maxX() + 1 && z >= o.minZ() - 1 && z <= o.maxZ() + 1) return false;
+                }
             }
         }
         return true;
     }
 
     private static boolean groundFree(int x, int z, List<PlacedBuilding> cy, List<BridgeBox> bridges, List<BlockPos> altars,
-                                      List<End> groundEnds, double cx, double cz, double maxDist) {
-        if (Math.hypot(x - cx, z - cz) > maxDist) return false;
+                                      List<End> groundEnds, double cx, double cz, double maxDist, BiPredicate<Integer, Integer> onRoad) {
+        if (Math.hypot(x - cx, z - cz) > maxDist - 2) return false; // 5 格寬的平台要整個在範圍內
+        for (int dx = -3; dx <= 3; dx += 3) for (int dz = -3; dz <= 3; dz += 3) if (onRoad.test(x + dx, z + dz)) return false;
         for (PlacedBuilding o : cy) {
             if (x >= o.minX() - 4 && x <= o.maxX() + 4 && z >= o.minZ() - 4 && z <= o.maxZ() + 4) return false;
         }
@@ -174,6 +183,13 @@ public final class CyberZiplines {
      */
     public static List<Line> plan(List<PlacedBuilding> all, List<CyberSkybridges.Bridge> bridges, List<BlockPos> altars,
                                   double cx, double cz, double maxDist, BiFunction<Integer, Integer, Integer> groundY) {
+        return plan(all, bridges, altars, cx, cz, maxDist, groundY, (x, z) -> false);
+    }
+
+    /** onRoad：這一格是不是道路（地面固定架不蓋在路上）。 */
+    public static List<Line> plan(List<PlacedBuilding> all, List<CyberSkybridges.Bridge> bridges, List<BlockPos> altars,
+                                  double cx, double cz, double maxDist, BiFunction<Integer, Integer, Integer> groundY,
+                                  BiPredicate<Integer, Integer> onRoad) {
         List<PlacedBuilding> cy = new ArrayList<>();
         for (PlacedBuilding b : all) if (isCyber(b)) cy.add(b);
         cy.sort(Comparator.comparingInt(PlacedBuilding::originX).thenComparingInt(PlacedBuilding::originZ));
@@ -235,7 +251,7 @@ public final class CyberZiplines {
                 for (int len : lens) {
                     for (int lat : lats) {
                         int gx = re.x() + re.nx() * len + (-re.nz()) * lat, gz = re.z() + re.nz() * len + re.nx() * lat;
-                        if (!groundFree(gx, gz, cy, bb, altars, groundEnds, cx, cz, maxDist)) continue;
+                        if (!groundFree(gx, gz, cy, bb, altars, groundEnds, cx, cz, maxDist, onRoad)) continue;
                         int gy = groundY.apply(gx, gz);
                         End ge = new End(false, gx, gy + POLE, gz, re.nx(), re.nz(), gy, gx, gz);
                         if (!clear(center(re), center(ge), cy, bb)) continue;
@@ -267,27 +283,44 @@ public final class CyberZiplines {
         }
     }
 
+    /** 往外方向 (nx,nz)、側向位移 lat 之後，相對 (x,z) 的位置。側向軸＝(-nz, nx)。 */
+    private static int lx(int x, int nz, int lat) { return x - nz * lat; }
+
+    private static int lz(int z, int nx, int lat) { return z + nx * lat; }
+
     private static void buildEnd(Sink s, End e, Block anchor) {
+        int nx = e.nx(), nz = e.nz();
+        int top = e.baseY();
         if (e.roof()) {
-            int top = e.baseY();
-            // 女兒牆在吊臂這一格打開，走得出去
-            for (int y = top + 1; y <= top + 3; y++) s.set(e.edgeX(), y, e.edgeZ(), Blocks.AIR);
+            // 女兒牆在吊臂這一段（3 格寬）打開，走得出去
+            for (int lat = -1; lat <= 1; lat++) {
+                for (int y = top + 1; y <= top + 3; y++) s.set(lx(e.edgeX(), nz, lat), y, lz(e.edgeZ(), nx, lat), Blocks.AIR);
+            }
             for (int k = 1; k <= e.boom(); k++) {
-                int x = e.edgeX() + e.nx() * k, z = e.edgeZ() + e.nz() * k;
-                s.set(x, top, z, k == e.boom() ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.POLISHED_BLACKSTONE);
-                for (int y = top + 1; y <= top + 3; y++) s.set(x, y, z, Blocks.AIR);
+                int reach = k == e.boom() ? POST : 1;
+                int x = e.edgeX() + nx * k, z = e.edgeZ() + nz * k;
+                for (int lat = -reach; lat <= reach; lat++) {
+                    s.set(lx(x, nz, lat), top, lz(z, nx, lat), k == e.boom() && lat == 0 ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.POLISHED_BLACKSTONE);
+                    for (int y = top + 1; y <= top + 3; y++) s.set(lx(x, nz, lat), y, lz(z, nx, lat), Blocks.AIR);
+                }
             }
-            s.set(e.x(), top - 1, e.z(), Blocks.SEA_LANTERN);
-            for (int y = top + 1; y <= top + 3; y++) s.set(e.x(), y, e.z(), Blocks.BLACK_CONCRETE);
         } else {
-            int gy = e.baseY();
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) s.set(e.x() + dx, gy, e.z() + dz, dx == 0 && dz == 0 ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.POLISHED_BLACKSTONE);
+            int x = e.x(), z = e.z();
+            for (int along = -1; along <= 1; along++) {
+                for (int lat = -POST; lat <= POST; lat++) {
+                    int px = x + nx * along - nz * lat, pz = z + nz * along + nx * lat;
+                    s.set(px, top, pz, along == 0 && lat == 0 ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.POLISHED_BLACKSTONE);
+                    for (int y = top + 1; y <= top + 3; y++) s.set(px, y, pz, Blocks.AIR);
+                }
             }
-            s.set(e.x(), gy + 1, e.z(), Blocks.POLISHED_BLACKSTONE_BRICKS);
-            for (int y = gy + 2; y <= gy + 3; y++) s.set(e.x(), y, e.z(), Blocks.BLACK_CONCRETE);
-            s.set(e.x() + 1, gy + 1, e.z(), Blocks.SEA_LANTERN);
         }
-        s.set(e.x(), e.y(), e.z(), anchor);
+        // 門型固定架：左右柱子＋橫樑，橫樑正中央是馬達座
+        int x = e.x(), z = e.z();
+        for (int side = -1; side <= 1; side += 2) {
+            for (int y = top + 1; y <= top + POLE; y++) s.set(lx(x, nz, side * POST), y, lz(z, nx, side * POST), Blocks.BLACK_CONCRETE);
+            s.set(lx(x, nz, side * POST), top + POLE, lz(z, nx, side * POST), Blocks.SEA_LANTERN); // 柱頂燈，遠處也認得出入口
+        }
+        for (int lat = -1; lat <= 1; lat++) s.set(lx(x, nz, lat), top + POLE, lz(z, nx, lat), Blocks.BLACK_CONCRETE);
+        s.set(x, e.y(), z, anchor);
     }
 }

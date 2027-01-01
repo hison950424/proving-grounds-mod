@@ -66,8 +66,30 @@ class CyberZiplinesTest {
             Set<String> placed = new HashSet<>();
             CyberZiplines.build((x, y, z, b) -> { if (b == Blocks.BEACON) placed.add(x + "," + y + "," + z); }, lines, Blocks.BEACON);
             assertEquals(lines.size() * 2, placed.size(), "馬達座數量不對");
+            // 門型固定架：馬達座正下方兩格淨空（站人）、腳下有地板、左右柱子、頂上橫樑
+            java.util.Map<String, net.minecraft.world.level.block.Block> w = new java.util.HashMap<>();
+            CyberZiplines.build((x, y, z, b) -> w.put(x + "," + y + "," + z, b), lines, Blocks.BEACON);
+            for (CyberZiplines.Line l : lines) {
+                for (CyberZiplines.End e : new CyberZiplines.End[] { l.a(), l.b() }) {
+                    int nx = e.nx(), nz = e.nz(), base = e.baseY();
+                    assertEquals(base + CyberZiplines.POLE, e.y(), "馬達座高度");
+                    for (int lat = -1; lat <= 1; lat++) {
+                        int x = e.x() - nz * lat, z = e.z() + nx * lat;
+                        assertTrue(isAir(w.get(x + "," + (base + 1) + "," + z)), "站立空間被擋住 " + e.pos());
+                        assertTrue(isAir(w.get(x + "," + (base + 2) + "," + z)), "頭頂空間被擋住 " + e.pos());
+                        assertTrue(w.get(x + "," + base + "," + z) != null && !isAir(w.get(x + "," + base + "," + z)), "沒有地板 " + e.pos());
+                        assertTrue(w.get(x + "," + (base + 3) + "," + z) != null && !isAir(w.get(x + "," + (base + 3) + "," + z)), "沒有橫樑 " + e.pos());
+                    }
+                    for (int side = -1; side <= 1; side += 2) {
+                        int x = e.x() - nz * side * CyberZiplines.POST, z = e.z() + nx * side * CyberZiplines.POST;
+                        for (int y = base + 1; y <= base + 3; y++) assertTrue(!isAir(w.get(x + "," + y + "," + z)), "缺柱子 " + e.pos());
+                    }
+                }
+            }
         }
         System.out.println("ZIPLINES total over 6 seeds = " + total + "（屋頂對屋頂 " + roofRoof + "、屋頂對地面 " + roofGround + "）");
         assertTrue(total >= 18, "6 個種子只有 " + total + " 條滑索，太少");
     }
+
+    private static boolean isAir(net.minecraft.world.level.block.Block b) { return b == null || b == Blocks.AIR; }
 }
