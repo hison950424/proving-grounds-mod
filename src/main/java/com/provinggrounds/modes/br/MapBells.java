@@ -60,6 +60,8 @@ public final class MapBells {
     private static final Set<BlockPos> BELLS = new HashSet<>();
     /** 已經被敲響（鐘已損壞）的鐘。 */
     private static final Set<BlockPos> RUNG = new HashSet<>();
+    /** 各鐘敲響效果（敵人發光）的結束時間（世界 gameTime）；到期前地圖標記顯示「正在敲響」。 */
+    private static final java.util.Map<BlockPos, Long> RING_END = new java.util.HashMap<>();
     /** 鐘樓所有方塊（不給打壞）。 */
     private static final Set<BlockPos> TOWER = new HashSet<>();
     @Nullable private static ServerLevel placedIn;
@@ -111,6 +113,7 @@ public final class MapBells {
         SAVED.clear();
         BELLS.clear();
         RUNG.clear();
+        RING_END.clear();
         TOWER.clear();
         placedIn = null;
     }
@@ -193,7 +196,7 @@ public final class MapBells {
     }
 
     /** 大地圖上的鐘樓標記：位置與是否已被敲響（沒被敲過卻已不是鐘的＝被炸掉，不標）。 */
-    public record Point(int x, int z, boolean rung) {}
+    public record Point(int x, int z, boolean rung, boolean ringing) {}
 
     /** 目前要標在大地圖上的鐘（對全體玩家一樣；沒有鐘樓時回空清單）。 */
     public static List<Point> mapPoints() {
@@ -203,7 +206,9 @@ public final class MapBells {
         for (BlockPos pos : BELLS) {
             boolean rung = RUNG.contains(pos);
             if (!rung && level.isLoaded(pos) && !(level.getBlockState(pos).getBlock() instanceof BellBlock)) continue;
-            out.add(new Point(pos.getX(), pos.getZ(), rung));
+            Long end = RING_END.get(pos);
+            boolean ringing = rung && end != null && level.getGameTime() < end;
+            out.add(new Point(pos.getX(), pos.getZ(), rung, ringing));
         }
         return out;
     }
@@ -253,6 +258,7 @@ public final class MapBells {
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
 
         int secs = c.hazardBellGlowSeconds.get();
+        RING_END.put(pos.immutable(), level.getGameTime() + secs * 20L); // 與敵人發光同長：效果結束前標記顯示「正在敲響」
         int exposed = 0;
         for (ServerPlayer o : GlowManager.enemies(p)) {
             if (o.level() != level || !o.isAlive()) continue;

@@ -129,10 +129,7 @@ public class MainMenuScreen extends Screen {
         y += 22;
         LobbyStatePacket lobby = ClientLobbyData.get();
         if (lobby != null && lobby.inLobby() && lobby.gameModeOrdinal() == GameManager.GameMode.BATTLE_ROYALE.ordinal()) {
-            MenuDataPacket menu = ClientMenuData.get();
-            MenuDataPacket.MapEntry map = menu != null ? findMap(menu.maps(), lobby.mapId()) : null;
-            String label = map != null ? "預覽大逃殺地圖（" + map.name() + "）" : "預覽大逃殺地圖";
-            addRenderableWidget(new PGButton(x, y, w, 18, Component.literal(label), false, false, () -> {
+            addRenderableWidget(new PGButton(x, y, w, 18, Component.literal("預覽大逃殺地圖"), false, false, () -> {
                 PGNetwork.sendToServer(new MenuRequestPacket());
                 if (minecraft != null) minecraft.setScreen(new BigMapScreen());
             }));

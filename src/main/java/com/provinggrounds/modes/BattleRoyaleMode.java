@@ -3002,7 +3002,7 @@ public class BattleRoyaleMode {
         }
         // 緋櫻古城鐘樓（第 25 批）：全體標記，敲過的改標已敲響
         for (com.provinggrounds.modes.br.MapBells.Point b : com.provinggrounds.modes.br.MapBells.mapPoints()) {
-            drops.add(new MapMarkersPacket.Marker(b.rung() ? MapMarkersPacket.BELL_RUNG : MapMarkersPacket.BELL,
+            drops.add(new MapMarkersPacket.Marker(b.ringing() ? MapMarkersPacket.BELL_RINGING : b.rung() ? MapMarkersPacket.BELL_RUNG : MapMarkersPacket.BELL,
                 b.x() + 0.5f, b.z() + 0.5f, 0, 0xFFC040, "", 0));
         }
         // 山吹城機關（第 27 批）：全體標記，看得到目前開或關

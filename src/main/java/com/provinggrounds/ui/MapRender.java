@@ -167,11 +167,22 @@ public final class MapRender {
             switch (m.kind()) {
                 case MapMarkersPacket.AIRDROP -> airdropBox(g, sx, sz);
                 case MapMarkersPacket.ALTAR, MapMarkersPacket.ALTAR_COOLDOWN -> altarIcon(g, sx, sz, m.kind() == MapMarkersPacket.ALTAR);
-                case MapMarkersPacket.BELL, MapMarkersPacket.BELL_RUNG -> {
+                case MapMarkersPacket.BELL, MapMarkersPacket.BELL_RUNG, MapMarkersPacket.BELL_RINGING -> {
+                    boolean ringing = m.kind() == MapMarkersPacket.BELL_RINGING;
                     boolean rung = m.kind() == MapMarkersPacket.BELL_RUNG;
+                    boolean on = (now / 250) % 2 == 0;
+                    if (ringing) { // 正在敲響：閃爍光圈，不受「顯示名稱」開關影響
+                        g.fill(sx - 9, sz - 9, sx + 10, sz + 10, on ? 0xAAFF3030 : 0x88FF9020);
+                        g.fill(sx - 7, sz - 7, sx + 8, sz + 8, on ? 0xCCFF6040 : 0xCCFFB040);
+                    }
                     bellIcon(g, sx, sz, rung);
-                    if (names) g.drawString(font, rung ? "已敲響" : "鐘樓", sx - font.width(rung ? "已敲響" : "鐘樓") / 2, sz + 6,
-                        rung ? 0xFFB0B0B0 : 0xFFFFD060, true);
+                    if (ringing) {
+                        String t = "正在敲響！";
+                        g.drawString(font, t, sx - font.width(t) / 2, sz + 8, on ? 0xFFFF5050 : 0xFFFFE060, true);
+                    } else if (names) {
+                        g.drawString(font, rung ? "已敲響" : "鐘樓", sx - font.width(rung ? "已敲響" : "鐘樓") / 2, sz + 6,
+                            rung ? 0xFFB0B0B0 : 0xFFFFD060, true);
+                    }
                 }
                 case MapMarkersPacket.GATE_OPEN, MapMarkersPacket.GATE_CLOSED -> {
                     boolean open = m.kind() == MapMarkersPacket.GATE_OPEN;
