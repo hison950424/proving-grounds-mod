@@ -256,14 +256,14 @@ public final class WallClimb {
     private static VoxelShape wallShape(Player p, BlockPos pos) {
         Level level = p.level();
         BlockState st = level.getBlockState(pos);
-        VoxelShape sh = st.getCollisionShape(level, pos);
+        VoxelShape sh = WallSurface.collision(st, level, pos);
         if (!sh.isEmpty() || isAi(p) || !(st.isAir() || st.canBeReplaced())) return sh;
         return com.provinggrounds.lift.Lifts.ledge(level, pos);
     }
 
     @Nullable
     private static com.provinggrounds.lift.Lift liftAt(Player p, BlockPos wallPos) {
-        return isAi(p) || !p.level().getBlockState(wallPos).getCollisionShape(p.level(), wallPos).isEmpty() ? null
+        return isAi(p) || !WallSurface.collision(p.level(), wallPos).isEmpty() ? null
             : com.provinggrounds.lift.Lifts.ledgeLift(p.level(), wallPos);
     }
 
@@ -524,7 +524,7 @@ public final class WallClimb {
         if (isLeaf(st)) return null; // 樹葉不能攀爬
         if (com.provinggrounds.block.RopeLadderBlock.is(st) || st.getBlock() instanceof StairBlock
             || SlabRampShapes.isRampBlock(level, wallPos, st)) return null; // 樓梯與斜坡用走的
-        VoxelShape shape = st.getCollisionShape(level, wallPos);
+        VoxelShape shape = WallSurface.collision(st, level, wallPos);
         if (shape.isEmpty()) return null;
         double top = wallPos.getY() + shape.max(Direction.Axis.Y);
         double minHeight = isBrMatchClimb(p) ? WallMovementMath.MIN_BR_CLIMB_HEIGHT : WallMovementMath.MIN_LEDGE_HEIGHT;
@@ -805,7 +805,7 @@ public final class WallClimb {
         int startY = Mth.floor(p.getY());
         for (int by = startY; by >= startY - 2; by--) {
             BlockPos bp = new BlockPos(bx, by, bz);
-            VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
+            VoxelShape sh = WallSurface.collision(level, bp);
             if (!sh.isEmpty() && WallSurface.attachmentSide(level, bp) == null) {
                 double top = by + sh.max(Direction.Axis.Y);
                 if (top <= p.getY() + 0.05) return top;
@@ -941,7 +941,7 @@ public final class WallClimb {
         boolean lowEye = eyeAbove < PEEK_EYE_ABOVE;
         BlockPos above = wallPos.above();
         // 上面是實心方塊，不是牆緣；地毯、薄板的空間在自己那一格裡，交給下面的淨空檢查
-        if (l.topY() >= wallPos.getY() + 0.95 && level.getBlockState(above).isCollisionShapeFullBlock(level, above)) return null;
+        if (l.topY() >= wallPos.getY() + 0.95 && net.minecraft.world.level.block.Block.isShapeFullBlock(WallSurface.collision(level, above))) return null;
         // 視高基準＝玩家實際碰得到的碰撞箱頂面（不是方塊快取形狀）
         double top = WallMovementMath.shapeTopY(wallPos.getY(),
             level.getBlockState(wallPos).getCollisionShape(level, wallPos, CollisionContext.of(p)), l.topY());
@@ -973,7 +973,7 @@ public final class WallClimb {
 
     /** 牆緣上方是內縮的石牆類方塊（只縮 0.25 格，比頭部檢查範圍淺）：改看它前面露出來的窄邊有沒有空間。 */
     private static boolean lipClear(Level level, Player p, BlockPos above, Ledge l, double top, double tang) {
-        VoxelShape up = level.getBlockState(above).getCollisionShape(level, above);
+        VoxelShape up = WallSurface.collision(level, above);
         if (up.isEmpty()) return false;
         int nx = (int) Math.round(l.normal().normalX()), nz = (int) Math.round(l.normal().normalZ());
         AABB ub = up.bounds().move(above);
@@ -1073,7 +1073,7 @@ public final class WallClimb {
         wallPos = WallSurface.backingWall(level, wallPos, p.getX(), p.getZ());
         BlockState st = level.getBlockState(wallPos);
         if (isLeaf(st)) return null; // 樹葉不能攀爬、窺探
-        VoxelShape shape = st.getCollisionShape(level, wallPos);
+        VoxelShape shape = WallSurface.collision(st, level, wallPos);
         if (shape.isEmpty()) return null;
         if (WallSurface.isUprightStair(st) || WallSurface.isBottomSlab(st)) { // 先看低階面（0.88.43：下半磚上面放方塊也有縫）
             ClimbTarget step = computeStairGapAtTop(p, wallPos, wallPos.getY() + 0.5, sampleY, fx, fz, groundY, allowTolerance);
@@ -1269,7 +1269,7 @@ public final class WallClimb {
         BlockState st = level.getBlockState(wallPos);
         if (isLeaf(st)) return null; // 樹葉不能攀爬、窺探
         if (com.provinggrounds.block.RopeLadderBlock.is(st)) return null; // 繩梯不是牆，用爬的
-        VoxelShape shape = st.getCollisionShape(level, wallPos);
+        VoxelShape shape = WallSurface.collision(st, level, wallPos);
         if (shape.isEmpty()) return null;
 
         AABB sb = shape.bounds();
@@ -1277,7 +1277,7 @@ public final class WallClimb {
             wallPos.getX() + sb.minX, wallPos.getX() + sb.maxX, wallPos.getZ() + sb.minZ, wallPos.getZ() + sb.maxZ);
         if (WallSurface.isFenceLayer(level, wallPos, (int) seedNormal.normalX(), (int) seedNormal.normalZ())) {
             wallPos = wallPos.above(); // 胸口對到牆裡的柵欄：改用上面那格方塊的牆面，才會貼在外側
-            shape = level.getBlockState(wallPos).getCollisionShape(level, wallPos);
+            shape = WallSurface.collision(level, wallPos);
             sb = shape.bounds();
         }
         double minX = wallPos.getX() + sb.minX;
@@ -1361,7 +1361,7 @@ public final class WallClimb {
         int startY = Mth.floor(feetY);
         for (int by = startY; by >= startY - 4; by--) {
             BlockPos bp = new BlockPos(bx, by, bz);
-            VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
+            VoxelShape sh = WallSurface.collision(level, bp);
             if (sh.isEmpty() || WallSurface.attachmentSide(level, bp) != null) continue;
             double top = by + sh.max(Direction.Axis.Y);
             if (top <= feetY + 0.05) {
@@ -1379,7 +1379,7 @@ public final class WallClimb {
                 BlockPos bp = seedPos.below(dy);
                 BlockPos front = bp.offset(stepX, 0, stepZ);
                 if (WallSurface.isFrontFloor(level, front)) break;
-                VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
+                VoxelShape sh = WallSurface.collision(level, bp);
                 if (sh.isEmpty() || sh.max(Direction.Axis.Y) < 0.95) break;
                 baseY = bp.getY() + sh.min(Direction.Axis.Y);
                 if (sh.min(Direction.Axis.Y) > 0.05) break;
@@ -1390,7 +1390,7 @@ public final class WallClimb {
             AABB refBounds = seedShape.bounds();
             for (int dy = 1; dy <= 16; dy++) {
                 BlockPos bp = seedPos.above(dy);
-                VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
+                VoxelShape sh = WallSurface.collision(level, bp);
                 if (sh.isEmpty() || sh.min(Direction.Axis.Y) > 0.05) break;
                 AABB ub = sh.bounds();
                 // [AX-06] 上方方塊若為內縮護欄／鐵欄杆／柵欄，立即中止合併，確保優先辨識前方實心牆緣
@@ -1415,12 +1415,12 @@ public final class WallClimb {
             BlockPos bp = seedPos.offset(0, dy, 0);
             BlockPos front = bp.offset(stepX, 0, stepZ);
             if (WallSurface.isFrontFloor(level, front)) break; // 前方是地面
-            VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
+            VoxelShape sh = WallSurface.collision(level, bp);
             if (!sh.isEmpty()) spans.add(0, new double[] { bp.getY() + sh.min(Direction.Axis.Y), bp.getY() + sh.max(Direction.Axis.Y) });
         }
         for (int dy = 0; dy <= 16; dy++) {
             BlockPos bp = seedPos.above(dy);
-            VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
+            VoxelShape sh = WallSurface.collision(level, bp);
             if (sh.isEmpty()) continue;
             AABB b = sh.bounds();
             if (dy > 0 && WallMovementMath.isRecessedUpperAttachment(seed.minX, seed.maxX, seed.minZ, seed.maxZ,
@@ -1439,7 +1439,7 @@ public final class WallClimb {
     /** 滑行途中牆面下方有地板門等薄片：回傳這一 tick 該往外讓開多少，避免停在薄片上緣。 */
     private static double slideAttachmentPush(Player p, ClimbState s) {
         Level level = p.level();
-        VoxelShape sh = level.getBlockState(s.wallPos).getCollisionShape(level, s.wallPos);
+        VoxelShape sh = WallSurface.collision(level, s.wallPos);
         if (sh.isEmpty()) return 0.0;
         AABB b = sh.bounds().move(s.wallPos);
         WallMovementMath.WallNormal wn = WallMovementMath.wallOutwardNormalFromInwardYaw(s.yaw);
@@ -2764,7 +2764,7 @@ public final class WallClimb {
             for (BlockPos base : new BlockPos[] { wallPos, frontPos }) {
                 BlockPos bp = new BlockPos(base.getX(), chestY + dy, base.getZ());
                 if (com.provinggrounds.block.CastleBlocks.unclimbable(level.getBlockState(bp))) continue; // 不能從別的牆滑到光滑岩壁上
-                VoxelShape sh = level.getBlockState(bp).getCollisionShape(level, bp);
+                VoxelShape sh = WallSurface.collision(level, bp);
                 if (sh.isEmpty()) continue;
                 AABB sb = sh.bounds();
                 double cx = Mth.clamp(p.getX(), bp.getX() + sb.minX, bp.getX() + sb.maxX);
@@ -2807,7 +2807,7 @@ public final class WallClimb {
     @Nullable
     private static ClimbTarget buildSlideOpeningAtPos(Player p, ClimbState s, BlockPos wallPos, double inX, double inZ) {
         Level level = p.level();
-        VoxelShape shape = level.getBlockState(wallPos).getCollisionShape(level, wallPos);
+        VoxelShape shape = WallSurface.collision(level, wallPos);
         if (shape.isEmpty()) return null;
         AABB sb = shape.bounds();
         double minX = wallPos.getX() + sb.minX;

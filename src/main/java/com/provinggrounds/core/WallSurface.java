@@ -51,16 +51,25 @@ public final class WallSurface {
         return null;
     }
 
+    /** 身法用的無實體碰撞形狀：原版樹葉對生物沒有碰撞（BlockCollisionMixin），身法也當空氣；迷宮樹葉不在標籤內，維持實心。 */
+    public static VoxelShape collision(BlockState st, BlockGetter level, BlockPos pos) {
+        return st.is(BlockTags.LEAVES) ? net.minecraft.world.phys.shapes.Shapes.empty() : st.getCollisionShape(level, pos);
+    }
+
+    public static VoxelShape collision(BlockGetter level, BlockPos pos) {
+        return collision(level.getBlockState(pos), level, pos);
+    }
+
     /** 該格的薄片附著物貼在哪一側；可攀爬方塊（梯子、藤蔓）照原本規則處理，一律回傳 null。 */
     public static Direction attachmentSide(BlockGetter level, BlockPos pos) {
         BlockState st = level.getBlockState(pos);
         if (st.isAir() || st.is(BlockTags.CLIMBABLE)) return null;
-        return thinSide(st.getCollisionShape(level, pos));
+        return thinSide(WallSurface.collision(st, level, pos));
     }
 
     /** 牆前這一格是否擋成地面（薄片附著物不算）。 */
     public static boolean isFrontFloor(BlockGetter level, BlockPos front) {
-        VoxelShape sh = level.getBlockState(front).getCollisionShape(level, front);
+        VoxelShape sh = WallSurface.collision(level, front);
         return !sh.isEmpty() && sh.max(Direction.Axis.Y) >= 0.95 && attachmentSide(level, front) == null;
     }
 
@@ -74,9 +83,9 @@ public final class WallSurface {
         BlockPos back = pos.relative(side);
         BlockState st = level.getBlockState(back);
         if (st.isAir() || st.is(BlockTags.CLIMBABLE) || com.provinggrounds.block.RopeLadderBlock.is(st)) return pos;
-        VoxelShape sh = st.getCollisionShape(level, back);
+        VoxelShape sh = WallSurface.collision(st, level, back);
         if (sh.isEmpty() || attachmentSide(level, back) != null) return pos;
-        double top = level.getBlockState(pos).getCollisionShape(level, pos).max(Direction.Axis.Y);
+        double top = WallSurface.collision(level, pos).max(Direction.Axis.Y);
         if (sh.max(Direction.Axis.Y) < top - 0.01) return pos;
         Direction.Axis axis = side.getAxis();
         boolean touches = side.getAxisDirection() == Direction.AxisDirection.POSITIVE
@@ -100,7 +109,7 @@ public final class WallSurface {
                 BlockPos pos = onX ? new BlockPos(n, y, t) : new BlockPos(t, y, n);
                 Direction side = attachmentSide(level, pos);
                 if (side == null || (onX ? side.getStepX() : side.getStepZ()) != -sign) continue;
-                AABB b = level.getBlockState(pos).getCollisionShape(level, pos).bounds().move(pos);
+                AABB b = WallSurface.collision(level, pos).bounds().move(pos);
                 if (b.maxY <= minY + EPS || b.minY >= maxY - EPS) continue;
                 if ((onX ? b.maxZ : b.maxX) <= tang - half + EPS || (onX ? b.minZ : b.minX) >= tang + half - EPS) continue;
                 double outer = onX ? (sign > 0 ? b.maxX : b.minX) : (sign > 0 ? b.maxZ : b.minZ);
@@ -123,9 +132,9 @@ public final class WallSurface {
         BlockState st = level.getBlockState(pos);
         if (!(st.getBlock() instanceof FenceBlock || st.getBlock() instanceof WallBlock
             || st.getBlock() instanceof FenceGateBlock || st.is(Blocks.IRON_BARS))) return false;
-        VoxelShape mid = st.getCollisionShape(level, pos);
-        VoxelShape low = level.getBlockState(pos.below()).getCollisionShape(level, pos.below());
-        VoxelShape up = level.getBlockState(pos.above()).getCollisionShape(level, pos.above());
+        VoxelShape mid = WallSurface.collision(st, level, pos);
+        VoxelShape low = WallSurface.collision(level, pos.below());
+        VoxelShape up = WallSurface.collision(level, pos.above());
         if (mid.isEmpty() || low.isEmpty() || up.isEmpty()) return false;
         if (low.max(Direction.Axis.Y) < 0.95 || mid.max(Direction.Axis.Y) < 0.95 || up.min(Direction.Axis.Y) > 0.05) return false;
         double wall = outerFace(low.bounds(), nx, nz);
@@ -164,7 +173,7 @@ public final class WallSurface {
             BlockState st = level.getBlockState(pos);
             if (st.is(net.minecraft.tags.BlockTags.LEAVES)) continue; // 0.88.43：縫裡的樹葉當空氣（玩家本來就穿得過；迷宮樹葉不在標籤內，維持實心）
             boolean isStair = st.getBlock() instanceof StairBlock || st.getBlock() instanceof net.minecraft.world.level.block.SlabBlock; // 0.88.43：半磚與方塊之間的縫也算
-            VoxelShape sh = isStair ? st.getShape(level, pos) : st.getCollisionShape(level, pos);
+            VoxelShape sh = isStair ? st.getShape(level, pos) : WallSurface.collision(st, level, pos);
             for (AABB b : sh.toAabbs()) {
                 AABB w = b.move(pos);
                 if (!w.intersects(probe)) continue;

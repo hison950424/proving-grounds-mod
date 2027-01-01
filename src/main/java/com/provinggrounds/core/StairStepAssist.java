@@ -51,7 +51,7 @@ public final class StairStepAssist {
                 BlockPos.containing(probe.maxX, probe.maxY, probe.maxZ))) {
             BlockState state = level.getBlockState(pos);
             if (!(state.getBlock() instanceof StairBlock)) continue;
-            for (AABB part : state.getCollisionShape(level, pos).toAabbs()) {
+            for (AABB part : WallSurface.collision(state, level, pos).toAabbs()) {
                 AABB box = part.move(pos);
                 if (box.maxY > bestTop && box.intersects(probe)) {
                     bestTop = box.maxY;

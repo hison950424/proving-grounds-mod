@@ -326,9 +326,9 @@ public final class Zipline {
         for (net.minecraft.core.Direction d : dirs) {
             BlockPos at = base.relative(d);
             if (!level.isLoaded(at)) continue;
-            if (level.getBlockState(at.below()).getCollisionShape(level, at.below()).isEmpty()) continue;
-            if (!level.getBlockState(at).getCollisionShape(level, at).isEmpty()
-                || !level.getBlockState(at.above()).getCollisionShape(level, at.above()).isEmpty()) continue;
+            if (WallSurface.collision(level, at.below()).isEmpty()) continue;
+            if (!WallSurface.collision(level, at).isEmpty()
+                || !WallSurface.collision(level, at.above()).isEmpty()) continue;
             return Vec3.atBottomCenterOf(at);
         }
         return null;
