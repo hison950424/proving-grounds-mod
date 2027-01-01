@@ -31,6 +31,31 @@ public class PgGrenadeContext extends ItemAnimationStateContext {
 
     void setProgress(float p) { this.usingProgress = p; }
 
+    // ── 走路晃動用（Lua 的 move_state 會呼叫；TACZ 只在槍的 context 提供這些，這裡要自己補）──
+    private boolean onGround, inUp, inDown, inLeft, inRight;
+    private float walkDist, walkAnchor;
+
+    public boolean isOnGround() { return onGround; }
+    public boolean isInputUp() { return inUp; }
+    public boolean isInputDown() { return inDown; }
+    public boolean isInputLeft() { return inLeft; }
+    public boolean isInputRight() { return inRight; }
+    /** 從錨點起算的走路距離（與 TACZ 槍的 getWalkDist 同義）。 */
+    public float getWalkDist() { return walkDist - walkAnchor; }
+    /** 把目前走路距離記為 0 點（換成 walk／run 動畫時呼叫，動畫從頭開始）。 */
+    public void anchorWalkDist() { walkAnchor = walkDist; }
+
+    /** 每幀由渲染器填入玩家實際的移動狀態。 */
+    void setMotion(net.minecraft.world.entity.player.Player player, float pt) {
+        onGround = player.onGround();
+        walkDist = net.minecraft.util.Mth.lerp(pt, player.walkDistO, player.walkDist);
+        if (player instanceof net.minecraft.client.player.LocalPlayer lp && lp.input != null) {
+            inUp = lp.input.up; inDown = lp.input.down; inLeft = lp.input.left; inRight = lp.input.right;
+        } else {
+            inUp = inDown = inLeft = inRight = false;
+        }
+    }
+
     void set(boolean using, int usingTick, int prepareTime, int stackCount, boolean low) {
         this.low = low; this.using = using; this.usingTick = usingTick; this.prepareTime = prepareTime; this.stackCount = stackCount;
     }

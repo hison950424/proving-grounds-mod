@@ -68,6 +68,7 @@ public final class PgSpecialHand {
             ctx.set(using, using ? usingTick : 0, PREPARE, 1, com.provinggrounds.ui.ClientGrenadeMode.low());
             ctx.setProgress(0f);
             ctx.setSprinting(player.isSprinting());
+            ctx.setMotion(player, pt);
             ctx.setPartialTicks(pt);
         }
     }

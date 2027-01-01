@@ -97,6 +97,7 @@ public class PgGrenadeRenderer extends AnimateGeoItemRenderer<BedrockAnimatedMod
             ctx.setProgress(Math.min(1f, (player.getTicksUsingItem() + pt) / total));
         } else ctx.setProgress(0f);
         ctx.setSprinting(player.isSprinting());
+        ctx.setMotion(player, pt);
         ctx.setPartialTicks(pt);
     }
 
