@@ -912,6 +912,85 @@ public final class Lifts {
         return null;
     }
 
+    // ── AI 搭乘（AiLift 用，不送訊息、不需要真人封包）────────────────────────
+
+    /** 一道門外側的資料：mid＝門板正中間的地面，facing＝朝走道的方向。 */
+    public record AiDoor(Vec3 mid, Direction facing) {}
+
+    public enum AiCall { OK, HERE, BLOCKED, FAILED }
+
+    /** 這部電梯載入完成、沒被擋住、兩層都有滑門：AI 才會考慮搭（沒門的舊開放井不搭）。 */
+    public static boolean aiUsable(Lift l, int from, int to) {
+        return !l.removed && l.ready >= 5 && l.status != Lift.Status.BLOCKED && from != to
+            && l.hasStop(from) && l.hasStop(to) && l.gates.containsKey(from) && l.gates.containsKey(to);
+    }
+
+    /** 這層的門（每道一筆）。 */
+    public static List<AiDoor> aiDoors(Lift l, int stop) {
+        Lift.Gate g = l.gates.get(stop);
+        if (g == null) return List.of();
+        List<AiDoor> out = new ArrayList<>();
+        for (Lift.Row r : g.rows) {
+            Vec3 mid = Vec3.atBottomCenterOf(r.cell(0, 0)).add(Vec3.atBottomCenterOf(r.cell(r.width - 1, 0))).scale(0.5);
+            out.add(new AiDoor(mid, r.facing));
+        }
+        return out;
+    }
+
+    /** 平台停在這一層（靜止）。 */
+    public static boolean aiParked(Lift l, int stop) {
+        return l.v == 0 && l.y == stop;
+    }
+
+    /** 這層的門正開著（或開到可通過）；關門途中不算，免得人走到一半被關。 */
+    public static boolean aiDoorOpen(Lift l, int stop) {
+        Lift.Gate g = l.gates.get(stop);
+        return g != null && g.door.phase().wide() && !g.door.cells().solid();
+    }
+
+    /** 這個實體站在平台上（身體中心在井道範圍內、腳在平台高度附近）。 */
+    public static boolean aiAboard(Lift l, Entity e) {
+        return l.overColumn(Mth.floor(e.getX()), Mth.floor(e.getZ())) && Math.abs(e.getY() - l.y) <= 1.5;
+    }
+
+    /** 平台正中心（水平）。 */
+    public static Vec3 aiCenter(Lift l) {
+        return l.bounds(l.y, l.y).getCenter();
+    }
+
+    /** 這層已經有人按過（排在排程裡）。 */
+    public static boolean aiQueued(Lift l, int stop) {
+        return l.queue.has(stop);
+    }
+
+    /**
+     * 叫電梯到某層（car＝在車內選樓層）。平台正好停在那層就把門打開並多等一下；否則排進排程。
+     * 井道裡有障礙物回 BLOCKED，不存在或沒這一層回 FAILED。
+     */
+    public static AiCall aiCall(Lift l, int stop, boolean car) {
+        if (l.removed || !l.hasStop(stop)) return AiCall.FAILED;
+        if (l.v == 0 && l.y == stop) {
+            l.dwell = Math.max(l.dwell, (int) Math.round(PGConfig.SERVER.elevatorStopSeconds.get() * 20));
+            Lift.Gate g = l.gates.get(stop);
+            if (g != null) g.door.open(l.dwell);
+            return AiCall.HERE;
+        }
+        if (!obstacles(l, 1).isEmpty()) return AiCall.BLOCKED;
+        if (l.queue.add(stop, car)) sync(l);
+        return AiCall.OK;
+    }
+
+    /** 卡在井道裡（平台停在兩層之間）的人：回傳最近一層的門外位置，沒有門回 null。 */
+    @Nullable
+    public static Vec3 aiRescue(Lift l, Entity e) {
+        Lift.Gate best = null;
+        for (Lift.Gate g : l.gates.values()) if (best == null || Math.abs(g.stop - e.getY()) < Math.abs(best.stop - e.getY())) best = g;
+        if (best == null || best.rows.isEmpty()) return null;
+        Lift.Row r = best.rows.get(0);
+        return Vec3.atBottomCenterOf(r.cell(0, 0)).add(Vec3.atBottomCenterOf(r.cell(r.width - 1, 0))).scale(0.5)
+            .add(r.facing.getStepX() * 1.3, 0, r.facing.getStepZ() * 1.3);
+    }
+
     // ── 呼叫 ────────────────────────────────────────────────────────────────
 
     /** 按下樓層旁的呼叫按鈕。 */

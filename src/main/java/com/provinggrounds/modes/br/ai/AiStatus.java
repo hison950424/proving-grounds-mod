@@ -151,16 +151,28 @@ final class AiStatus {
     }
 
     @Nullable private Vec3 liftExit;
+    private int trappedTicks;
 
     /** 電梯平台正往自己頭上降：走出井道。回傳 true = 這 tick 在處理。 */
     boolean tickLift() {
         var level = self.serverLevel();
         var inside = com.provinggrounds.lift.Lifts.enclosing(self);
-        if (inside != null && inside.moving()) {
+        if (inside == null) trappedTicks = 0;
+        if (inside != null && brain.elevator.active()) {
+            liftExit = null; // 正在搭電梯（AiLift 自己處理進出）：不要趕人
+            trappedTicks = 0;
+        } else if (inside != null && inside.moving()) {
             liftExit = null; // 平台還在動：先照常行動
+            trappedTicks = 0;
         } else if (inside != null) { // 人在封閉的井道裡（被擊退、傳送進來）：開門直走出去
             Vec3 out = com.provinggrounds.lift.Lifts.letOut(inside, self);
+            if (out == null && ++trappedTicks > 200) { // 平台停在兩層之間（被擋住）又沒有門可開：送到最近一層的門外，不能永遠關在裡面
+                Vec3 rescue = com.provinggrounds.lift.Lifts.aiRescue(inside, self);
+                trappedTicks = 0;
+                if (rescue != null) self.teleportTo(rescue.x, rescue.y, rescue.z);
+            }
             if (out != null) {
+                trappedTicks = 0;
                 Vec3 d = out.subtract(self.position());
                 brain.nav.stop();
                 brain.move = new Vec3(d.x, 0, d.z).normalize();

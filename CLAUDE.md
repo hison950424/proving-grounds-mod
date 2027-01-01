@@ -63,6 +63,7 @@
 - 大廳選單提示 `ui/LobbyMenuHint`；競技淘汰等結算＝`BRStatePacket.waitingResult()`（phase 無＋selfState 淘汰），客戶端鎖選單鍵。
 - AI 遠距狙擊應變 `AiAntiSniper`（仲裁器在掩體與警戒狀態呼叫；只收帶誤差的開火位置）；掐雷 `AiCombat.releaseReady`（手雷引信、初速在 `COOK` 表，換槍包或改資料檔要同步）；炸牆打人 `AiBreach.wallBang`；道具對 AI 的強制效果一律加在 `AiPranks`（`afterInput` 為移動與走火），敵我不分認錯的隊友會在 `contacts` 裡，寫小隊情報前先問 `AiSenses.mate`；燃燒瓶餘火擊殺歸屬 `core/IncendiaryAttributionTracker`。
 - AI 分級身法 `AiMovementTacticsEvaluator`（權限、冷卻、連段、翻牆高度上限 `climbLimit`、落點檢查 `safePath`；起跳與空中趴下在 `tickFrame` 排程，放在微操之後）；轉角側移拉出 `AiCornerPeek`；連續蹬牆往上 `chainUp／tickChain`（只在滑牆中觸發）；矮開口爬入 `AiPathfinder.lowClimb`→`AiNavigator.lowClimb`。
+- AI 搭電梯（2027-01-01）：`modes/br/ai/AiLift`（掛在 `AiBrain.walk`，目標高度差 ≥6 格且搭比爬樓梯省才搭；走門外→`Lifts.aiCall` 叫車→門開直線進平台→車內選層→到站直線出門）；只搭兩端層都有滑門的電梯；地圖技能包 `AiMapSkills.elevator`（AI 70 格內有電梯才啟用，沒電梯的圖不跑，手動放置的有滑門電梯也算）；`AiStatus.tickLift` 搭乘中不趕人、卡在兩層間 10 秒傳到門外；`Lifts` 的 `ai*` 方法是 AI 專用。
 - AI 特殊道具：會用的清單 `AiSupport.canUse`，施放一律走 `AiSupport.useSpecial`（回傳 false＝沒用成）；拋物線、誤傷檢查、脫身與穿牆術在 `AiGadgets`，新增範圍型道具要補 `impactRadius` 或 `auraRadius`。
 - AI 投擲物一律經 `AiBallistics` 在生成時解算；靜步 `AiBrain.sneaking`、貼臉中斷 `checkCloseThreat`、預瞄 `AiCombat.holdAngle`。
 - 換彈匣禁跑與不能翻的模式放手（第 3 批之二）：`gun/ReloadSprintLock`（TACZ 換彈狀態 `TaczBot.isReloading`，真人玩家換彈期間 `LivingSprintLockMixin` 把 setSprinting(true) 改 false、已在跑的每 tick 停掉，AI 不受影響）；掛邊窺探時 W＋跳在不能翻上去的模式（`WallClimb.canMantleHere` 為否：團隊死鬥／佔點／槍王參賽者、旁觀者、大逃殺非實戰）直接放手落下，與單按跳相同。

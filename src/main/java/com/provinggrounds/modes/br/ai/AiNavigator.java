@@ -314,6 +314,14 @@ final class AiNavigator {
             stairBans, NODES_MULTI_FLOOR, dangers(now), climbLimit(now)).reached() ? 1 : -1;
     }
 
+    /** 跟 checkReach 一樣，但起點是指定位置（電梯出口到目標能不能走）。 */
+    int checkReachFrom(Vec3 from, Vec3 to, long now) {
+        if (!AiPathScheduler.acquire(self.getUUID(), 0, now)) return 0;
+        boolean hasMelee = self.getInventory().getItem(HotbarRules.PISTOL).is(GunCompat.MELEE);
+        return AiPathfinder.find(self.serverLevel(), from, to, 1.5, false, hasMelee, proneAllowed(),
+            stairBans, NODES_MULTI_FLOOR, dangers(now), climbLimit(now)).reached() ? 1 : -1;
+    }
+
     /** 走到 to 附近的路線節點（只用來推算轉角，不改目前路線）；沒配到尋路額度回傳空清單。 */
     List<Vec3> route(Vec3 to, long now) {
         List<Vec3> out = new ArrayList<>();

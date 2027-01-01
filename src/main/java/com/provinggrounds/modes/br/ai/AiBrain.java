@@ -158,6 +158,7 @@ final class AiBrain {
         this.bell = new AiBell(this);
         this.gateKeeper = new AiGateKeeper(this);
         this.zipline = new AiZipline(this);
+        this.elevator = new AiLift(this);
         this.arena = new AiArena(this);
         this.orders = new AiOrders(this);
         this.nav.bindMovement(movement);
@@ -356,6 +357,7 @@ final class AiBrain {
     final AiBell bell;
     final AiGateKeeper gateKeeper;
     final AiZipline zipline;
+    final AiLift elevator;
     /** 非交戰靜步與交戰閃避蹲起分開控制（走路邏輯與對槍邏輯互不干擾）。 */
     boolean wantStealthCrouch;
     boolean wantCombatDodgeCrouch;
@@ -1876,6 +1878,10 @@ final class AiBrain {
             && ((pressure && flat > 12) || (transfer && flat > AiConfig.indoorExitRadius()));
         Vec3 via = AiMatch.isDowned(self.getUUID()) ? null : castle.via(goal, now); // 山吹城：先走到橋、山道或城門
         if (via == null && zipline.step(goal, anyHeight)) { // 霓虹深城：搭滑索比較快
+            nav.leaveBuilding = false;
+            return false;
+        }
+        if (via == null && elevator.step(goal, anyHeight)) { // 目標在明顯不同的樓層：搭電梯比爬樓梯快
             nav.leaveBuilding = false;
             return false;
         }
