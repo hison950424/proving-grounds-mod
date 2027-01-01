@@ -88,6 +88,7 @@ public final class ClientSpecial {
         gasLevel = 0;
         SpecialHotbar.pearlFlying = false;
         SpecialHotbar.bombOut = false;
+        SpecialHotbar.applyCharge(-1);
         radarStart = -1;
         ClientPlan9Specials.clear();
         ClientPlan15.clear();
@@ -142,6 +143,7 @@ public final class ClientSpecial {
             case SpecialFxPacket.AIM_TARGET -> ClientRecon.setAimTarget(fx.a());
             case SpecialFxPacket.CAMERA -> ClientRecon.setCamera(fx.a());
             case SpecialFxPacket.VIEW_SWAP -> ClientPrank.setSwap(fx.a());
+            case SpecialFxPacket.CHARGE -> SpecialHotbar.applyCharge(fx.a() - 1);
             case SpecialFxPacket.BOMB -> SpecialHotbar.bombOut = fx.a() != 0;
             case SpecialFxPacket.PREVIEW_SYNC -> SpecialPreviewClient.applySync(fx.a(), fx.b());
             case SpecialFxPacket.DASH -> ClientPlan15.startDash(fx.a());

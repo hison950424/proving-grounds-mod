@@ -81,6 +81,7 @@ public final class SpecialHotbar {
         }
         String key = ClientSpecial.USE_KEY.getTranslatedKeyMessage().getString();
         String hint = null;
+        Use icon = null;
         if (holding != null) {
             String use = mc.options.keyUse.getTranslatedKeyMessage().getString();
             hint = !SpecialPreviewSpec.isThrowable(holding) ? "[" + use + "] 施放　[" + key + "] 收起"
@@ -92,17 +93,126 @@ public final class SpecialHotbar {
         else if (bombReady(stack)) hint = "[" + key + "] 引爆";
         else if (cd == 1) hint = "下回合可用";
         else if (cd > 1) hint = "冷卻剩 " + cd + " 回合";
-        else if (!stack.isEmpty()) hint = "[" + key + "] 拿起";
+        else if (!stack.isEmpty()) {
+            Use use = useOf(stack);
+            noteAcquire(stack);
+            boolean full = System.currentTimeMillis() - acquiredAt < FULL_HINT_MS;
+            if (use == null) hint = "[" + key + "] 拿起"; // 認不得種類（整場特殊物品等）：維持舊提示
+            else if (full) { hint = "[" + key + "] " + use.text; icon = use; }
+            else cornerIcon(g, x, y, use);
+        } else noteAcquire(stack);
+        drawCharge(g, x, y);
         if (hint == null) return;
         g.pose().pushPose();
         float s = 0.75f;
         g.pose().scale(s, s, 1);
-        int tw = font.width(hint);
+        int iw = icon == null ? 0 : 9; // 圖示寬 7 + 間隔 2
+        int tw = font.width(hint) + iw;
         float cx = (x + 11) / s, ty = (y - 9) / s;
         int tx = Math.round(cx - tw / 2f);
         g.fill(tx - 2, Math.round(ty) - 1, tx + tw + 2, Math.round(ty) + 9, 0x80000000);
-        g.drawString(font, hint, tx, Math.round(ty), 0xFFFFE070, false);
+        if (icon != null) drawIcon(g, icon, tx, Math.round(ty) + 1, icon.color);
+        g.drawString(font, hint, tx + iw, Math.round(ty), icon != null ? icon.color : 0xFFFFE070, false);
         g.pose().popPose();
+    }
+
+    // ── 使用方式提示（取得時完整顯示 3 秒，之後只留角落圖示）────────────────────────────────
+
+    /** 三種使用方式：按下即用、拿出再投擲、拿出再瞄準施放／放置。 */
+    enum Use {
+        INSTANT("立即使用", 0xFFFFD84A, new String[] {
+            "...##", "..##.", ".##..", "#####", "..##.", ".##..", ".#..."}),
+        THROW("拿出，再投擲", 0xFF7FD8FF, new String[] {
+            "..###..", ".#...#.", "#..#..#", "#.###.#", "#..#..#", ".#...#.", "..###.."}),
+        PLACE("拿出，再瞄準施放", 0xFF8CFF9A, new String[] {
+            "...#...", "...#...", "#..#..#", ".#####.", "..###..", "...#...", "#######"});
+
+        final String text; final int color; final String[] px;
+        Use(String text, int color, String[] px) { this.text = text; this.color = color; this.px = px; }
+    }
+
+    private static final long FULL_HINT_MS = 3000L;
+    private static SpecialType lastType;
+    private static long acquiredAt;
+
+    /** 這個特殊道具要怎麼用：需要瞄準的分「投擲」與「瞄準施放」，其餘按下即用（炸彈包按一下就丟，也算即用）；認不得回 null。 */
+    static Use useOf(ItemStack stack) {
+        SpecialType t = com.provinggrounds.special.SpecialItem.typeOf(stack);
+        if (t == null) return null;
+        if (!SpecialPreviewSpec.needsAim(t)) return Use.INSTANT;
+        return SpecialPreviewSpec.isThrowable(t) ? Use.THROW : Use.PLACE;
+    }
+
+    /** 特殊物品欄換成另一種道具（或從空變有）就重新計 3 秒。 */
+    private static void noteAcquire(ItemStack stack) {
+        SpecialType t = stack.isEmpty() ? null : com.provinggrounds.special.SpecialItem.typeOf(stack);
+        if (t != lastType) {
+            lastType = t;
+            if (t != null) acquiredAt = System.currentTimeMillis();
+        }
+    }
+
+    private static void drawIcon(GuiGraphics g, Use u, int x, int y, int color) {
+        for (int r = 0; r < u.px.length; r++) {
+            String row = u.px[r];
+            for (int c = 0; c < row.length(); c++) if (row.charAt(c) == '#') g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
+        }
+    }
+
+    /** 格子右上角的小圖示（黑色描邊墊底，疊在道具圖上也看得清楚）。 */
+    private static void cornerIcon(GuiGraphics g, int x, int y, Use u) {
+        int ix = x + 21 - u.px[0].length() - 1, iy = y + 1;
+        drawIcon(g, u, ix + 1, iy + 1, 0xC0000000);
+        drawIcon(g, u, ix, iy, u.color);
+    }
+
+    // ── 團隊死鬥特殊道具充能（能量球）────────────────────────────────────────────────────────
+
+    /** 能量球顆數（半格為單位：擊殺 +2、助攻 +1）。 */
+    private static final int ORBS = 4;
+    private static int charge = -1;
+    private static int flashFrom = -1;
+    private static long chargeAt, chargeChangedAt;
+
+    /** 伺服器送來的充能；-1 = 不顯示。 */
+    static void applyCharge(int half) {
+        if (half != charge) {
+            if (half > charge && charge >= 0) { flashFrom = charge; chargeChangedAt = System.currentTimeMillis(); }
+            charge = half;
+        }
+        chargeAt = System.currentTimeMillis();
+    }
+
+    /** 特殊物品格右側一排菱形能量球：亮起＝已取得，剛亮起的閃一下。 */
+    private static void drawCharge(GuiGraphics g, int x, int y) {
+        if (charge < 0 || System.currentTimeMillis() - chargeAt > 3000L) return;
+        long since = System.currentTimeMillis() - chargeChangedAt;
+        int bx = x + 26, by = y + 7; // 格子右側，垂直置中
+        for (int i = 0; i < ORBS; i++) {
+            boolean lit = i < charge;
+            boolean fresh = lit && flashFrom >= 0 && i >= flashFrom && since < 600L;
+            drawOrb(g, bx + i * 9, by, lit, fresh, since);
+        }
+    }
+
+    /** 7×7 菱形：暗（空）、亮（青色帶白芯）；剛點亮時外圈多一圈光暈。 */
+    private static void drawOrb(GuiGraphics g, int x, int y, boolean lit, boolean fresh, long since) {
+        int[] w = {1, 3, 5, 7, 5, 3, 1};
+        int rim = lit ? 0xFF3FE0E8 : 0xFF5A5F66;
+        int body = lit ? 0xFF18A8C8 : 0xFF23262B;
+        if (fresh) { // 光暈：比本體大一圈，隨時間淡出
+            int a = (int) (0x90 * (1f - since / 600f)) & 0xFF;
+            for (int r = 0; r < 7; r++) {
+                int hw = w[r] / 2 + 1;
+                g.fill(x + 3 - hw, y + r, x + 4 + hw, y + r + 1, (a << 24) | 0x7FF4FF);
+            }
+        }
+        for (int r = 0; r < 7; r++) {
+            int hw = w[r] / 2;
+            g.fill(x + 3 - hw, y + r, x + 4 + hw, y + r + 1, rim);
+            if (hw >= 1) g.fill(x + 4 - hw, y + r, x + 3 + hw, y + r + 1, body);
+        }
+        if (lit) g.fill(x + 3, y + 3, x + 4, y + 4, 0xFFFFFFFF); // 亮起的白色芯
     }
 
     static boolean holdingShield(LocalPlayer p) {

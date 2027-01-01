@@ -38,6 +38,8 @@ public record SpecialFxPacket(byte kind, int a, int b, double x, double y, doubl
     public static final byte BOMB = 15;
     /** 這不是我的視角：鏡頭改看 a = 實體編號 + 1（0 = 結束），本體照常操控。 */
     public static final byte VIEW_SWAP = 16;
+    /** 團隊死鬥特殊道具充能進度（能量球）：a = 半格數 + 1（0 = 不顯示）。伺服器每 10 tick 送一次，客戶端 3 秒沒收到就自動隱藏。 */
+    public static final byte CHARGE = 17;
 
     public static SpecialFxPacket of(byte kind, int a, int b) { return new SpecialFxPacket(kind, a, b, 0, 0, 0); }
 

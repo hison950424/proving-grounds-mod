@@ -933,11 +933,15 @@ public abstract class ArenaMode {
         if (ap.tdmSpecialHalfCharges >= 4) {
             ap.tdmSpecialHalfCharges = 0;
             com.provinggrounds.special.DomGear.giveRandom(p, "充能滿 2 格");
-        } else {
-            double cur = ap.tdmSpecialHalfCharges * 0.5;
-            String curTxt = (ap.tdmSpecialHalfCharges % 2 == 0) ? String.valueOf((int) cur) : String.format("%.1f", cur);
-            p.displayClientMessage(Component.literal("[特殊道具充能] " + curTxt + " / 2 格").withStyle(ChatFormatting.AQUA), true);
         }
+        sendTdmCharge(p, ap);
+    }
+
+    /** 把團隊死鬥特殊道具充能（能量球）送給本人；不是團隊死鬥、道具關閉或已結束就送「不顯示」。 */
+    private void sendTdmCharge(ServerPlayer p, ArenaPlayer ap) {
+        boolean show = kind() == GameManager.GameMode.TDM && endTicks < 0 && com.provinggrounds.special.SpecialConfig.enabledSafe();
+        PGNetwork.sendTo(p, com.provinggrounds.network.SpecialFxPacket.of(com.provinggrounds.network.SpecialFxPacket.CHARGE,
+            show ? Math.min(4, Math.max(0, ap.tdmSpecialHalfCharges)) + 1 : 0, 0));
     }
 
     /** 隊伍顏色（RGB）：給擊殺紀錄用。 */
@@ -994,6 +998,7 @@ public abstract class ArenaMode {
         if (kind() == GameManager.GameMode.TDM && com.provinggrounds.special.SpecialConfig.enabledSafe()) {
             ap.tdmSpecialHalfCharges = 0;
             com.provinggrounds.special.DomGear.giveRandom(p, "死亡重生補給");
+            sendTdmCharge(p, ap);
         }
         int protect = cfg.spawnProtect.get();
         if (protect > 0) ap.protectUntil = ticks + protect * 20;
@@ -1594,6 +1599,7 @@ public abstract class ArenaMode {
         List<ArenaStatePacket.Row> board = board();
         for (ServerPlayer p : online()) {
             ArenaPlayer ap = players.get(p.getUUID());
+            sendTdmCharge(p, ap);
             List<ArenaStatePacket.Mate> mates = new ArrayList<>();
             for (ArenaPlayer o : players.values()) {
                 if (o != ap && sameSide(o, ap)) mates.add(new ArenaStatePacket.Mate(o.id, o.name, o.money));
