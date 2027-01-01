@@ -147,6 +147,43 @@ public class ElevatorDoorBlock extends HorizontalDirectionalBlock {
         return m == Mirror.NONE || s.getValue(LEAF) == Leaf.BOTH ? out : out.setValue(LEAF, s.getValue(LEAF) == Leaf.LEFT ? Leaf.RIGHT : Leaf.LEFT);
     }
 
+    // ── 整扇一起拆（像原版的門）──────────────────────────────────────────────
+
+    /** 整扇門的格子數上限（同朝向、在同一個平面上左右上下相連；實際一道門最多約 寬×4）。 */
+    private static final int GROUP_CAP = 64;
+
+    /** 跟 start 同朝向、同平面上相連的所有門格（含 start）。 */
+    private java.util.List<BlockPos> group(BlockGetter level, BlockPos start, BlockState s) {
+        Direction along = s.getValue(FACING).getClockWise();
+        java.util.List<BlockPos> out = new java.util.ArrayList<>();
+        java.util.ArrayDeque<BlockPos> todo = new java.util.ArrayDeque<>();
+        out.add(start);
+        todo.add(start);
+        while (!todo.isEmpty() && out.size() < GROUP_CAP) {
+            BlockPos p = todo.poll();
+            for (BlockPos n : new BlockPos[] { p.relative(along), p.relative(along.getOpposite()), p.above(), p.below() }) {
+                if (out.size() >= GROUP_CAP || out.contains(n) || !mate(s, level.getBlockState(n))) continue;
+                out.add(n);
+                todo.add(n);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 玩家拆任何一格，整扇一起拆（只有玩家親手拆會連動；子彈、近戰、爆炸本來就打不壞）。
+     * 這格照一般戰利品表掉 1 個；其餘格不各掉一個：放的時候 1 個物品放兩格高，所以多出來的格子換算成每 2 格 1 個補給生存模式的玩家。
+     */
+    @Override
+    public void playerWillDestroy(Level level, BlockPos pos, BlockState s, Player player) {
+        if (!level.isClientSide) {
+            java.util.List<BlockPos> cells = group(level, pos, s);
+            for (BlockPos p : cells) if (!p.equals(pos)) level.setBlock(p, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+            if (!player.isCreative()) for (int i = 0, extra = (cells.size() + 1) / 2 - 1; i < extra; i++) Block.popResource(level, pos, new ItemStack(this));
+        }
+        super.playerWillDestroy(level, pos, s, player);
+    }
+
     @Override
     public void onPlace(BlockState s, Level level, BlockPos pos, BlockState old, boolean moving) {
         super.onPlace(s, level, pos, old, moving);
