@@ -35,7 +35,7 @@ public final class TaczRangeScaler {
     public static double targetRangeForGunType(String gunType) {
         if (gunType == null) return 0.0;
         return switch (gunType.toLowerCase(java.util.Locale.ROOT)) {
-            case "sniper", "rpg" -> UNLIMITED;
+            case "sniper", "dmr", "rpg" -> UNLIMITED;
             default -> 0.0; // 其他槍不限射程，靠距離減傷平衡（子彈最多存活 BULLET_LIFE）
         };
     }

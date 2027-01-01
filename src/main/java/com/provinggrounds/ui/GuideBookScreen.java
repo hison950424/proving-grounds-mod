@@ -775,7 +775,7 @@ public class GuideBookScreen extends Screen {
             ), VisualKind.ITEM, new ItemStack(Items.NETHERITE_CHESTPLATE), "", 0xFF80C8FF),
             new GuideCard("遠距視野與各槍種射程", "雙端 32 區塊（512 格）", List.of(
                 "• 伺服器與客戶端玩家及子彈追蹤渲染上限鎖定為 32 區塊（512 格），搭配原生距離傷害衰減與下墜。",
-                "• 最遠射程：狙擊槍／重武器 512 格｜機槍 256 格｜步槍 220 格｜衝鋒槍 120 格｜手槍 80 格｜散彈槍 48 格。"
+                "• 最遠射程：狙擊槍／射手步槍／重武器 512 格｜機槍 256 格｜步槍 220 格｜衝鋒槍 120 格｜手槍 80 格｜散彈槍 48 格。"
             ), VisualKind.ITEM, new ItemStack(Items.BOW), "", 0xFFFFB040)
         )));
 
