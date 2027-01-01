@@ -11,6 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** 野外植被規則：不長在水裡、建築道路旁、不會擋死路，結果只看種子（可重現）。 */
+@org.junit.jupiter.api.Tag("map")
 class BRVegetationTest {
 
     private static List<BRVegetation.Plant> all(Plan plan, BRVegetation.Region reg) {

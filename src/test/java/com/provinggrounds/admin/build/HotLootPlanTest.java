@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 目的: 每個生成主題照生成器的順序把整張圖的建築蓋在假世界，確認熱點的物資點真的加密到約 2 倍（第 34 批），
  *   而且加密的點都在熱點內、不重複、熱點外的點一個都沒變。
  */
+@org.junit.jupiter.api.Tag("map")
 class HotLootPlanTest {
     @BeforeAll
     static void boot() { WildStructuresWalkTest.boot(); }

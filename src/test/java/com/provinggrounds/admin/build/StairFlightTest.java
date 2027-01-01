@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   2. 不同座樓梯之間至少隔 1 格，不可上下黏在一起。
  *   3. 踏階完整、頭頂不撞、上樓出口沒被堵住，從外面走得到起點與出口。
  */
+@org.junit.jupiter.api.Tag("map")
 class StairFlightTest {
 
     @BeforeAll

@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 目的: 第 16 批水系檢查：同一預設結果固定、水不外漏（水面旁不能有比水面低的陸地）、
  *       水不進城區／建築／祭壇、橋不能長得離譜、水面比例合理。
  */
+@org.junit.jupiter.api.Tag("map")
 class BRHydrologyTest {
 
     private static final int CX = 5000, CZ = 5000;

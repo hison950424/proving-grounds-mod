@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 目的: 用多組種子確認小區域與微據點散佈全圖、每次重製佈局不同、局部重製不動沒勾選的層，
  *       以及半徑相同的手工舊地圖不會被當成主題地圖。
  */
+@org.junit.jupiter.api.Tag("map")
 class BRMapDistributionTest {
 
     private static final int SEEDS = 25;

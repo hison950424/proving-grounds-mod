@@ -80,8 +80,62 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
 }
 
+// ── 測試分流 ─────────────────────────────────────────────────────────
+// 一般 test：排除標籤 map 的重測試（地圖佈局、植被、水系、建築走訪等，合計約 9 分鐘），每次建置都跑。
+// mapTest：只跑標籤 map 的測試。只有「地圖相關原始碼或測試」與上次通過時不同才會跑（比對內容雜湊，存在 .gradle/ 裡，
+//   clean 不會清掉）；上次失敗不會寫紀錄，所以下次一定重跑。強制全跑：加 -PfullTest（發佈前必用）。
+// 地圖相關範圍 = data/、admin/build/、block/、registry/、config/、modes/br/ 頂層、core/PgGlassHelper.java、src/test 的 data/ 與 admin/、build.gradle。新增地圖重測試要加 @Tag("map")。
 test {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags 'map'
+    }
+}
+
+def mapTestStamp = file("$projectDir/.gradle/pg-map-test.stamp")
+def mapTestHash = {
+    def files = []
+    files.addAll(fileTree('src/main/java/com/provinggrounds/data').files)
+    files.addAll(fileTree('src/main/java/com/provinggrounds/admin/build').files)
+    files.addAll(fileTree('src/main/java/com/provinggrounds/block').files)
+    files.addAll(fileTree('src/main/java/com/provinggrounds/registry').files)
+    files.addAll(fileTree('src/main/java/com/provinggrounds/config').files)
+    files.addAll(fileTree(dir: 'src/main/java/com/provinggrounds/modes/br', includes: ['*.java']).files)
+    files.add(file('src/main/java/com/provinggrounds/core/PgGlassHelper.java'))
+    files.addAll(fileTree('src/test/java/com/provinggrounds/data').files)
+    files.addAll(fileTree('src/test/java/com/provinggrounds/admin').files)
+    files.add(file('build.gradle'))
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    files.findAll { it.exists() }.sort { it.path }.each { f ->
+        md.update(f.name.getBytes('UTF-8'))
+        md.update(f.text.replace('\r\n', '\n').getBytes('UTF-8'))
+    }
+    return md.digest().encodeHex().toString()
+}
+
+tasks.register('mapTest', Test) {
+    group = 'verification'
+    description = '地圖重測試（標籤 map）；地圖相關程式沒改且上次通過就略過，-PfullTest 強制全跑'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'map'
+    }
+    shouldRunAfter tasks.named('test')
+    outputs.upToDateWhen { false }
+    onlyIf {
+        if (project.hasProperty('fullTest')) return true
+        def same = mapTestStamp.exists() && mapTestStamp.text.trim() == mapTestHash()
+        if (same) logger.lifecycle('mapTest：地圖相關程式自上次通過後沒有變動，略過（加 -PfullTest 可強制全跑）')
+        return !same
+    }
+    doLast {
+        mapTestStamp.parentFile.mkdirs()
+        mapTestStamp.text = mapTestHash()
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('mapTest')
 }
 
 jar {

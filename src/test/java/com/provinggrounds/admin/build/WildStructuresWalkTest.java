@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 目的: 在假世界真的蓋出每一種小區域建築與微據點，從外面一格一格走，確認每個物資點（含自動補上的）都到得了，
  *       而且方塊沒有超出宣告的佔地。
  */
+@org.junit.jupiter.api.Tag("map")
 class WildStructuresWalkTest {
 
     @BeforeAll

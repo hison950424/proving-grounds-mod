@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 目的: 熱點加密用的備用點（第 34 批）：每一棟生成建築都蓋出來，把原有與備用的物資箱全部當實心方塊放進去，
  *   確認箱子都摸得到、原本走得到的地方沒有被切斷、走道沒有變窄、電梯門口與按鈕前沒有箱子、彼此至少隔 2 格。
  */
+@org.junit.jupiter.api.Tag("map")
 class SpareLootTest {
     @BeforeAll
     static void boot() { WildStructuresWalkTest.boot(); }

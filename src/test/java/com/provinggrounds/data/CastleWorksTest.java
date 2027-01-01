@@ -15,6 +15,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 山吹城（機關城）：關著的橋、山道、城門真的過不去，打開就過得去，淺灘永遠能走，誰都不會被關死。 */
+@org.junit.jupiter.api.Tag("map")
 class CastleWorksTest {
 
     private static final int R = 285, W = 2 * R + 1;

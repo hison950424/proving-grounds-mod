@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 目的: 蓋出每一棟生成建築，檢查建築通則（InteriorRules）：走道至少 2 格、寬敞處 3 格內有掩體、
  *   碰得到的地方沒有純裝飾與會開介面的方塊。失敗時平面圖寫在 build/interior-audit.txt。
  */
+@org.junit.jupiter.api.Tag("map")
 class InteriorRulesTest {
     @BeforeAll
     static void boot() { WildStructuresWalkTest.boot(); }
