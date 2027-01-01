@@ -930,7 +930,7 @@ public class GuideBookScreen extends Screen {
         for (SpecialType t : SpecialType.values()) {
             Category cat = classifySpecial(t);
             List<String> tags = new ArrayList<>();
-            tags.add(com.provinggrounds.special.SpecialPreviewSpec.needsAim(t) ? "E 拿起・右鍵施放" : "按 E 直接使用");
+            tags.add(com.provinggrounds.special.SpecialPreviewSpec.isPlacement(t) ? "E 拿起・預覽後右鍵放置" : com.provinggrounds.special.SpecialPreviewSpec.needsAim(t) ? "E 拿起・右鍵施放" : "按 E 直接使用");
             if (t.maxUses() > 1) tags.add("可用 " + t.maxUses() + " 次");
             if (t.isBounceBall()) tags.add("可反彈牆壁");
             if (t.isMine() || t.isDevice()) tags.add(t.isMine() ? "地雷陷阱" : "可以被打掉");
@@ -1067,7 +1067,9 @@ public class GuideBookScreen extends Screen {
         if (t == SpecialType.FLARE_GUN || t == SpecialType.FAKE_FLARE) return "召喚空投會廣播通知全場，建議選有掩體的地形再發射。";
         if (t == SpecialType.DOMAIN_EXPANSION) return "展開後 15 秒內無法出入，記得提前確認自己帶了近戰武器！";
         if (t == SpecialType.ETHEREAL) return "可直接穿過厚度 1 格的牆壁撤退或繞背，但持續 5 秒內無法攻擊。";
-        return com.provinggrounds.special.SpecialPreviewSpec.needsAim(t)
+        return com.provinggrounds.special.SpecialPreviewSpec.isPlacement(t)
+            ? "放入物品欄上方的特殊物品欄後，按 E 拿到手上，畫面會預覽放下的位置與範圍（綠色可放、紅色不行），再按右鍵放置。"
+            : com.provinggrounds.special.SpecialPreviewSpec.needsAim(t)
             ? "放入物品欄上方的特殊物品欄後，按 E 拿到手上，再按右鍵施放。" : "放入物品欄上方的特殊物品欄後，按 E 直接使用。";
     }
 }

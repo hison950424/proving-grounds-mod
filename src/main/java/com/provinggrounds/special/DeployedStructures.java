@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -334,12 +335,12 @@ public final class DeployedStructures {
     }
 
     /** 這格能不能放：空氣或可取代、沒有方塊實體與任何實體（投擲物本身與 ignore 除外）、已載入。 */
-    public static boolean canFill(ServerLevel level, BlockPos pos) { return canFill(level, pos, null); }
+    public static boolean canFill(Level level, BlockPos pos) { return canFill(level, pos, null); }
 
-    public static boolean canFill(ServerLevel level, BlockPos pos, @Nullable Entity ignore) { return canFill(level, pos, ignore, false); }
+    public static boolean canFill(Level level, BlockPos pos, @Nullable Entity ignore) { return canFill(level, pos, ignore, false); }
 
     /** livingOnly＝只有活著的生物擋格（掉落物、箭等不擋；快乾水泥沿用原本規則）。 */
-    static boolean canFill(ServerLevel level, BlockPos pos, @Nullable Entity ignore, boolean livingOnly) {
+    static boolean canFill(Level level, BlockPos pos, @Nullable Entity ignore, boolean livingOnly) {
         if (!fillableBlock(level, pos)) return false;
         for (Entity e : level.getEntities((Entity) null, new AABB(pos), x -> !x.isSpectator() && x != ignore)) {
             if (livingOnly) { if (e instanceof LivingEntity le && le.isAlive()) return false; continue; }
@@ -395,7 +396,7 @@ public final class DeployedStructures {
     private static PlaceJob lastJob;
 
     /** 這格的方塊本身放不放得下（不看實體）：預先過濾用，省掉對上千格做實體掃描。 */
-    private static boolean fillableBlock(ServerLevel level, BlockPos pos) {
+    public static boolean fillableBlock(Level level, BlockPos pos) {
         if (!level.isLoaded(pos) || level.isOutsideBuildHeight(pos)) return false;
         BlockState st = level.getBlockState(pos);
         if (!st.isAir() && !st.canBeReplaced()) return false;

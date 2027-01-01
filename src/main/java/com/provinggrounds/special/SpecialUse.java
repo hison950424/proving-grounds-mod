@@ -120,7 +120,7 @@ public final class SpecialUse {
 
     /** 地雷放置點：面向（水平）前方一格的地面；那格有牆或沒有地面（懸崖）就回 null，高低差 1 格內會貼著地面。 */
     @javax.annotation.Nullable
-    public static Vec3 mineSpot(ServerPlayer p) {
+    public static Vec3 mineSpot(net.minecraft.world.entity.player.Player p) {
         Vec3 dir = Vec3.directionFromRotation(0, p.getYRot());
         Vec3 at = p.position().add(dir.x, 0, dir.z);
         var level = p.level();

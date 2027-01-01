@@ -86,4 +86,29 @@ class SpecialPreviewSpecTest {
             assertEquals(a, SpecialUsePacket.decode(buf).action());
         }
     }
+
+    @Test
+    void placementItemsAreHeldAndConfirmedNotInstant() {
+        for (SpecialType t : new SpecialType[] { SpecialType.LAND_MINE, SpecialType.FIRE_MINE, SpecialType.SHOCK_MINE, SpecialType.RECON_MINE,
+            SpecialType.FAKE_CRATE_LOW, SpecialType.FAKE_CRATE_MID, SpecialType.FAKE_CRATE_HIGH, SpecialType.QUICK_TOWER,
+            SpecialType.FOLD_COVER, SpecialType.SKY_BRIDGE }) {
+            assertTrue(SpecialPreviewSpec.isPlacement(t), t.id);
+            assertTrue(SpecialPreviewSpec.needsAim(t), t.id); // 先拿出、預覽，右鍵確認才放
+            assertFalse(SpecialPreviewSpec.isThrowable(t), t.id);
+        }
+        // 方塊輪廓：掩體、空橋、鷹架、假箱與投擲結構；地雷、絆線、線圈、跳板畫放置點加範圍
+        for (SpecialType t : new SpecialType[] { SpecialType.FOLD_COVER, SpecialType.SKY_BRIDGE, SpecialType.QUICK_TOWER, SpecialType.FAKE_CRATE_HIGH,
+            SpecialType.STRUCTURAL_FOAM, SpecialType.BLAST_BUNKER, SpecialType.ILLEGAL_SHACK, SpecialType.GROUND_PILLAR, SpecialType.ROADWORKS,
+            SpecialType.HOGWARTS_STAIRS, SpecialType.QUICK_CEMENT }) assertTrue(SpecialPreviewSpec.placesBlocks(t), t.id);
+        for (SpecialType t : new SpecialType[] { SpecialType.LAND_MINE, SpecialType.FLASH_TRIPWIRE, SpecialType.STATIC_COIL, SpecialType.SPRING_PAD }) {
+            assertTrue(SpecialPreviewSpec.isDevicePlacement(t), t.id);
+            assertFalse(SpecialPreviewSpec.placesBlocks(t), t.id);
+        }
+        // 丟出去才放的本來就走投擲流程，不算站著放的放置類
+        assertFalse(SpecialPreviewSpec.isPlacement(SpecialType.STRUCTURAL_FOAM));
+        // 自己身上的效果維持按下即用
+        assertFalse(SpecialPreviewSpec.needsAim(SpecialType.SMOKE_BURST));
+        assertFalse(SpecialPreviewSpec.needsAim(SpecialType.FAKE_SOUND));
+        assertFalse(SpecialPreviewSpec.isPlacement(null));
+    }
 }

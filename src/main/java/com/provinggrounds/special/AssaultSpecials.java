@@ -329,22 +329,28 @@ public final class AssaultSpecials {
 
     /** 寬 4 格、高 2 格的水泥矮牆，寬面對著飛來的方向；只放在空氣上，有人站著的格子跳過（不把人封進牆裡）。 */
     private static void cement(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner, Vec3 flight) {
+        long expire = level.getGameTime() + SpecialConfig.ticks(SpecialConfig.get().cementSeconds);
+        StructureSpecials.Built b = planCement(level, at, flight, owner == null ? 0f : owner.getYRot());
+        // 由牆的中間往兩側長；只有活的生物擋格（不把人封進牆裡），放不下的格子略過（與原本相同）
+        DeployedStructures.placeCells(level, null, b.cells, expire, null, DeployedStructures.Spread.center().living());
+        sound(level, at, SoundEvents.STONE_PLACE, 1.5f, 0.7f);
+    }
+
+    /** 水泥牆會放哪些格子（伺服器放置與客戶端預覽共用）。ownerYaw＝飛行方向太短時用的面向。 */
+    static StructureSpecials.Built planCement(net.minecraft.world.level.Level level, Vec3 at, Vec3 flight, float ownerYaw) {
+        StructureSpecials.Built out = new StructureSpecials.Built();
         Vec3 f = new Vec3(flight.x, 0, flight.z);
-        if (f.lengthSqr() < 0.01) f = Vec3.directionFromRotation(0, owner == null ? 0 : owner.getYRot());
+        if (f.lengthSqr() < 0.01) f = Vec3.directionFromRotation(0, ownerYaw);
         f = f.normalize();
         int y = BlockPos.containing(at.x, at.y + 0.2, at.z).getY();
-        long expire = level.getGameTime() + SpecialConfig.ticks(SpecialConfig.get().cementSeconds);
-        java.util.Map<BlockPos, DeployedStructures.Cell> cells = new java.util.LinkedHashMap<>();
         BlockState cement = Blocks.GRAY_CONCRETE.defaultBlockState();
         for (long key : cementCells(at.x, at.z, f.x, f.z)) {
             for (int dy = 0; dy <= 1; dy++) {
                 BlockPos pos = new BlockPos(BlockPos.getX(key), y + dy, BlockPos.getZ(key));
-                if (level.getBlockState(pos).isAir()) cells.put(pos, new DeployedStructures.Cell(cement, DeployedStructures.CEMENT_HP));
+                if (level.getBlockState(pos).isAir()) out.cells.put(pos, new DeployedStructures.Cell(cement, DeployedStructures.CEMENT_HP));
             }
         }
-        // 由牆的中間往兩側長；只有活的生物擋格（不把人封進牆裡），放不下的格子略過（與原本相同）
-        DeployedStructures.placeCells(level, null, cells, expire, null, DeployedStructures.Spread.center().living());
-        sound(level, at, SoundEvents.STONE_PLACE, 1.5f, 0.7f);
+        return out;
     }
 
     // ── 火牆 ─────────────────────────────────────────────────────────────────

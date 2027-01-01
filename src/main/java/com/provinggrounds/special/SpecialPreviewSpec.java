@@ -38,15 +38,39 @@ public final class SpecialPreviewSpec {
     }
 
     /**
-     * 需要瞄準的道具：丟出類（炸彈包除外，它按一下就丟）與靠準心指定位置的 7 種，維持「按鍵拿起、右鍵施放」並顯示預覽；
+     * 需要「先拿出、再確認」的道具：丟出類（炸彈包除外，它按一下就丟）、靠準心指定位置的幾種，
+     * 以及所有要放在地上的道具（地雷、假箱、速成鷹架，見 isPlacement）；維持「按鍵拿起、右鍵施放」並顯示預覽。
      * 其餘全部按特殊道具鍵立刻使用，不拿起、不畫預覽。
      */
     public static boolean needsAim(@Nullable SpecialType type) {
         if (type == null) return false;
         if (isThrowable(type) && type != SpecialType.BOMB_PACK) return true;
+        if (isPlacement(type)) return true;
         return type == SpecialType.THOR_HAMMER || type == SpecialType.THOR_HAMMER_PLUS || type == SpecialType.RESKYDIVE_TARGET
             || type == SpecialType.CHICKEN_STRIKE || type == SpecialType.FIRE_WALL || type == SpecialType.GRAPPLE_HOOK
             || type == SpecialType.PHASE_TUNNEL || type == SpecialType.FOLD_COVER || type == SpecialType.SKY_BRIDGE;
+    }
+
+    /**
+     * 「放在自己面前或腳下」的放置類：拿出後預覽實際放下的樣子，右鍵確認才放。
+     * 方塊類（摺疊掩體、空橋、速成鷹架、假箱）畫實際方塊輪廓；地雷畫放置點與觸發範圍。
+     * 丟出去才放的結構、水泥、絆線、線圈、跳板一樣屬於放置類，但走投擲流程（預覽畫在預測落點，見 placesBlocks／isDevicePlacement）。
+     */
+    public static boolean isPlacement(@Nullable SpecialType type) {
+        return type != null && (type.isMine() || type.isFakeCrate() || type == SpecialType.QUICK_TOWER
+            || type == SpecialType.FOLD_COVER || type == SpecialType.SKY_BRIDGE);
+    }
+
+    /** 預覽要畫成實際方塊輪廓的道具（站著放：掩體、空橋、鷹架、假箱；投擲放：泡沫、碉堡、違章建築、衝天柱、路障、樓梯、水泥）。 */
+    public static boolean placesBlocks(@Nullable SpecialType type) {
+        return type != null && (type.isFakeCrate() || type == SpecialType.FOLD_COVER || type == SpecialType.SKY_BRIDGE || type == SpecialType.QUICK_TOWER
+            || type == SpecialType.QUICK_CEMENT || type == SpecialType.STRUCTURAL_FOAM || type == SpecialType.BLAST_BUNKER
+            || type == SpecialType.ILLEGAL_SHACK || type == SpecialType.GROUND_PILLAR || type == SpecialType.ROADWORKS || type == SpecialType.HOGWARTS_STAIRS);
+    }
+
+    /** 預覽畫成「放置點方框＋作用範圍圈」的裝置：地雷、絆線節點、靜電線圈、彈簧跳板。 */
+    public static boolean isDevicePlacement(@Nullable SpecialType type) {
+        return type != null && (type.isMine() || type.isTripwire() || type == SpecialType.STATIC_COIL || type == SpecialType.SPRING_PAD);
     }
 
     /**

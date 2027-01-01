@@ -84,7 +84,7 @@ public final class SpecialHotbar {
         Use icon = null;
         if (holding != null) {
             String use = mc.options.keyUse.getTranslatedKeyMessage().getString();
-            hint = !SpecialPreviewSpec.isThrowable(holding) ? "[" + use + "] 施放　[" + key + "] 收起"
+            hint = !SpecialPreviewSpec.isThrowable(holding) ? "[" + use + "] " + (SpecialPreviewSpec.isPlacement(holding) ? "放置" : "施放") + "　[" + key + "] 收起"
                 : SpecialPreviewClient.pinPulled() ? "放開丟出　[" + key + "] 收起" : "按住 [" + use + "] 預備　左鍵 " + (com.provinggrounds.ui.ClientGrenadeMode.low() ? "低拋" : "高拋") + "　[" + key + "] 收起";
         }
         else if (com.provinggrounds.special.ActionLock.piloting(p)) hint = "[" + key + "] 引爆";
@@ -125,6 +125,9 @@ public final class SpecialHotbar {
         THROW("拿出，再投擲", 0xFF7FD8FF, new String[] {
             "..###..", ".#...#.", "#..#..#", "#.###.#", "#..#..#", ".#...#.", "..###.."}),
         PLACE("拿出，再瞄準施放", 0xFF8CFF9A, new String[] {
+            "...#...", "...#...", "#..#..#", ".#####.", "..###..", "...#...", "#######"}),
+        /** 放置類（地雷、假箱、掩體、空橋、鷹架）：拿出後預覽實際放下的樣子，確認才放。圖示同「施放」，文字不同。 */
+        SET("拿出，預覽後放置", 0xFF8CFF9A, new String[] {
             "...#...", "...#...", "#..#..#", ".#####.", "..###..", "...#...", "#######"});
 
         final String text; final int color; final String[] px;
@@ -140,7 +143,7 @@ public final class SpecialHotbar {
         SpecialType t = com.provinggrounds.special.SpecialItem.typeOf(stack);
         if (t == null) return null;
         if (!SpecialPreviewSpec.needsAim(t)) return Use.INSTANT;
-        return SpecialPreviewSpec.isThrowable(t) ? Use.THROW : Use.PLACE;
+        return SpecialPreviewSpec.isThrowable(t) ? Use.THROW : SpecialPreviewSpec.isPlacement(t) ? Use.SET : Use.PLACE;
     }
 
     /** 特殊物品欄換成另一種道具（或從空變有）就重新計 3 秒。 */

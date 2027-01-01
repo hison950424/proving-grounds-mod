@@ -13,6 +13,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.SlabBlock;
@@ -64,15 +66,60 @@ public final class StructureSpecials {
         };
     }
 
+    /**
+     * 一個方塊道具「此刻施放會放哪些格子」。伺服器放置與客戶端預覽共用同一份計算（雙端都只讀方塊，不碰伺服器狀態），
+     * 所以預覽輪廓與實際生成一致。fail＝放不出來的原因（null＝可以）；cells 在失敗時仍可能有內容（預覽用紅色顯示）。
+     */
+    public static final class Built {
+        public final Map<BlockPos, Cell> cells = new LinkedHashMap<>();
+        @Nullable public String fail;
+        List<List<BlockPos>> pillars = List.of();
+        List<BlockPos> extra = List.of();
+        BlockPos pillarBase;
+        int pillarHeight;
+    }
+
+    /**
+     * 客戶端預覽入口：p＝施放者，at／flight＝投擲類的落點與「丟出點到落點」的向量（站著施放的道具不用）。
+     * 不會放方塊、不會回報訊息；沒有對應計畫回傳 null。
+     */
+    @Nullable
+    public static Built plan(Level level, Player p, SpecialType type, Vec3 at, Vec3 flight) {
+        Built b = switch (type) {
+            case FOLD_COVER -> planCover(level, p);
+            case SKY_BRIDGE -> planBridge(level, p);
+            case QUICK_TOWER -> planTower(level, p);
+            case QUICK_CEMENT -> AssaultSpecials.planCement(level, at, flight, p.getYRot());
+            case STRUCTURAL_FOAM -> planFoam(level, at);
+            case BLAST_BUNKER -> planBunker(level, at, flightDir(flight, p.getYRot()));
+            case ILLEGAL_SHACK -> planShack(level, at);
+            case GROUND_PILLAR -> planPillar(level, at);
+            case ROADWORKS -> planRoadworks(level, at, flightDir(flight, p.getYRot()));
+            case HOGWARTS_STAIRS -> planStairs(level, at);
+            default -> null;
+        };
+        if (b == null || b.fail != null) return b;
+        boolean any = false;
+        for (BlockPos k : b.cells.keySet()) if (DeployedStructures.fillableBlock(level, k)) { any = true; break; }
+        if (!any) b.fail = "這裡放不下";
+        return b;
+    }
+
+    /** 投擲結構的朝向：取飛行方向最近的水平方向；幾乎垂直落下時用施放者的面向。 */
+    static Direction flightDir(Vec3 flight, @Nullable Float ownerYaw) {
+        if (ownerYaw == null) return Direction.getNearest(flight.x, 0, flight.z).getAxis().isVertical() ? Direction.NORTH : Direction.getNearest(flight.x, 0, flight.z);
+        if (flight.horizontalDistanceSqr() < 0.0001) return Direction.fromYRot(ownerYaw);
+        Direction dir = Direction.getNearest(flight.x, 0, flight.z);
+        return dir.getAxis().isVertical() ? Direction.fromYRot(ownerYaw) : dir;
+    }
+
     /** 落地（SpecialProjectile 碰到方塊）。放不出任何一格就把次數還給玩家。 */
     static void landed(ServerLevel level, SpecialType k, Vec3 at, @Nullable ServerPlayer owner, Vec3 flight) {
         if (owner != null) {
             String why = DeployedStructures.blocked(owner, at);
             if (why != null) { Tripwires.refund(owner, k, 1); msg(owner, why + "，已返還"); return; }
         }
-        Direction dir = Direction.getNearest(flight.x, 0, flight.z);
-        if (dir.getAxis().isVertical()) dir = owner == null ? Direction.NORTH : Direction.fromYRot(owner.getYRot());
-        if (flight.horizontalDistanceSqr() < 0.0001 && owner != null) dir = Direction.fromYRot(owner.getYRot());
+        Direction dir = flightDir(flight, owner == null ? null : owner.getYRot());
         boolean ok = switch (k) {
             case STRUCTURAL_FOAM -> foam(level, at, owner);
             case BLAST_BUNKER -> bunker(level, at, owner, dir);
@@ -89,7 +136,7 @@ public final class StructureSpecials {
     // ── 共用 ──────────────────────────────────────────────────────────────────
 
     /** 在 (x,z) 從 startY+up 往下 down 格找「下面是實心、這格可放」的第一格 y；找不到回 Integer.MIN_VALUE。 */
-    private static int groundY(ServerLevel level, int x, int z, int startY, int up, int down, @Nullable Entity ignore) {
+    private static int groundY(Level level, int x, int z, int startY, int up, int down, @Nullable Entity ignore) {
         for (int y = startY + up; y >= startY - down; y--) {
             BlockPos at = new BlockPos(x, y, z);
             if (!level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP)) continue;
@@ -102,7 +149,7 @@ public final class StructureSpecials {
      * 鬼打牆專用地面：往下找「腳下是實心地面」的第一格；那格是空氣就從那格起算，是草、花等可取代的植物就從它上面一格起算
      * （植物原封不動留著）；找不到回 Integer.MIN_VALUE。
      */
-    private static int mazeGround(ServerLevel level, int x, int z, int startY) {
+    private static int mazeGround(Level level, int x, int z, int startY) {
         for (int y = startY + 4; y >= startY - 12; y--) {
             BlockPos at = new BlockPos(x, y, z);
             if (!level.isLoaded(at) || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP)) continue;
@@ -123,7 +170,17 @@ public final class StructureSpecials {
     // ── 22 結構修補泡沫 ───────────────────────────────────────────────────────
 
     private static boolean foam(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
+        Built b = planFoam(level, at);
+        if (b.fail != null) return false;
+        int n = DeployedStructures.placeCells(level, owner, b.cells, level.getGameTime() + FOAM_TICKS, null);
+        if (n == 0) return false;
+        sound(level, at, SoundEvents.SLIME_BLOCK_PLACE, 0.6f);
+        return true;
+    }
+
+    private static Built planFoam(Level level, Vec3 at) {
         BlockPos c = BlockPos.containing(at);
+        Built out = new Built();
         Map<BlockPos, BlockState> cells = new LinkedHashMap<>();
         int r = (int) Math.ceil(FOAM_RADIUS);
         BlockState foam = Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState();
@@ -136,10 +193,9 @@ public final class StructureSpecials {
             if (cells.size() >= FOAM_MAX_CELLS) break;
             if (DeployedStructures.canFill(level, b)) cells.put(b, foam);
         }
-        int n = DeployedStructures.place(level, owner, cells, level.getGameTime() + FOAM_TICKS);
-        if (n == 0) return false;
-        sound(level, at, SoundEvents.SLIME_BLOCK_PLACE, 0.6f);
-        return true;
+        cells.forEach((k, st) -> out.cells.put(k, new Cell(st, DeployedStructures.defaultHp(st))));
+        if (out.cells.isEmpty()) out.fail = "這裡放不下";
+        return out;
     }
 
     // ── 20 摺疊防彈掩體 ───────────────────────────────────────────────────────
@@ -147,11 +203,20 @@ public final class StructureSpecials {
     /** 面向前方 2 格、寬 4 的淺弧（兩端往自己縮 1 格）：每欄深板岩磚＋深板岩磚下半磚。 */
     private static boolean foldCover(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
+        Vec3 center = p.position().add(Vec3.directionFromRotation(0, p.getYRot()).scale(2));
+        String why = DeployedStructures.blocked(p, center);
+        if (why != null) { msg(p, why); return false; }
+        Built b = planCover(level, p);
+        if (b.fail != null || DeployedStructures.placeCells(level, p, b.cells, level.getGameTime() + COVER_TICKS, null) == 0) { msg(p, "前方放不下掩體"); return false; }
+        sound(level, center, SoundEvents.DEEPSLATE_BRICKS_PLACE, 0.8f);
+        return true;
+    }
+
+    private static Built planCover(Level level, Player p) {
+        Built out = new Built();
         Vec3 f = Vec3.directionFromRotation(0, p.getYRot());
         Vec3 s = f.yRot((float) (Math.PI / 2));
         Vec3 center = p.position().add(f.scale(2));
-        String why = DeployedStructures.blocked(p, center);
-        if (why != null) { msg(p, why); return false; }
         Map<BlockPos, BlockState> cells = new LinkedHashMap<>();
         BlockState brick = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
         BlockState slab = Blocks.DEEPSLATE_BRICK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
@@ -165,9 +230,9 @@ public final class StructureSpecials {
             cells.put(at, brick);
             cells.put(at.above(), slab);
         }
-        if (cells.isEmpty() || DeployedStructures.place(level, p, cells, level.getGameTime() + COVER_TICKS) == 0) { msg(p, "前方放不下掩體"); return false; }
-        sound(level, center, SoundEvents.DEEPSLATE_BRICKS_PLACE, 0.8f);
-        return true;
+        cells.forEach((k, st) -> out.cells.put(k, new Cell(st, DeployedStructures.defaultHp(st))));
+        if (out.cells.isEmpty()) out.fail = "前方放不下掩體";
+        return out;
     }
 
     // ── 21 戰術空橋 ───────────────────────────────────────────────────────────
@@ -175,11 +240,20 @@ public final class StructureSpecials {
     /** 腳下高度 y-1 往最近的四方向延伸 10 格、寬 2：上半格鐵活板門橋面、兩側每 2 格一根鐵柵欄；遇到擋路的方塊就停。 */
     private static boolean skyBridge(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
-        Direction dir = Direction.fromYRot(p.getYRot());
         BlockPos origin = p.blockPosition();
         String why = DeployedStructures.blocked(p, p.position());
         if (why != null) { msg(p, why); return false; }
-        Map<BlockPos, Cell> fixed = new LinkedHashMap<>();
+        Built b = planBridge(level, p);
+        if (b.fail != null || DeployedStructures.placeCells(level, p, b.cells, level.getGameTime() + BRIDGE_TICKS, p, Spread.from(Vec3.atCenterOf(origin))) == 0) { msg(p, "前方放不下空橋"); return false; }
+        sound(level, p.position(), SoundEvents.IRON_TRAPDOOR_CLOSE, 0.8f);
+        return true;
+    }
+
+    private static Built planBridge(Level level, Player p) {
+        Built out = new Built();
+        Direction dir = Direction.fromYRot(p.getYRot());
+        BlockPos origin = p.blockPosition();
+        Map<BlockPos, Cell> fixed = out.cells;
         BlockState deck = Blocks.IRON_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.OPEN, false);
         BlockState bars = Blocks.IRON_BARS.defaultBlockState();
         for (int i = 1; i <= BRIDGE_LENGTH; i++) {
@@ -199,9 +273,8 @@ public final class StructureSpecials {
                 put(fixed, rel(origin, dir, i, 2, 0), bars, 80f);
             }
         }
-        if (fixed.isEmpty() || DeployedStructures.placeCells(level, p, fixed, level.getGameTime() + BRIDGE_TICKS, p, Spread.from(Vec3.atCenterOf(origin))) == 0) { msg(p, "前方放不下空橋"); return false; }
-        sound(level, p.position(), SoundEvents.IRON_TRAPDOOR_CLOSE, 0.8f);
-        return true;
+        if (fixed.isEmpty()) out.fail = "前方放不下空橋";
+        return out;
     }
 
     // ── 23 速成戰術鷹架 ───────────────────────────────────────────────────────
@@ -212,13 +285,37 @@ public final class StructureSpecials {
         BlockPos o = p.blockPosition();
         String why = DeployedStructures.blocked(p, p.position());
         if (why != null) { msg(p, why); return false; }
+        Built b = planTower(level, p);
+        if (b.fail != null) { msg(p, b.fail); return false; }
+        Map<BlockPos, Cell> cells = b.cells;
+        List<List<BlockPos>> pillars = b.pillars;
+        List<BlockPos> extra = b.extra;
+        // 鷹架自下而上長；長完才把人送上平台（平台還沒長好就傳上去會直接掉下來）；期間人跑開就不傳
+        final BlockPos towerBase = o;
+        int n = DeployedStructures.placeCells(level, p, cells, level.getGameTime() + TOWER_TICKS, p,
+            Spread.bottomUp().then(() -> {
+                if (p.isAlive() && !p.isSpectator() && p.level() == level
+                    && p.distanceToSqr(towerBase.getX() + 0.5, towerBase.getY(), towerBase.getZ() + 0.5) <= 9.0) {
+                    p.teleportTo(towerBase.getX() + 0.5, towerBase.getY() + 5.0, towerBase.getZ() + 0.5);
+                }
+            }));
+        if (n < 10) { msg(p, "這裡搭不起來"); return false; }
+        DeployedStructures.groupPillars(level, pillars, TOWER_COLLAPSE_PILLARS, extra);
+        sound(level, p.position(), SoundEvents.WOOD_PLACE, 0.8f);
+        return true;
+    }
+
+    private static Built planTower(Level level, Player p) {
+        Built out = new Built();
+        BlockPos o = p.blockPosition();
         // 頭上 6 格淨空（含梯子靠的那面）
+        headroom:
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 2; dz++) for (int dy = 0; dy <= 5; dy++) {
             BlockPos c = o.offset(dx, dy, dz);
             if (!level.getBlockState(c).isAir() && !level.getBlockState(c).canBeReplaced()
-                && !(dz == 0 && dx == 0 && dy <= 1)) { msg(p, "頭上空間不夠，無法搭鷹架"); return false; }
+                && !(dz == 0 && dx == 0 && dy <= 1)) { out.fail = "頭上空間不夠，無法搭鷹架"; break headroom; }
         }
-        Map<BlockPos, Cell> cells = new LinkedHashMap<>();
+        Map<BlockPos, Cell> cells = out.cells;
         List<List<BlockPos>> pillars = new ArrayList<>();
         BlockState fence = Blocks.OAK_FENCE.defaultBlockState();
         BlockState planks = Blocks.OAK_PLANKS.defaultBlockState();
@@ -240,30 +337,27 @@ public final class StructureSpecials {
         for (int dy = 0; dy <= 3; dy++) { BlockPos b = o.offset(0, dy, 2); put(cells, b, planks, 150f); extra.add(b); }
         BlockState ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH);
         for (int dy = 0; dy <= 4; dy++) { BlockPos b = o.offset(0, dy, 1); put(cells, b, ladder, 60f); extra.add(b); }
-        // 鷹架自下而上長；長完才把人送上平台（平台還沒長好就傳上去會直接掉下來）；期間人跑開就不傳
-        final BlockPos towerBase = o;
-        int n = DeployedStructures.placeCells(level, p, cells, level.getGameTime() + TOWER_TICKS, p,
-            Spread.bottomUp().then(() -> {
-                if (p.isAlive() && !p.isSpectator() && p.level() == level
-                    && p.distanceToSqr(towerBase.getX() + 0.5, towerBase.getY(), towerBase.getZ() + 0.5) <= 9.0) {
-                    p.teleportTo(towerBase.getX() + 0.5, towerBase.getY() + 5.0, towerBase.getZ() + 0.5);
-                }
-            }));
-        if (n < 10) { msg(p, "這裡搭不起來"); return false; }
-        DeployedStructures.groupPillars(level, pillars, TOWER_COLLAPSE_PILLARS, extra);
-        sound(level, p.position(), SoundEvents.WOOD_PLACE, 0.8f);
-        return true;
+        out.pillars = pillars;
+        out.extra = extra;
+        return out;
     }
 
     // ── 24 防爆沙包碉堡 ───────────────────────────────────────────────────────
 
     /** 開口朝向丟的人：寬 7（內部 3）、深 4（內部 2）、高 2、厚 2 的 U 字形；外層紅砂岩階梯，內層砂岩；背牆上方多蓋一排。 */
     private static boolean bunker(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner, Direction dir) {
+        Built b = planBunker(level, at, dir);
+        if (DeployedStructures.placeCells(level, owner, b.cells, level.getGameTime() + BUNKER_TICKS, null) == 0) return false;
+        sound(level, at, SoundEvents.SAND_PLACE, 0.7f);
+        return true;
+    }
+
+    private static Built planBunker(Level level, Vec3 at, Direction dir) {
+        Built out = new Built();
         BlockPos land = BlockPos.containing(at);
         int gy = groundY(level, land.getX(), land.getZ(), land.getY(), 1, 3, null);
         BlockPos base = new BlockPos(land.getX(), gy == Integer.MIN_VALUE ? land.getY() : gy, land.getZ());
-        Direction toward = dir.getOpposite(); // 開口朝向丟的人（背牆在飛行方向那一端）
-        Map<BlockPos, Cell> cells = new LinkedHashMap<>();
+        Map<BlockPos, Cell> cells = out.cells; // 開口朝向丟的人（背牆在飛行方向那一端）
         // along: 0 = 開口那一排，往飛行方向增加；lateral -3..3；內部 along 0..1、lateral -1..1
         for (int along = 0; along <= 3; along++) {
             for (int lat = -3; lat <= 3; lat++) {
@@ -281,20 +375,27 @@ public final class StructureSpecials {
                 if (back) cells.put(rel(base, dir, along, lat, 2), new Cell(Blocks.SANDSTONE.defaultBlockState(), outer ? 300f : 600f, 0f));
             }
         }
-        if (DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + BUNKER_TICKS, null) == 0) return false;
-        sound(level, at, SoundEvents.SAND_PLACE, 0.7f);
-        return true;
+        return out;
     }
 
     // ── 25 違章建築 ───────────────────────────────────────────────────────────
 
     /** 5×5×4：牆為木板與鵝卵石混搭，1～2 個門洞（至少 1 個），2～4 個蜘蛛網，屋頂缺一角；實體所在格自動略過，所以會罩住人。 */
     private static boolean shack(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
+        Built b = planShack(level, at);
+        if (DeployedStructures.placeCells(level, owner, b.cells, level.getGameTime() + SHACK_TICKS, null) == 0) return false;
+        sound(level, at, SoundEvents.WOOD_PLACE, 0.7f);
+        return true;
+    }
+
+    /** 亂數只看落點（原本還混入遊戲時間）：預覽才能跟實際蓋出來的一模一樣；同一個位置蓋出來的門洞、窗、蜘蛛網會相同。 */
+    private static Built planShack(Level level, Vec3 at) {
+        Built out = new Built();
         BlockPos land = BlockPos.containing(at);
         int gy = groundY(level, land.getX(), land.getZ(), land.getY(), 1, 3, null);
         BlockPos o = new BlockPos(land.getX(), gy == Integer.MIN_VALUE ? land.getY() : gy, land.getZ());
-        RandomSource rnd = RandomSource.create(o.asLong() ^ level.getGameTime());
-        Map<BlockPos, Cell> cells = new LinkedHashMap<>();
+        RandomSource rnd = RandomSource.create(o.asLong());
+        Map<BlockPos, Cell> cells = out.cells;
         BlockState planks = Blocks.OAK_PLANKS.defaultBlockState(), cobble = Blocks.COBBLESTONE.defaultBlockState();
         List<BlockPos> doors = new ArrayList<>();
         int doorCount = 1 + rnd.nextInt(2);
@@ -314,8 +415,8 @@ public final class StructureSpecials {
                     boolean doorHole = dy <= 1 && doors.stream().anyMatch(d -> d.getX() == b.getX() && d.getZ() == b.getZ());
                     if (doorHole) continue;
                     if (dy == 1 && rnd.nextInt(8) == 0) { // 偶爾一格窗（開著的活板門）
-                        Direction out = Math.abs(dx) == 2 ? (dx > 0 ? Direction.EAST : Direction.WEST) : (dz > 0 ? Direction.SOUTH : Direction.NORTH);
-                        put(cells, b, Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, out), 80f);
+                        Direction outward = Math.abs(dx) == 2 ? (dx > 0 ? Direction.EAST : Direction.WEST) : (dz > 0 ? Direction.SOUTH : Direction.NORTH);
+                        put(cells, b, Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, outward), 80f);
                         continue;
                     }
                     put(cells, b, rnd.nextBoolean() ? planks : cobble, 100f);
@@ -328,17 +429,28 @@ public final class StructureSpecials {
             boolean nearDoor = doors.stream().anyMatch(d -> Math.abs(d.getX() - w.getX()) + Math.abs(d.getZ() - w.getZ()) <= 1);
             if (!nearDoor) put(cells, w, Blocks.COBWEB.defaultBlockState(), 20f);
         }
-        if (DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + SHACK_TICKS, null) == 0) return false;
-        sound(level, at, SoundEvents.WOOD_PLACE, 0.7f);
-        return true;
+        return out;
     }
 
     // ── 26 給我上去！（地拔衝天柱）──────────────────────────────────────────
 
     private static boolean pillar(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
+        Built b = planPillar(level, at);
+        if (b.fail != null) return false;
+        final BlockPos o = b.pillarBase;
+        final int h = b.pillarHeight;
+        Vec3 mid = new Vec3(o.getX() + 1.0, o.getY(), o.getZ() + 1.0);
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.GRAVEL.defaultBlockState()), mid.x, mid.y + 0.2, mid.z, 40, 0.8, 0.1, 0.8, 0.05);
+        sound(level, mid, SoundEvents.GRAVEL_BREAK, 0.5f);
+        DeployedStructures.later(level, 10, () -> raisePillar(level, o, h, owner));
+        return true;
+    }
+
+    private static Built planPillar(Level level, Vec3 at) {
+        Built out = new Built();
         BlockPos land = BlockPos.containing(at);
         int gy = groundY(level, land.getX(), land.getZ(), land.getY(), 1, 4, null);
-        if (gy == Integer.MIN_VALUE) return false;
+        if (gy == Integer.MIN_VALUE) { out.fail = "這裡放不下"; return out; }
         BlockPos o = new BlockPos(land.getX(), gy, land.getZ());
         // 頭上空間：四欄最低的天花板，柱頂要留 2 格
         int free = 6 + 2;
@@ -348,13 +460,19 @@ public final class StructureSpecials {
             free = Math.min(free, h);
         }
         int height = Math.min(6, free - 2);
-        if (height < 1) return false;
-        Vec3 mid = new Vec3(o.getX() + 1.0, o.getY(), o.getZ() + 1.0);
-        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.GRAVEL.defaultBlockState()), mid.x, mid.y + 0.2, mid.z, 40, 0.8, 0.1, 0.8, 0.05);
-        sound(level, mid, SoundEvents.GRAVEL_BREAK, 0.5f);
-        final int h = height;
-        DeployedStructures.later(level, 10, () -> raisePillar(level, o, h, owner));
-        return true;
+        if (height < 1) { out.fail = "頭上空間不夠"; return out; }
+        out.pillarBase = o;
+        out.pillarHeight = height;
+        out.cells.putAll(pillarCells(o, height));
+        return out;
+    }
+
+    private static Map<BlockPos, Cell> pillarCells(BlockPos o, int height) {
+        Map<BlockPos, Cell> cells = new LinkedHashMap<>();
+        for (int dx = 0; dx <= 1; dx++) for (int dz = 0; dz <= 1; dz++) for (int dy = 0; dy < height; dy++) {
+            put(cells, o.offset(dx, dy, dz), dy < (height + 1) / 2 ? Blocks.DIRT.defaultBlockState() : Blocks.COBBLESTONE.defaultBlockState(), 200f);
+        }
+        return cells;
     }
 
     private static void raisePillar(ServerLevel level, BlockPos o, int height, @Nullable ServerPlayer owner) {
@@ -365,10 +483,7 @@ public final class StructureSpecials {
             e.setDeltaMovement(e.getDeltaMovement().x, 1.4, e.getDeltaMovement().z);
             e.hurtMarked = true;
         }
-        Map<BlockPos, Cell> cells = new LinkedHashMap<>();
-        for (int dx = 0; dx <= 1; dx++) for (int dz = 0; dz <= 1; dz++) for (int dy = 0; dy < height; dy++) {
-            put(cells, o.offset(dx, dy, dz), dy < (height + 1) / 2 ? Blocks.DIRT.defaultBlockState() : Blocks.COBBLESTONE.defaultBlockState(), 200f);
-        }
+        Map<BlockPos, Cell> cells = pillarCells(o, height);
         DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + PILLAR_TICKS, null, Spread.bottomUp());
         sound(level, new Vec3(o.getX() + 1, o.getY(), o.getZ() + 1), SoundEvents.STONE_PLACE, 0.5f);
     }
@@ -377,9 +492,17 @@ public final class StructureSpecials {
 
     /** 寬 7、深 2：每一欄隨機放三角錐（橘＋白）、鐵柵欄拒馬（兩格高）、砂礫堆、鵝卵石墩，保證每一欄至少有一格擋路。 */
     private static boolean roadworks(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner, Direction dir) {
+        Built b = planRoadworks(level, at, dir);
+        if (b.fail != null || DeployedStructures.placeCells(level, owner, b.cells, level.getGameTime() + ROAD_TICKS, null) == 0) return false;
+        sound(level, at, SoundEvents.STONE_PLACE, 0.9f);
+        return true;
+    }
+
+    private static Built planRoadworks(Level level, Vec3 at, Direction dir) {
+        Built out = new Built();
         BlockPos land = BlockPos.containing(at);
-        RandomSource rnd = RandomSource.create(land.asLong() ^ level.getGameTime());
-        Map<BlockPos, Cell> cells = new LinkedHashMap<>();
+        RandomSource rnd = RandomSource.create(land.asLong()); // 亂數只看落點，預覽才與實際一致
+        Map<BlockPos, Cell> cells = out.cells;
         boolean any = false;
         for (int lat = -3; lat <= 3; lat++) {
             int gy = groundY(level, rel(land, dir, 0, lat, 0).getX(), rel(land, dir, 0, lat, 0).getZ(), land.getY(), 1, 3, null);
@@ -399,9 +522,8 @@ public final class StructureSpecials {
             }
             any = true;
         }
-        if (!any || DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + ROAD_TICKS, null) == 0) return false;
-        sound(level, at, SoundEvents.STONE_PLACE, 0.9f);
-        return true;
+        if (!any) out.fail = "這裡放不下";
+        return out;
     }
 
     // ── 27 鬼打牆（樹葉迷宮）─────────────────────────────────────────────────
@@ -473,6 +595,14 @@ public final class StructureSpecials {
 
     /** 4×4 底、高 8 的螺旋塔：先排一條保證可走的螺旋樓梯（沿外圈每格升 1），其餘空格隨機放階梯與半磚（不擋主路）。 */
     private static boolean hogwarts(ServerLevel level, Vec3 at, @Nullable ServerPlayer owner) {
+        Built b = planStairs(level, at);
+        if (b.fail != null || DeployedStructures.placeCells(level, owner, b.cells, level.getGameTime() + STAIRS_TICKS, null, Spread.bottomUp()) == 0) return false;
+        sound(level, at, SoundEvents.STONE_PLACE, 0.7f);
+        return true;
+    }
+
+    private static Built planStairs(Level level, Vec3 at) {
+        Built out = new Built();
         BlockPos land = BlockPos.containing(at);
         int gy = groundY(level, land.getX(), land.getZ(), land.getY(), 1, 3, null);
         BlockPos o = new BlockPos(land.getX() - 1, gy == Integer.MIN_VALUE ? land.getY() : gy, land.getZ() - 1);
@@ -484,7 +614,7 @@ public final class StructureSpecials {
             free = Math.min(free, h);
         }
         int steps = Math.min(8, free - 2);
-        if (steps < 3) return false;
+        if (steps < 3) { out.fail = "頭上空間不夠"; return out; }
         int[][] ring = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {3, 1}, {3, 2}, {3, 3}, {2, 3}, {1, 3}, {0, 3}, {0, 2}, {0, 1}};
         Direction[] face = new Direction[12];
         for (int i = 0; i < 12; i++) {
@@ -492,7 +622,7 @@ public final class StructureSpecials {
             face[i] = Direction.getNearest(b[0] - a[0], 0, b[1] - a[1]);
         }
         java.util.Set<BlockPos> reserved = new java.util.HashSet<>();
-        Map<BlockPos, Cell> cells = new LinkedHashMap<>();
+        Map<BlockPos, Cell> cells = out.cells;
         for (int i = 0; i < steps; i++) {
             BlockPos s = o.offset(ring[i][0], 1 + i, ring[i][1]);
             put(cells, s, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, face[i]), 120f);
@@ -500,7 +630,7 @@ public final class StructureSpecials {
             for (int dy = 1; dy <= 2; dy++) { reserved.add(s.above(dy)); reserved.add(s.relative(face[i]).above(dy - 1)); }
             if (i == 0) for (int dy = 0; dy <= 2; dy++) for (Direction d : Direction.Plane.HORIZONTAL) reserved.add(s.relative(d).above(dy - 1));
         }
-        RandomSource rnd = RandomSource.create(o.asLong() ^ level.getGameTime());
+        RandomSource rnd = RandomSource.create(o.asLong()); // 亂數只看落點，預覽才與實際一致
         for (int dx = 0; dx < 4; dx++) for (int dz = 0; dz < 4; dz++) for (int dy = 1; dy <= steps + 2; dy++) {
             BlockPos b = o.offset(dx, dy, dz);
             if (reserved.contains(b) || cells.containsKey(b) || rnd.nextInt(8) != 0) continue;
@@ -511,8 +641,6 @@ public final class StructureSpecials {
             };
             put(cells, b, st, 120f);
         }
-        if (DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + STAIRS_TICKS, null, Spread.bottomUp()) == 0) return false;
-        sound(level, at, SoundEvents.STONE_PLACE, 0.7f);
-        return true;
+        return out;
     }
 }

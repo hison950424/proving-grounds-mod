@@ -23,6 +23,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -39,6 +40,8 @@ import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -49,6 +52,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   2. 右鍵：一般道具點一下施放；投擲類按住預備、放開丟出。施放後等伺服器回覆才收起，沒用成就繼續拿著。
  *   3. 拿著時左鍵、丟棄鍵、原本武器的動作都不作用；第一、第三人稱手上顯示那件道具。
  *   4. 有範圍的道具在目標處畫框：綠色 = 可以，紅色 = 伺服器會拒絕（例如 3 格內沒有牆）。只是提示，能不能用由伺服器決定。
+ *      放置類（SpecialPreviewSpec.isPlacement／placesBlocks／isDevicePlacement）：方塊類畫半透明的實際方塊輪廓（與伺服器共用
+ *      StructureSpecials.plan，掩體跟著面向轉、投擲結構畫在預測落點），地雷與絆線、線圈、跳板畫放置點方框＋作用範圍圈。
  */
 @Mod.EventBusSubscriber(modid = ProvingGroundsMod.MOD_ID, value = Dist.CLIENT)
 public final class SpecialPreviewClient {
@@ -320,21 +325,30 @@ public final class SpecialPreviewClient {
     /** at = 圖形底部中心（直線類是終點）；end = 牆或通道的另一端；null 代表用不到。 */
     private record Aim(Vec3 at, @Nullable Vec3 end, boolean valid) {}
 
-    /** 0.88.28：只有「準心指定位置」的道具畫範圍預覽（雷神錘×2、跳傘指定器、小雞空襲），其餘一律不畫。 */
+    /** 畫「準心指定位置」的範圍圈：雷神錘×2、跳傘指定器、小雞空襲，以及大到不畫方塊的鬼打牆（只畫範圍圈）。 */
     private static boolean showsLandingMark(@Nullable SpecialType t) {
-        return t == SpecialType.THOR_HAMMER || t == SpecialType.THOR_HAMMER_PLUS || t == SpecialType.RESKYDIVE_TARGET || t == SpecialType.CHICKEN_STRIKE;
+        return t == SpecialType.THOR_HAMMER || t == SpecialType.THOR_HAMMER_PLUS || t == SpecialType.RESKYDIVE_TARGET || t == SpecialType.CHICKEN_STRIKE
+            || t == SpecialType.HEDGE_MAZE;
     }
+
+    /** 方塊輪廓的快取：位置沒變就不重算，最久每 10 tick 重算一次（實體、方塊可能變了）。 */
+    private static SpecialType ghostType;
+    private static long ghostKey;
+    private static int ghostTick;
+    private static List<AABB> ghostBoxes = List.of();
+    private static boolean ghostValid;
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         SpecialType type = localType;
         LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null || type == null) return;
         SpecialPreviewSpec.Profile prof = SpecialPreviewSpec.profileOf(type);
-        if (p == null || prof == null || !showsLandingMark(type)) return;
+        boolean blocks = SpecialPreviewSpec.placesBlocks(type), device = SpecialPreviewSpec.isDevicePlacement(type);
+        if (!blocks && !device && !(prof != null && showsLandingMark(type))) return;
         float pt = event.getPartialTick();
         Vec3 eye = p.getEyePosition(pt), look = p.getViewVector(pt);
-        Aim aim = aim(p, type, prof, eye, look, p.getPosition(pt));
 
         Vec3 cam = event.getCamera().getPosition();
         PoseStack ps = event.getPoseStack();
@@ -348,12 +362,80 @@ public final class SpecialPreviewClient {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         BufferBuilder buf = Tesselator.getInstance().getBuilder();
         buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        draw(buf, ps.last().pose(), prof, aim, eye.add(0, -0.25, 0));
+        if (blocks) {
+            updateGhost(p, type, eye, look, p.getPosition(pt));
+            float r = ghostValid ? 0.16f : 0.94f, g = ghostValid ? 0.94f : 0.22f, b = ghostValid ? 0.63f : 0.22f;
+            Matrix4f m = ps.last().pose();
+            for (AABB box : ghostBoxes) {
+                AABB q = box.deflate(0.012); // 略縮一點，不跟真的方塊面重疊閃爍
+                CuboidRenderUtil.addCuboidBox(buf, m, q.minX, q.minY, q.minZ, q.maxX, q.maxY, q.maxZ, r, g, b, 0.38f);
+            }
+        } else {
+            if (prof == null && device) prof = DEVICE_BOX;
+            if (type.isTripwire()) prof = DEVICE_BOX;
+            Aim aim = aim(p, type, prof, eye, look, p.getPosition(pt));
+            draw(buf, ps.last().pose(), prof, aim, eye.add(0, -0.25, 0));
+        }
         BufferUploader.drawWithShader(buf.end());
         RenderSystem.depthMask(true);
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
         ps.popPose();
+    }
+
+    private static final SpecialPreviewSpec.Profile DEVICE_BOX = new SpecialPreviewSpec.Profile(SpecialPreviewSpec.PreviewShape.DEPLOY_BOX, 0, 0, 0.5, 0.5);
+
+    /** 更新方塊輪廓快取：依道具算出此刻會放的格子（與伺服器共用 StructureSpecials.plan），再轉成各格真實方塊形狀的盒子。 */
+    private static void updateGhost(LocalPlayer p, SpecialType type, Vec3 eye, Vec3 look, Vec3 feet) {
+        Vec3 at = feet, flight = Vec3.ZERO;
+        boolean thrown = SpecialPreviewSpec.isThrowable(type);
+        if (thrown) {
+            at = landing(p, type, eye, look);
+            Vec3 origin = com.provinggrounds.core.ThrowPhysics.origin(eye.x, eye.y, eye.z, com.provinggrounds.ui.ClientGrenadeMode.low());
+            flight = at.subtract(origin); // 與 SpecialProjectile 落地時傳給伺服器的「丟出點到落點」相同
+        }
+        BlockPos fake = type.isFakeCrate() ? SpecialUse.fakeCratePos(p) : null;
+        long key = thrown ? java.util.Objects.hash(type, Math.round(at.x * 4), Math.round(at.y * 4), Math.round(at.z * 4), StructureDir.of(flight, p.getYRot()))
+            : java.util.Objects.hash(type, Math.round(p.getX() * 8), Math.round(p.getY() * 8), Math.round(p.getZ() * 8), Math.round(p.getYRot() / 3f), fake);
+        if (type == ghostType && key == ghostKey && p.tickCount - ghostTick < 10) return;
+        ghostType = type; ghostKey = key; ghostTick = p.tickCount;
+        var level = p.level();
+        Map<BlockPos, DeployedStructures.Cell> cells;
+        String fail = null;
+        if (type.isFakeCrate()) { // 假箱：放的就是同階真箱的方塊
+            BlockPos pos = fake != null ? fake : p.blockPosition().relative(p.getDirection());
+            var block = switch (type) {
+                case FAKE_CRATE_MID -> com.provinggrounds.registry.PGBlocks.CRATE_MID.get();
+                case FAKE_CRATE_HIGH -> com.provinggrounds.registry.PGBlocks.CRATE_HIGH.get();
+                default -> com.provinggrounds.registry.PGBlocks.CRATE_LOW.get();
+            };
+            cells = Map.of(pos, new DeployedStructures.Cell(block.defaultBlockState(), 0f));
+            if (fake == null) fail = "前方沒有可以放箱子的地面";
+        } else {
+            StructureSpecials.Built b = StructureSpecials.plan(level, p, type, at, flight);
+            if (b == null) { ghostBoxes = List.of(); ghostValid = false; return; }
+            cells = b.cells;
+            fail = b.fail;
+        }
+        // 伺服器只會放「放得下」的格子；一格都放不下時整組用紅色顯示
+        boolean anyFit = false;
+        for (BlockPos k : cells.keySet()) if (type.isFakeCrate() || DeployedStructures.fillableBlock(level, k)) { anyFit = true; break; }
+        List<AABB> boxes = new ArrayList<>();
+        for (Map.Entry<BlockPos, DeployedStructures.Cell> e : cells.entrySet()) {
+            BlockPos k = e.getKey();
+            if (anyFit && !type.isFakeCrate() && !DeployedStructures.fillableBlock(level, k)) continue;
+            for (AABB a : e.getValue().state().getShape(level, k).toAabbs()) boxes.add(a.move(k));
+        }
+        ghostBoxes = boxes;
+        ghostValid = fail == null && anyFit;
+    }
+
+    /** 方向鍵：只為了快取判斷投擲結構的朝向有沒有變。 */
+    private static final class StructureDir {
+        static int of(Vec3 flight, float yaw) {
+            Direction d = flight.horizontalDistanceSqr() < 0.0001 ? Direction.fromYRot(yaw) : Direction.getNearest(flight.x, 0, flight.z);
+            return d.get3DDataValue();
+        }
     }
 
     private static void draw(BufferBuilder buf, Matrix4f m, SpecialPreviewSpec.Profile prof, Aim aim, Vec3 from) {
@@ -418,7 +500,10 @@ public final class SpecialPreviewClient {
             Vec3 end = len <= prof.maxRange() ? land : feet.add(d.scale(prof.maxRange() / len));
             return new Aim(new Vec3(feet.x, Math.min(feet.y, land.y), feet.z), end, true);
         }
-        if (type.isMine()) return new Aim(feet, null, p.onGround());
+        if (type.isMine()) { // 與伺服器相同：放在面前一格的地面（高低差 1 格內貼地），要站在地上
+            Vec3 spot = SpecialUse.mineSpot(p);
+            return new Aim(spot != null ? spot : feet.add(Vec3.directionFromRotation(0, p.getYRot())), null, spot != null && p.onGround());
+        }
         if (type == SpecialType.SMOKE_BURST || type == SpecialType.FAKE_SOUND) return new Aim(feet, null, true);
         if (type.isFakeCrate()) {
             BlockPos pos = SpecialUse.fakeCratePos(p);
