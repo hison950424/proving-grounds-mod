@@ -269,6 +269,38 @@ public final class Zipline {
         return r == null ? Vec3.ZERO : r.line.dir().scale(r.dir);
     }
 
+    /** AI：已騎乘的進度（0＝剛上索、1＝到站，以上索那一端為起點）；沒在騎乘回 -1。 */
+    public static double aiProgress(ServerPlayer p) {
+        Ride r = RIDES.get(p.getUUID());
+        if (r == null || r.land == null || r.len < 1.0e-6) return -1.0;
+        return r.dir > 0 ? r.t / r.len : 1.0 - r.t / r.len;
+    }
+
+    /** AI：腳下 {@link #SAFE_DROP} 格內有實心方塊（放手落下不會摔傷）。 */
+    public static boolean aiGroundNear(ServerPlayer p) {
+        return p.level().getBlockCollisions(p, p.getBoundingBox().expandTowards(0.0, -SAFE_DROP, 0.0)).iterator().hasNext();
+    }
+
+    /** 放手落下的安全高度（不會受摔落傷害的最大落差要 3 格，留一點餘裕）。 */
+    public static final double SAFE_DROP = 2.5;
+
+    /** AI：掉頭往回騎，改成回到原本那端（newLand＝那端站的位置）。只有 AI 的騎乘、已過最短騎乘時間才會成功。 */
+    public static boolean aiReverse(ServerPlayer p, Vec3 newLand) {
+        Ride r = RIDES.get(p.getUUID());
+        if (r == null || r.land == null || r.age < MIN_RIDE_TICKS) return false;
+        r.dir = -r.dir;
+        r.land = newLand;
+        return true;
+    }
+
+    /** AI：中途放手，只在腳下不高時才成功（高空放手會摔死，不做）。 */
+    public static boolean aiDismount(ServerPlayer p) {
+        Ride r = RIDES.get(p.getUUID());
+        if (r == null || r.land == null || r.age < MIN_RIDE_TICKS || !aiGroundNear(p)) return false;
+        end(p, false);
+        return true;
+    }
+
     /** 強制放手（AI 在線上被擊倒）。 */
     public static void release(ServerPlayer p) { end(p, false); }
 

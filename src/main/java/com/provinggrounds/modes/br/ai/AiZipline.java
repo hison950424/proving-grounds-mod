@@ -29,11 +29,21 @@ final class AiZipline {
 
     private record Plan(Zipline.Line line, boolean toB, End board, Vec3 land, long until) {}
 
+    /** 騎乘中的紀錄：origin＝上索那一端站的位置（掉頭回去用）、reversed＝已掉頭過（最多一次）。 */
+    private record Ride(Vec3 origin, Vec3 land, boolean reversed) {}
+
+    /** 騎乘中的決定。 */
+    enum Act { NONE, REVERSE, DISMOUNT }
+    /** 只在騎完這個比例以前才值得掉頭（之後回去比往前還遠）。 */
+    static final double REVERSE_BEFORE = 0.6;
+
     private final AiBrain brain;
     private final AiPlayer self;
     @Nullable private Plan plan;
     private boolean onBoom;
-    private long nextSearch, nextUse, lastStep = -1;
+    private long nextSearch, nextUse, lastStep = -1, nextProbe, nextReview;
+    private boolean enabled;
+    @Nullable private Ride ride;
 
     AiZipline(AiBrain brain) {
         this.brain = brain;
@@ -52,6 +62,16 @@ final class AiZipline {
         return walkCost(from, goal) - (walkCost(from, board) + rideLength * 0.47 + 6 + walkCost(land, goal));
     }
 
+    /**
+     * 純規則：騎乘中要不要改變。看得到敵人而且腳下不高＝放手下去打（掛在線上不能開槍）；
+     * 落點變危險（圈外、交戰熱區、落點附近有敵人）而且上索那端安全、還沒掉頭、騎不到六成＝掉頭回去；其餘照騎。
+     */
+    static Act decide(boolean enemyVisible, boolean groundNear, boolean landUnsafe, boolean originSafe, boolean reversed, double progress) {
+        if (enemyVisible && groundNear) return Act.DISMOUNT;
+        if (landUnsafe && originSafe && !reversed && progress >= 0 && progress < REVERSE_BEFORE) return Act.REVERSE;
+        return Act.NONE;
+    }
+
     // ── 走去搭 ───────────────────────────────────────────────────────────────
 
     private boolean calm() {
@@ -64,6 +84,15 @@ final class AiZipline {
     boolean step(Vec3 goal, boolean anyHeight) {
         long now = brain.now;
         if (AiMatch.arena() || !Zipline.any(self.level())) return false;
+        ride = null; // step 只在沒騎乘時被呼叫
+        if (now >= nextProbe) { // 地圖技能包：附近有滑索才啟用（沒有就完全不跑）
+            nextProbe = now + AiMapSkills.PROBE_TICKS + self.getRandom().nextInt(20);
+            enabled = AiMapSkills.zipline(self.serverLevel(), self.position());
+        }
+        if (!enabled) {
+            drop();
+            return false;
+        }
         if (now - lastStep > 20) drop(); // 中斷過：重新評估
         lastStep = now;
         if (!calm()) {
@@ -83,6 +112,7 @@ final class AiZipline {
         if (!self.onGround()) { // 起跳後：手搆得到線就上索
             if (flat(p.board().stand()) < 1.0 && self.getY() > p.board().stand().y + 0.1
                 && Zipline.board(self, p.line(), p.toB(), p.land())) {
+                ride = new Ride(p.board().stand(), p.land(), false);
                 plan = null;
                 nextUse = now + 300;
                 brain.nav.stop();
@@ -118,6 +148,7 @@ final class AiZipline {
         brain.lookAt(far);
         brain.jump = false;
         if (brain.angleTo(far) < 30 && Zipline.board(self, p.line(), p.toB(), p.land())) { // 站在固定架下直接上索（與真人按互動鍵同一條規則）
+            ride = new Ride(p.board().stand(), p.land(), false);
             plan = null;
             nextUse = now + 300;
             brain.nav.stop();
@@ -133,6 +164,41 @@ final class AiZipline {
         self.setYRot(yaw);
         self.setYHeadRot(yaw);
         self.setYBodyRot(yaw);
+        review();
+    }
+
+    /** 騎乘中每 5 tick 看一次：值不值得掉頭或放手。 */
+    private void review() {
+        Ride r = ride;
+        long now = brain.now;
+        if (r == null || now < nextReview) return;
+        nextReview = now + 5;
+        AiSenses.Contact t = brain.target();
+        boolean enemy = t != null && t.visible;
+        boolean ground = Zipline.aiGroundNear(self);
+        boolean landUnsafe = !r.reversed() && unsafe(r.land());
+        boolean originSafe = !unsafe(r.origin());
+        switch (decide(enemy, ground, landUnsafe, originSafe, r.reversed(), Zipline.aiProgress(self))) {
+            case DISMOUNT -> {
+                if (Zipline.aiDismount(self)) {
+                    ride = null;
+                    nextUse = now + 300;
+                }
+            }
+            case REVERSE -> {
+                if (Zipline.aiReverse(self, r.origin())) ride = new Ride(r.origin(), r.origin(), true);
+            }
+            default -> { }
+        }
+    }
+
+    /** 這個落點現在安全嗎：圈外、交戰熱區、或 25 格內 5 秒內有敵人的跡象都算不安全。 */
+    private boolean unsafe(Vec3 at) {
+        if (!brain.zoneSafe(at) || TeamBlackboard.of(self.getUUID()).dangers.inside(at.x, at.z, brain.now)) return true;
+        for (AiSenses.Contact c : brain.senses.contacts.values()) {
+            if (brain.now - c.seenTick < 100 && c.pos.distanceToSqr(at) < 25 * 25) return true;
+        }
+        return false;
     }
 
     private double flat(Vec3 at) { return Math.hypot(at.x - self.getX(), at.z - self.getZ()); }

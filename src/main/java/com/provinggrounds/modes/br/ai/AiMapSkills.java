@@ -19,7 +19,19 @@ final class AiMapSkills {
     /** 附近多少格內有電梯才啟用電梯技能。 */
     static final double LIFT_RANGE = 70;
 
+    /** 附近多少格內有滑索才啟用滑索技能（略大於 AiZipline 找入口的範圍）。 */
+    static final double ZIPLINE_RANGE = 40;
+
     private AiMapSkills() {}
+
+    /**
+     * 這個位置附近有沒有滑索（霓虹深城）。其他地圖機制的 AI 各自用自己的全域開關當技能包：
+     * 鐘樓 {@code MapBells.active()}、氣球 {@code ReconBalloons.nearestReady}、機關 {@code CastleMechanisms}／{@code CastleRoutes}、
+     * 貨輪貨櫃走空投箱名單，天氣預警 {@code MapHazards.weatherIncoming}，流沙與毒水在尋路成本——沒有該機制的地圖這些都是空的，不花運算。
+     */
+    static boolean zipline(ServerLevel level, Vec3 at) {
+        return com.provinggrounds.core.Zipline.any(level) && !com.provinggrounds.core.Zipline.linesNear(level, at, ZIPLINE_RANGE).isEmpty();
+    }
 
     /** 這個位置附近有沒有裝好滑門、可以搭的電梯。 */
     static boolean elevator(ServerLevel level, Vec3 at) {
