@@ -135,7 +135,7 @@ public class GrenadeEntity extends ThrowableItemProjectile {
             double speed = v.length();
             Vec3 before = position();
             move(net.minecraft.world.entity.MoverType.SELF, v);
-            double keep = grenade() == null ? 0.7 : grenade().bounce();
+            double keep = grenade() == null ? com.provinggrounds.core.ThrowPhysics.BOUNCE : grenade().bounce();
             // 想走的位移與實際位移不同的軸＝被擋住（牆角兩面會同時被偵測到）
             Vec3 moved = position().subtract(before);
             boolean bx = Math.abs(moved.x - v.x) > 1e-5, by = Math.abs(moved.y - v.y) > 1e-5, bz = Math.abs(moved.z - v.z) > 1e-5;
@@ -145,9 +145,10 @@ public class GrenadeEntity extends ThrowableItemProjectile {
             if (impact && !level().isClientSide() && grenade() != null && grenade().impactDetonate()) { detonate(); return; }
             if (ground && !level().isClientSide() && grenade() != null && grenade().groundDetonate()) { detonate(); return; }
             if (impact) {
-                nx = bx ? -v.x * keep : v.x * 0.85;
-                ny = by ? -v.y * keep : v.y * 0.85;
-                nz = bz ? -v.z * keep : v.z * 0.85;
+                double side = com.provinggrounds.core.ThrowPhysics.SIDE_KEEP;
+                nx = bx ? -v.x * keep : v.x * side;
+                ny = by ? -v.y * keep : v.y * side;
+                nz = bz ? -v.z * keep : v.z * side;
                 if (ground) {
                     boolean hard = -v.y > 0.35 || speed > 0.5;
                     if (ny < BOUNCE_MIN_UP) ny = 0;

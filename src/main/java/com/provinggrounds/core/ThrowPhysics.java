@@ -19,7 +19,7 @@ public final class ThrowPhysics {
     public static final float LOW_FACTOR = 0.65f;
     public static final double GRAVITY = 0.07, DRAG = 0.99;
     /** 撞到的那一軸反彈後保留的比例，其餘兩軸的保留比例。 */
-    public static final double BOUNCE = 0.7, SIDE_KEEP = 0.85;
+    public static final double BOUNCE = 0.6, SIDE_KEEP = 0.75;
 
     private ThrowPhysics() {}
 

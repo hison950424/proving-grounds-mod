@@ -37,11 +37,11 @@ class SpecialPreviewSpecTest {
         assertEquals(2.0, v.x, 1e-6);
         assertEquals(0.08, v.y, 1e-6);
         assertEquals(0.20, com.provinggrounds.core.ThrowPhysics.velocity(new net.minecraft.world.phys.Vec3(0, 0, 1), true).y, 1e-6);
-        // 反彈：撞到的那一軸反向剩 70%，其餘兩軸剩 85%
+        // 反彈：撞到的那一軸反向剩 60%，其餘兩軸剩 75%
         var b = com.provinggrounds.core.ThrowPhysics.bounce(new net.minecraft.world.phys.Vec3(1, -1, 2), net.minecraft.core.Direction.UP);
-        assertEquals(0.85, b.x, 1e-9);
-        assertEquals(0.7, b.y, 1e-9);
-        assertEquals(1.7, b.z, 1e-9);
+        assertEquals(0.75, b.x, 1e-9);
+        assertEquals(0.6, b.y, 1e-9);
+        assertEquals(1.5, b.z, 1e-9);
     }
 
     @Test
