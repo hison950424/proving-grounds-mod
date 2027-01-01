@@ -59,13 +59,13 @@ public final class ClientForgeEvents {
             }
         }
         // 淘汰等待結算時，已經開著的選單／大地圖一併關掉
-        if (ClientBRState.isEliminatedWaitingResult()
+        if (ClientBRState.isEliminatedWaitingResult() && !isAdminClient(mc)
                 && (mc.screen instanceof MainMenuScreen || mc.screen instanceof BigMapScreen)) {
             mc.setScreen(null);
         }
         while (ClientModEvents.OPEN_MENU.consumeClick()) {
             if (mc.player == null || mc.screen != null) continue;
-            if (ClientBRState.isEliminatedWaitingResult()) {
+            if (ClientBRState.isEliminatedWaitingResult() && !isAdminClient(mc)) { // 管理員（OP）淘汰等結算時也能開選單
                 mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("對局尚未結束，結算完成後才能打開選單"), true);
                 continue;
             }
@@ -174,6 +174,13 @@ public final class ClientForgeEvents {
 
     private static boolean flyGateSuspended;
     private static boolean sneakWasDown, jumpWasDown;
+    /** 客戶端判斷自己是不是管理員：選單資料的 OP 旗標，或伺服器同步的權限等級 2 以上。 */
+    static boolean isAdminClient(net.minecraft.client.Minecraft mc) {
+        var menu = com.provinggrounds.client.ClientMenuData.get();
+        if (menu != null && menu.isOp()) return true;
+        return mc.player != null && mc.player.hasPermissions(2);
+    }
+
     private static long lastProneRequest = 0;
 
     /**

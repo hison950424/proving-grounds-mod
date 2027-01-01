@@ -16,7 +16,7 @@ public final class LobbyMenuHint {
         Minecraft mc = Minecraft.getInstance();
         if (mc.options.hideGui || mc.options.renderDebug || mc.player == null || mc.screen != null) return;
         if (ClientLobbyData.get() == null) return; // 沒收到大廳資料（不是本模組伺服器）
-        if (ClientBRState.isInActiveMatch() || ClientBRState.isEliminatedWaitingResult()) return;
+        if (ClientBRState.isInActiveMatch() || (ClientBRState.isEliminatedWaitingResult() && !ClientForgeEvents.isAdminClient(mc))) return;
         if (ClientModEvents.OPEN_MENU.isUnbound()) return;
         String text = "按下 [" + ClientModEvents.OPEN_MENU.getTranslatedKeyMessage().getString() + "] 打開選單";
         int w = mc.font.width(text);
