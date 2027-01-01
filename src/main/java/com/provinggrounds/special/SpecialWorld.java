@@ -113,16 +113,6 @@ public final class SpecialWorld {
 
     private static final net.minecraft.world.level.block.Block CEMENT = Blocks.GRAY_CONCRETE;
 
-    /** 快乾水泥：只放在空氣上，到期或清場時拆掉；跟雪牆一起記在存檔，伺服器重開也清得掉。 */
-    static void placeCement(ServerLevel level, BlockPos pos, long expireGameTime) {
-        if (!level.getBlockState(pos).isAir()) return;
-        level.setBlockAndUpdate(pos, CEMENT.defaultBlockState());
-        Ledger l = Ledger.get(level);
-        l.snow.put(pos.asLong(), expireGameTime);
-        l.setDirty();
-        DeployedStructures.register(level, pos, DeployedStructures.CEMENT_HP);
-    }
-
     /** 雪牆或水泥（到期、清場時要拆的臨時方塊）。 */
     private static boolean temporary(BlockState st) { return DeployedStructures.isTempBlock(st); }
 

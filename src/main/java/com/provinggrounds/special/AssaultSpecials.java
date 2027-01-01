@@ -28,6 +28,8 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -332,14 +334,16 @@ public final class AssaultSpecials {
         f = f.normalize();
         int y = BlockPos.containing(at.x, at.y + 0.2, at.z).getY();
         long expire = level.getGameTime() + SpecialConfig.ticks(SpecialConfig.get().cementSeconds);
+        java.util.Map<BlockPos, DeployedStructures.Cell> cells = new java.util.LinkedHashMap<>();
+        BlockState cement = Blocks.GRAY_CONCRETE.defaultBlockState();
         for (long key : cementCells(at.x, at.z, f.x, f.z)) {
             for (int dy = 0; dy <= 1; dy++) {
                 BlockPos pos = new BlockPos(BlockPos.getX(key), y + dy, BlockPos.getZ(key));
-                if (level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), e -> e.isAlive() && !e.isSpectator()).isEmpty()) {
-                    SpecialWorld.placeCement(level, pos, expire);
-                }
+                if (level.getBlockState(pos).isAir()) cells.put(pos, new DeployedStructures.Cell(cement, DeployedStructures.CEMENT_HP));
             }
         }
+        // 由牆的中間往兩側長；只有活的生物擋格（不把人封進牆裡），放不下的格子略過（與原本相同）
+        DeployedStructures.placeCells(level, null, cells, expire, null, DeployedStructures.Spread.center().living());
         sound(level, at, SoundEvents.STONE_PLACE, 1.5f, 0.7f);
     }
 

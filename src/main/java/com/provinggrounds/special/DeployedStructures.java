@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -335,12 +336,13 @@ public final class DeployedStructures {
     /** 這格能不能放：空氣或可取代、沒有方塊實體與任何實體（投擲物本身與 ignore 除外）、已載入。 */
     public static boolean canFill(ServerLevel level, BlockPos pos) { return canFill(level, pos, null); }
 
-    public static boolean canFill(ServerLevel level, BlockPos pos, @Nullable Entity ignore) {
-        if (!level.isLoaded(pos) || level.isOutsideBuildHeight(pos)) return false;
-        BlockState st = level.getBlockState(pos);
-        if (!st.isAir() && !st.canBeReplaced()) return false;
-        if (com.provinggrounds.block.RopeLadderBlock.is(st) || level.getBlockEntity(pos) != null) return false;
+    public static boolean canFill(ServerLevel level, BlockPos pos, @Nullable Entity ignore) { return canFill(level, pos, ignore, false); }
+
+    /** livingOnly＝只有活著的生物擋格（掉落物、箭等不擋；快乾水泥沿用原本規則）。 */
+    static boolean canFill(ServerLevel level, BlockPos pos, @Nullable Entity ignore, boolean livingOnly) {
+        if (!fillableBlock(level, pos)) return false;
         for (Entity e : level.getEntities((Entity) null, new AABB(pos), x -> !x.isSpectator() && x != ignore)) {
+            if (livingOnly) { if (e instanceof LivingEntity le && le.isAlive()) return false; continue; }
             if (!(e instanceof com.provinggrounds.special.entity.SpecialProjectile)) return false;
         }
         return true;
@@ -353,52 +355,114 @@ public final class DeployedStructures {
         return placeCells(level, owner, m, expireGameTime, null);
     }
 
-    /** 一次放下一組（記在這位玩家名下）；回傳實際放了幾格。呼叫端自行檢查 blocked()。ignore＝不當作阻擋的實體（通常是使用者本人）。 */
-    /** 排隊中的放置工作：還沒放的格（已照離中心由近到遠排好）。 */
+    /**
+     * 放置方式（0.89.x，所有會生成方塊的道具共用，取代只有鬼打牆靠全場額度才有的「由中間往外長」）：
+     * 格子依離起點由近到遠排好，在 8～30 tick 內平均放完（再受全場每 tick 方塊額度限制）。
+     *   from＝擴散起點（預設＝這組格子的重心）；bottomUp＝自下而上逐層長（柱、塔、樓梯）；
+     *   livingOnly＝只有活的生物擋格（水泥用，掉落物不擋）；onDone＝全部放完（或放不下）後在伺服器執行緒呼叫一次。
+     */
+    public static final class Spread {
+        static final Spread DEFAULT = new Spread(null, false, false, null);
+        @Nullable final net.minecraft.world.phys.Vec3 from;
+        final boolean bottomUp, livingOnly;
+        @Nullable final Runnable onDone;
+        private Spread(@Nullable net.minecraft.world.phys.Vec3 from, boolean bottomUp, boolean livingOnly, @Nullable Runnable onDone) {
+            this.from = from; this.bottomUp = bottomUp; this.livingOnly = livingOnly; this.onDone = onDone;
+        }
+        public static Spread center() { return DEFAULT; }
+        public static Spread from(net.minecraft.world.phys.Vec3 at) { return new Spread(at, false, false, null); }
+        public static Spread bottomUp() { return new Spread(null, true, false, null); }
+        public Spread living() { return new Spread(from, bottomUp, true, onDone); }
+        public Spread then(Runnable r) { return new Spread(from, bottomUp, livingOnly, r); }
+    }
+
+    /** 擴散速度：每 tick 往外約 0.6 格，至少 8 tick、最多 30 tick 放完。 */
+    static int spreadTicks(double extent) { return Math.max(8, Math.min(30, (int) Math.ceil(extent / 0.6))); }
+
+    /** 排隊中的放置工作：還沒放的格（已照離起點由近到遠排好）。 */
     private static final class PlaceJob {
         final List<Group> groups = new ArrayList<>();
         final ServerLevel level; final List<Map.Entry<BlockPos, Cell>> rest; int next; final long expire; @Nullable final Entity ignore; final List<Long> group;
-        PlaceJob(ServerLevel level, List<Map.Entry<BlockPos, Cell>> rest, long expire, @Nullable Entity ignore, List<Long> group) {
+        final int perTick; final boolean livingOnly; @Nullable final Runnable onDone;
+        PlaceJob(ServerLevel level, List<Map.Entry<BlockPos, Cell>> rest, long expire, @Nullable Entity ignore, List<Long> group,
+                 int perTick, boolean livingOnly, @Nullable Runnable onDone) {
             this.level = level; this.rest = rest; this.expire = expire; this.ignore = ignore; this.group = group;
+            this.perTick = perTick; this.livingOnly = livingOnly; this.onDone = onDone;
         }
     }
     private static final List<PlaceJob> PLACE_QUEUE = new ArrayList<>();
     /** 最近一次 placeCells 排進佇列的工作（沒排隊就是 null）；緊接著呼叫的 groupPillars 靠它知道這組還在放。 */
     private static PlaceJob lastJob;
 
-    /** 全場每 tick 方塊額度（BlockBudget）內由近到遠放，放不完的排隊到後面的 tick。 */
+    /** 這格的方塊本身放不放得下（不看實體）：預先過濾用，省掉對上千格做實體掃描。 */
+    private static boolean fillableBlock(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos) || level.isOutsideBuildHeight(pos)) return false;
+        BlockState st = level.getBlockState(pos);
+        if (!st.isAir() && !st.canBeReplaced()) return false;
+        return !com.provinggrounds.block.RopeLadderBlock.is(st) && level.getBlockEntity(pos) == null;
+    }
+
     public static int placeCells(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, Cell> cells, long expireGameTime,
                                  @Nullable Entity ignore) {
-        List<Map.Entry<BlockPos, Cell>> order = new ArrayList<>(cells.entrySet());
+        return placeCells(level, owner, cells, expireGameTime, ignore, Spread.DEFAULT);
+    }
+
+    /** 由近到遠擴散放下一組（第一批當場放，其餘每 tick 一批）；回傳放了加排隊中的格數，0＝一格都放不下（呼叫端據此返還道具）。 */
+    public static int placeCells(ServerLevel level, @Nullable ServerPlayer owner, Map<BlockPos, Cell> cells, long expireGameTime,
+                                 @Nullable Entity ignore, Spread spread) {
         lastJob = null;
+        List<Map.Entry<BlockPos, Cell>> order = new ArrayList<>();
+        for (Map.Entry<BlockPos, Cell> e : cells.entrySet()) if (fillableBlock(level, e.getKey())) order.add(e);
         if (order.isEmpty()) return 0;
         double cx = 0, cy = 0, cz = 0;
-        for (Map.Entry<BlockPos, Cell> e : order) { cx += e.getKey().getX(); cy += e.getKey().getY(); cz += e.getKey().getZ(); }
-        final double mx = cx / order.size(), my = cy / order.size(), mz = cz / order.size();
-        order.sort(java.util.Comparator.comparingDouble(e -> e.getKey().distToCenterSqr(mx + 0.5, my + 0.5, mz + 0.5)));
+        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        for (Map.Entry<BlockPos, Cell> e : order) {
+            BlockPos k = e.getKey();
+            cx += k.getX(); cy += k.getY(); cz += k.getZ();
+            minY = Math.min(minY, k.getY()); maxY = Math.max(maxY, k.getY());
+        }
+        final double mx = spread.from != null ? spread.from.x : cx / order.size() + 0.5;
+        final double my = spread.from != null ? spread.from.y : cy / order.size() + 0.5;
+        final double mz = spread.from != null ? spread.from.z : cz / order.size() + 0.5;
+        if (spread.bottomUp) {
+            order.sort(java.util.Comparator.<Map.Entry<BlockPos, Cell>>comparingInt(e -> e.getKey().getY())
+                .thenComparingDouble(e -> e.getKey().distToCenterSqr(mx, e.getKey().getY() + 0.5, mz)));
+        } else {
+            order.sort(java.util.Comparator.comparingDouble(e -> e.getKey().distToCenterSqr(mx, my, mz)));
+        }
+        double extent;
+        if (spread.bottomUp) extent = maxY - minY + 1;
+        else { // 最遠的格離起點多遠
+            double far = 0;
+            BlockPos last = order.get(order.size() - 1).getKey();
+            far = Math.sqrt(last.distToCenterSqr(mx, my, mz));
+            extent = far;
+        }
+        int perTick = Math.max(1, (int) Math.ceil(order.size() / (double) spreadTicks(extent)));
         List<Long> group = new ArrayList<>();
-        int now = com.provinggrounds.core.BlockBudget.take(order.size());
-        int placed = placeRange(level, order, 0, now, expireGameTime, ignore, group);
+        int want = Math.min(order.size(), perTick);
+        int now = com.provinggrounds.core.BlockBudget.take(want);
+        int placed = placeRange(level, order, 0, now, expireGameTime, ignore, group, spread.livingOnly);
         int left = order.size() - now;
-        if (placed == 0 && left == 0) return 0;
+        if (placed == 0 && left == 0) { if (spread.onDone != null) spread.onDone.run(); return 0; }
         if (owner != null) OWNED.computeIfAbsent(owner.getUUID(), k -> new ArrayList<>()).add(group);
         if (left > 0) {
-            PlaceJob job = new PlaceJob(level, order, expireGameTime, ignore, group);
+            PlaceJob job = new PlaceJob(level, order, expireGameTime, ignore, group, perTick, spread.livingOnly, spread.onDone);
             job.next = now;
             PLACE_QUEUE.add(job);
             lastJob = job;
-        }
+        } else if (spread.onDone != null) spread.onDone.run();
         return placed + left;
     }
 
     private static int placeRange(ServerLevel level, List<Map.Entry<BlockPos, Cell>> order, int from, int count, long expireGameTime,
-                                  @Nullable Entity ignore, List<Long> placed) {
+                                  @Nullable Entity ignore, List<Long> placed, boolean livingOnly) {
         SpecialWorld.Ledger l = SpecialWorld.Ledger.get(level);
         int n = 0;
         for (int i = from; i < from + count && i < order.size(); i++) {
             BlockPos pos = order.get(i).getKey();
             Cell c = order.get(i).getValue();
-            if (HP.size() >= GLOBAL_CAP || !canFill(level, pos, ignore)) continue;
+            if (HP.size() >= GLOBAL_CAP || !canFill(level, pos, ignore, livingOnly)) continue;
             level.setBlockAndUpdate(pos, c.state);
             l.snow.put(pos.asLong(), expireGameTime);
             register(level, pos, c.hp);
@@ -413,13 +477,14 @@ public final class DeployedStructures {
     private static void tickPlaceQueue() {
         for (Iterator<PlaceJob> it = PLACE_QUEUE.iterator(); it.hasNext(); ) {
             PlaceJob j = it.next();
-            int n = com.provinggrounds.core.BlockBudget.take(j.rest.size() - j.next);
+            int n = com.provinggrounds.core.BlockBudget.take(Math.min(j.perTick, j.rest.size() - j.next));
             if (n <= 0) return; // 這個 tick 額度用完
-            placeRange(j.level, j.rest, j.next, n, j.expire, j.ignore, j.group);
+            placeRange(j.level, j.rest, j.next, n, j.expire, j.ignore, j.group, j.livingOnly);
             j.next += n;
             if (j.next >= j.rest.size()) {
                 it.remove();
                 for (Group g : j.groups) { g.placing = false; groupLost(g); } // 放完才判定一次
+                if (j.onDone != null) j.onDone.run();
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.provinggrounds.special;
 
 import com.provinggrounds.special.DeployedStructures.Cell;
+import com.provinggrounds.special.DeployedStructures.Spread;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -198,7 +199,7 @@ public final class StructureSpecials {
                 put(fixed, rel(origin, dir, i, 2, 0), bars, 80f);
             }
         }
-        if (fixed.isEmpty() || DeployedStructures.placeCells(level, p, fixed, level.getGameTime() + BRIDGE_TICKS, p) == 0) { msg(p, "前方放不下空橋"); return false; }
+        if (fixed.isEmpty() || DeployedStructures.placeCells(level, p, fixed, level.getGameTime() + BRIDGE_TICKS, p, Spread.from(Vec3.atCenterOf(origin))) == 0) { msg(p, "前方放不下空橋"); return false; }
         sound(level, p.position(), SoundEvents.IRON_TRAPDOOR_CLOSE, 0.8f);
         return true;
     }
@@ -239,10 +240,17 @@ public final class StructureSpecials {
         for (int dy = 0; dy <= 3; dy++) { BlockPos b = o.offset(0, dy, 2); put(cells, b, planks, 150f); extra.add(b); }
         BlockState ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH);
         for (int dy = 0; dy <= 4; dy++) { BlockPos b = o.offset(0, dy, 1); put(cells, b, ladder, 60f); extra.add(b); }
-        int n = DeployedStructures.placeCells(level, p, cells, level.getGameTime() + TOWER_TICKS, p);
+        // 鷹架自下而上長；長完才把人送上平台（平台還沒長好就傳上去會直接掉下來）；期間人跑開就不傳
+        final BlockPos towerBase = o;
+        int n = DeployedStructures.placeCells(level, p, cells, level.getGameTime() + TOWER_TICKS, p,
+            Spread.bottomUp().then(() -> {
+                if (p.isAlive() && !p.isSpectator() && p.level() == level
+                    && p.distanceToSqr(towerBase.getX() + 0.5, towerBase.getY(), towerBase.getZ() + 0.5) <= 9.0) {
+                    p.teleportTo(towerBase.getX() + 0.5, towerBase.getY() + 5.0, towerBase.getZ() + 0.5);
+                }
+            }));
         if (n < 10) { msg(p, "這裡搭不起來"); return false; }
         DeployedStructures.groupPillars(level, pillars, TOWER_COLLAPSE_PILLARS, extra);
-        p.teleportTo(o.getX() + 0.5, o.getY() + 5.0, o.getZ() + 0.5);
         sound(level, p.position(), SoundEvents.WOOD_PLACE, 0.8f);
         return true;
     }
@@ -361,7 +369,7 @@ public final class StructureSpecials {
         for (int dx = 0; dx <= 1; dx++) for (int dz = 0; dz <= 1; dz++) for (int dy = 0; dy < height; dy++) {
             put(cells, o.offset(dx, dy, dz), dy < (height + 1) / 2 ? Blocks.DIRT.defaultBlockState() : Blocks.COBBLESTONE.defaultBlockState(), 200f);
         }
-        DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + PILLAR_TICKS, null);
+        DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + PILLAR_TICKS, null, Spread.bottomUp());
         sound(level, new Vec3(o.getX() + 1, o.getY(), o.getZ() + 1), SoundEvents.STONE_PLACE, 0.5f);
     }
 
@@ -503,7 +511,7 @@ public final class StructureSpecials {
             };
             put(cells, b, st, 120f);
         }
-        if (DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + STAIRS_TICKS, null) == 0) return false;
+        if (DeployedStructures.placeCells(level, owner, cells, level.getGameTime() + STAIRS_TICKS, null, Spread.bottomUp()) == 0) return false;
         sound(level, at, SoundEvents.STONE_PLACE, 0.7f);
         return true;
     }
